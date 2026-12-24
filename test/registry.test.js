@@ -93,7 +93,8 @@ test('قائمة الأوامر الكاملة: كل الأوامر بإيموج
   }
   assert.ok(ownerChunks.every((ch) => ch.length <= 2800));
   assert.ok(ownerText.includes('المطور'));
-  assert.ok(ownerText.includes('الألعاب والترفيه'));
+  assert.ok(ownerText.includes('الألعاب'));
+  assert.ok(ownerText.includes('الأدوات'));
   assert.ok(ownerText.includes('╭━━┃ 👑 ✦ *DAZAI ASSISTANT* ✦'));
   assert.ok(ownerText.includes('╭───'));
   assert.ok(ownerText.includes('〖 *'));
@@ -105,8 +106,10 @@ test('قائمة الأوامر الكاملة: كل الأوامر بإيموج
   assert.ok(ownerChunks.length >= 1);
 
   const memberText = buildFullMenu(reg, { isOwner: false, isGroup: true, isAdmin: false }).join('\n');
-  assert.ok(!memberText.includes('.المطور'));
+  // «.المطور» صار متاحًا للجميع، لكن أوامر التحكم تبقى للمالك فقط
+  assert.ok(memberText.includes('.المطور'));
   assert.ok(!memberText.includes('.قائمه المحظورين'));
+  assert.ok(!memberText.includes('.اعدادات'));
 });
 
 test('قراءة كلمات التشغيل', () => {

@@ -9,14 +9,33 @@ import { buildRegistry } from '../src/commands/index.js';
 import { canRunAdminCommand } from '../src/lib/permissions.js';
 import { resolveAccessTarget } from '../src/plugins/owner.js';
 
-test('أوامر المالك موجودة ومحمية بـ ownerOnly', () => {
+test('أوامر التحكم موجودة ومحمية بـ ownerOnly', () => {
   const reg = buildRegistry();
-  for (const name of ['المطور', 'تحديث', 'اعاده_تشغيل', 'اعدادات', 'سمح', 'حظر', 'الغاء_حظر', 'الغاء_سماح', 'قائمه_المحظورين', 'قائمه_المسموحين']) {
+  for (const name of [
+    'تحديث',
+    'اعاده_تشغيل',
+    'اعدادات',
+    'سمح',
+    'حظر',
+    'الغاء_حظر',
+    'الغاء_سماح',
+    'قائمه_المحظورين',
+    'قائمه_المسموحين',
+    'شخصيه'
+  ]) {
     const cmd = reg.findByName(name);
     assert.ok(cmd, `أمر ناقص: ${name}`);
     assert.equal(cmd.ownerOnly, true, `غير محمي: ${name}`);
     assert.equal(cmd.category, 'owner');
   }
+});
+
+test('أمر «.المطور» متاح للجميع وليس محميًا', () => {
+  const reg = buildRegistry();
+  const cmd = reg.findByName('المطور');
+  assert.ok(cmd);
+  assert.notEqual(cmd.ownerOnly, true);
+  assert.equal(cmd.category, 'general');
 });
 
 test('أوامر إدارة المجموعة adminOnly وgroupOnly', () => {
