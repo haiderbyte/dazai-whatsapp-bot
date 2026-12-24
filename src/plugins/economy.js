@@ -2,7 +2,7 @@
  * ملف: src/plugins/economy.js
  * الوظيفة: أوامر الاقتصاد والألعاب الاجتماعية: الملف الشخصي، العمل، الجريمة،
  *         السرقة، الهدية، الحماية، الرصيد، الخبرة، التحويل، والترتيب.
- * كل الردود بإطارات مزخرفة وأزرار تفاعلية.
+ * كل الردود بإطارات مزخرفة وأزرار تفاعلية (بلا تكرار اسم المطوّر في التذييل).
  */
 
 import { DIVIDER, kv } from '../lib/frames.js';
@@ -53,22 +53,16 @@ export const economyCommands = [
         kv('الحماية', shieldLabel(shield)),
         kv('التحذيرات', formatNumber(u.warns || 0))
       ];
-      return ctx.replyButtons(
-        {
-          title: `${ctx.cfg.botName} — ملفك`,
-          body:
-            '╭༺═━━━⌬〔 ✦ 👤 ملفك ✦ 〕⌬━━━═༻╮\n' +
-            lines.map((l) => `┃ ${l}`).join('\n') +
-            '\n╰༺═━━━⌬〔 ↗ محمد • haiderbyte ↙ 〕⌬━━━═༻╯',
-          footer: 'وش تبي تسوي؟',
-          buttons: [
-            { id: 'cmd:work', text: 'اشتغل' },
-            { id: 'cmd:daily', text: 'يومي' },
-            { id: 'cmd:top', text: 'المتصدرين' }
-          ]
-        },
-        { mentions: [ctx.sender] }
-      );
+      return ctx.panel('👤 ملفك', lines, {
+        footer: 'وش تبي تسوي؟',
+        buttons: [
+          { id: 'cmd:work', text: 'عمل' },
+          { id: 'cmd:gift', text: 'هديه' },
+          { id: 'cmd:gold', text: 'رصيد' },
+          { id: 'cmd:top', text: 'المتصدرين' }
+        ],
+        mentions: [ctx.sender]
+      });
     }
   },
   {
@@ -244,7 +238,12 @@ export const economyCommands = [
     async run(ctx) {
       const u = ctx.economy.getUser(ctx.groupId, ctx.sender, { create: true });
       const lvl = levelOf(u.xp, ctx.cfg.economy.xpPerLevel);
-      return ctx.panel('⭐ نقاط الخبرة', [`الخبرة: ${formatNumber(u.xp)}`, `المستوى: ${lvl}`]);
+      return ctx.panel('⭐ نقاط الخبرة', [`الخبرة: ${formatNumber(u.xp)}`, `المستوى: ${lvl}`], {
+        buttons: [
+          { id: 'cmd:profile', text: 'ملفي' },
+          { id: 'cmd:work', text: 'عمل' }
+        ]
+      });
     }
   },
   {
@@ -299,12 +298,13 @@ export const economyCommands = [
         const badge = medals[i] || `${i + 1}.`;
         return `${badge} ${mention(e.jid)} — ${formatNumber(e.xp)} نقطة (${formatNumber(e.gold)} جولد)`;
       });
-      return ctx.reply(
-        '╭༺═━━━⌬〔 ✦ 🏆 المتصدرين ✦ 〕⌬━━━═༻╮\n' +
-          lines.map((l) => `┃ ${l}`).join('\n') +
-          '\n╰༺═━━━⌬〔 ↗ محمد • haiderbyte ↙ 〕⌬━━━═༻╯',
-        { mentions: list.map((e) => e.jid) }
-      );
+      return ctx.panel('🏆 المتصدرين', lines, {
+        buttons: [
+          { id: 'cmd:profile', text: 'ملفي' },
+          { id: 'cmd:work', text: 'عمل' }
+        ],
+        mentions: list.map((e) => e.jid)
+      });
     }
   }
 ];
