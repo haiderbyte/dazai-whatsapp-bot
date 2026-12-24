@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defaultProvidersConfig, CATALOGS } from './lib/providers.js';
+import { canonicalPhone } from './lib/permissions.js';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -89,10 +90,12 @@ export function validateConfig(cfg) {
 
   cfg.botName = String(cfg.botName || 'دزاي').slice(0, 40);
 
+  // المالكون: نقبل أي صيغة (+967…، 967…، 00967…، أرقام عربية) ونخزّن الأرقام فقط
   if (!Array.isArray(cfg.owners)) cfg.owners = [];
-  cfg.owners = cfg.owners
-    .map((o) => String(o).replace(/\D/g, ''))
-    .filter((o) => o.length >= 6 && o.length <= 16);
+  cfg.owners = [...new Set(cfg.owners.map((o) => canonicalPhone(o)).filter((o) => o.length >= 6 && o.length <= 16))];
+
+  // شخصية البوت (تحددها «.شخصيه» من المالك وتُضاف لتعليمات الذكاء)
+  cfg.personality = String(cfg.personality || '').slice(0, 300);
 
   cfg.ai = cfg.ai || {};
   if (!isHttpUrl(cfg.ai.baseUrl)) {
