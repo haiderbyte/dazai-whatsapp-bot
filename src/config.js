@@ -1,0 +1,205 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+export function loadEnv(root = ROOT) {
+  try {
+    // Node 20.12+ / 22 / 24: يقرأ .env دون أي حزمة خارجية
+    if (typeof process.loadEnvFile === 'function') {
+      process.loadEnvFile(path.join(root, '.env'));
+    }
+  } catch {
+    // لا يوجد .env — عادي
+  }
+}
+
+export function isPlainObject(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+export function deepMerge(base, extra) {
+  const out = { ...base };
+  if (!isPlainObject(extra)) return out;
+  for (const [k, v] of Object.entries(extra)) {
+    if (isPlainObject(v) && isPlainObject(out[k])) {
+      out[k] = deepMerge(out[k], v);
+    } else if (v !== undefined) {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+export function isHttpUrl(u) {
+  try {
+    const url = new URL(u);
+    return url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function toInt(v, fallback, min, max) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.trunc(n)));
+}
+
+/**
+ * يتحقق من الإعدادات ويصلح القيم الخطرة بدل ما يتركها تمر.
+ * يرمي خطأ فقط لو شيء جوهري ناقص.
+ */
+export function validateConfig(cfg) {
+  if (!Array.isArray(cfg.prefixes) || cfg.prefixes.length === 0) {
+    cfg.prefixes = ['.', '!', '/'];
+  }
+  cfg.prefixes = cfg.prefixes
+    .filter((p) => typeof p === 'string' && p.length >= 1 && p.length <= 3)
+    .slice(0, 6);
+  if (cfg.prefixes.length === 0) cfg.prefixes = ['.'];
+
+  cfg.botName = String(cfg.botName || 'دزاي').slice(0, 40);
+
+  if (!Array.isArray(cfg.owners)) cfg.owners = [];
+  cfg.owners = cfg.owners
+    .map((o) => String(o).replace(/\D/g, ''))
+    .filter((o) => o.length >= 6 && o.length <= 16);
+
+  cfg.ai = cfg.ai || {};
+  if (!isHttpUrl(cfg.ai.baseUrl)) {
+    throw new Error('ai.baseUrl لازم يبدأ بـ https:// ويكون رابطًا صالحًا');
+  }
+  cfg.ai.baseUrl = cfg.ai.baseUrl.replace(/\/+$/, '');
+  cfg.ai.temperature = Math.min(1.5, Math.max(0, Number(cfg.ai.temperature) || 0.4));
+  cfg.ai.maxTokens = toInt(cfg.ai.maxTokens, 600, 60, 4000);
+  cfg.ai.timeoutMs = toInt(cfg.ai.timeoutMs, 45000, 3000, 120000);
+  cfg.ai.historyTurns = toInt(cfg.ai.historyTurns, 6, 0, 20);
+
+  cfg.economy = cfg.economy || {};
+  for (const k of [
+    'workCooldownMs',
+    'crimeCooldownMs',
+    'stealCooldownMs',
+    'giftCooldownMs',
+    'transferCooldownMs',
+    'shieldCost',
+    'shieldDurationMs',
+    'minTransfer',
+    'xpPerLevel'
+  ]) {
+    cfg.economy[k] = toInt(cfg.economy[k], 0, 0, 30 * 24 * 3600 * 1000);
+  }
+  cfg.economy.shieldCost = Math.max(0, cfg.economy.shieldCost);
+  cfg.economy.minTransfer = Math.max(1, cfg.economy.minTransfer);
+  cfg.economy.xpPerLevel = Math.max(50, cfg.economy.xpPerLevel);
+
+  cfg.groups = cfg.groups || {};
+  cfg.groups.defaults = cfg.groups.defaults || {};
+  const d = cfg.groups.defaults;
+  d.welcome = Boolean(d.welcome);
+  d.antilink = Boolean(d.antilink);
+  d.revealDeleted = Boolean(d.revealDeleted);
+  if (!['delete', 'warn', 'kick'].includes(d.antilinkAction)) d.antilinkAction = 'delete';
+  d.warnsToKick = toInt(d.warnsToKick, 3, 1, 10);
+  d.welcomeText = String(d.welcomeText || 'أهلًا {name} في المجموعة 👋').slice(0, 300);
+
+  cfg.limits = cfg.limits || {};
+  cfg.limits.commandPerMinute = toInt(cfg.limits.commandPerMinute, 20, 1, 120);
+  cfg.limits.aiPerFiveMinutes = toInt(cfg.limits.aiPerFiveMinutes, 8, 1, 60);
+  cfg.limits.minSendIntervalMs = toInt(cfg.limits.minSendIntervalMs, 700, 0, 5000);
+  cfg.limits.maxMessageLength = toInt(cfg.limits.maxMessageLength, 3500, 200, 6000);
+  cfg.limits.maxMediaBytes = toInt(cfg.limits.maxMediaBytes, 15 * 1024 * 1024, 1024, 64 * 1024 * 1024);
+  cfg.limits.maxConcurrentTasks = toInt(cfg.limits.maxConcurrentTasks, 16, 1, 100);
+
+  cfg.dashboard = cfg.dashboard || {};
+  cfg.dashboard.enabled = cfg.dashboard.enabled !== false;
+  cfg.dashboard.host = String(cfg.dashboard.host || '127.0.0.1');
+  cfg.dashboard.port = toInt(cfg.dashboard.port, 3200, 1024, 65535);
+
+  cfg.session = cfg.session || {};
+  cfg.session.dbPath = String(cfg.session.dbPath || 'session/baileys.db');
+
+  return cfg;
+}
+
+export function loadConfig({ root = ROOT } = {}) {
+  loadEnv(root);
+
+  const examplePath = path.join(root, 'config', 'config.example.json');
+  const configPath = process.env.CONFIG_PATH
+    ? path.resolve(root, process.env.CONFIG_PATH)
+    : path.join(root, 'config', 'config.json');
+
+  if (!fs.existsSync(configPath)) {
+    fs.mkdirSync(path.dirname(configPath), { recursive: true });
+    fs.copyFileSync(examplePath, configPath);
+    try {
+      fs.chmodSync(configPath, 0o600);
+    } catch {
+      // ويندوز لا يدعم chmod
+    }
+  }
+
+  let userCfg = {};
+  try {
+    userCfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+  } catch (e) {
+    throw new Error(`تعذّر قراءة ملف الإعدادات ${configPath}: ${e.message}`);
+  }
+  const defaults = JSON.parse(fs.readFileSync(examplePath, 'utf8'));
+  const cfg = deepMerge(defaults, userCfg);
+
+  // متغيرات البيئة تتغلب على الملف (الأسرار تبقى في .env)
+  if (process.env.DZAI_AI_URL) cfg.ai.baseUrl = process.env.DZAI_AI_URL;
+  if (process.env.DZAI_AI_KEY) cfg.ai.apiKey = process.env.DZAI_AI_KEY;
+  if (process.env.DZAI_MODEL) cfg.ai.model = process.env.DZAI_MODEL;
+  if (process.env.DASHBOARD_TOKEN) cfg.dashboard.token = process.env.DASHBOARD_TOKEN;
+  if (process.env.DASHBOARD_PORT) cfg.dashboard.port = Number(process.env.DASHBOARD_PORT);
+  if (process.env.DASHBOARD_HOST) cfg.dashboard.host = process.env.DASHBOARD_HOST;
+  if (process.env.SESSION_DB) cfg.session.dbPath = process.env.SESSION_DB;
+  if (process.env.BOT_PHONE) cfg.phone = process.env.BOT_PHONE;
+  if (process.env.BOT_OWNERS) cfg.owners = process.env.BOT_OWNERS.split(',').map((s) => s.trim());
+
+  validateConfig(cfg);
+  return { config: cfg, configPath, root };
+}
+
+/** كتابة ذرّية مع نسخة احتياطية قبل التعديل */
+export function saveConfig(configPath, cfg) {
+  const dir = path.dirname(configPath);
+  fs.mkdirSync(dir, { recursive: true });
+  const tmp = `${configPath}.${process.pid}.tmp`;
+  if (fs.existsSync(configPath)) {
+    try {
+      fs.copyFileSync(configPath, `${configPath}.bak`);
+    } catch {
+      // تجاهل فشل النسخ الاحتياطي
+    }
+  }
+  fs.writeFileSync(tmp, `${JSON.stringify(cfg, null, 2)}\n`, { mode: 0o600 });
+  fs.renameSync(tmp, configPath);
+  try {
+    fs.chmodSync(configPath, 0o600);
+  } catch {
+    // ويندوز
+  }
+}
+
+/** نسخة آمنة للعرض في اللوحة: بلا مفاتيح ولا رموز */
+export function redactConfig(cfg) {
+  const copy = JSON.parse(JSON.stringify(cfg));
+  if (copy.ai) copy.ai.apiKey = copy.ai.apiKey ? '••••' : '';
+  if (copy.dashboard) copy.dashboard.token = copy.dashboard.token ? '••••' : '';
+  return copy;
+}
+
+/** نسخة تُكتب على القرص: لا نكتب أسرارًا جاءت من متغيرات البيئة */
+export function configForDisk(cfg) {
+  const copy = JSON.parse(JSON.stringify(cfg));
+  if (process.env.DZAI_AI_KEY) copy.ai.apiKey = '';
+  if (process.env.DASHBOARD_TOKEN) copy.dashboard.token = '';
+  if (process.env.BOT_PHONE) copy.phone = '';
+  return copy;
+}
