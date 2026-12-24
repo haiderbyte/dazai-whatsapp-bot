@@ -6,14 +6,10 @@
  * ملاحظة أمان: مخرجات الذكاء تُعرض كنص فقط ولا تُنفَّذ كأوامر.
  */
 
-import { frame, errFrame } from '../lib/frames.js';
+import { errFrame } from '../lib/frames.js';
 import { normalizeArabic, truncate } from '../lib/text.js';
 import { extractMessageText } from '../lib/safety.js';
-import {
-  AIError,
-  buildChatSystemPrompt,
-  buildSummarizePrompt
-} from '../lib/ai.js';
+import { AIError, buildChatSystemPrompt, buildSummarizePrompt } from '../lib/ai.js';
 
 /** يترجم رموز أخطاء خدمة الذكاء إلى رسائل عربية واضحة */
 function humanError(err) {
@@ -83,6 +79,27 @@ function splitOptionArg(ctx, isOption) {
   return { option: null, text: '' };
 }
 
+/**
+ * يبني رسالة النظام للذكاء: تعليمات البوت + شخصية المالك (إن وُجدت).
+ * الشخصية تُحدَّد بأمر «.شخصيه» وتُحفظ في config.json.
+ */
+function systemPrompt(ctx) {
+  const base = buildChatSystemPrompt(ctx.cfg.botName);
+  const persona = String(ctx.cfg.personality || '').trim().slice(0, 300);
+  if (!persona) return base;
+  return `${base} شخصيتك المطلوبة من المالك: ${persona}. التزم بها ما لم تخالف التعليمات السابقة.`;
+}
+
+/** يحفظ آخر جواب ذكاء لكل محادثة (تستخدمه أزرار المتابعة: اختصر/ترجم/اسمعها) */
+function rememberAnswer(ctx, answer) {
+  const text = String(answer ?? '').slice(0, 1800);
+  if (!text) return;
+  const runtime = ctx.runtime;
+  if (!runtime) return;
+  if (!(runtime.lastAi instanceof Map)) runtime.lastAi = new Map();
+  runtime.lastAi.set(ctx.historyKey, text);
+}
+
 export const aiCommands = [
   {
     id: 'ask',
@@ -93,13 +110,13 @@ export const aiCommands = [
     usage: '.ذكاء اكتب سؤالك',
     async run(ctx) {
       if (!ctx.ai.enabled) return ctx.reply(errFrame(humanError(new AIError('ai_disabled'))));
-      if (!ctx.rest) return ctx.reply(`اكتب سؤالك بعد الأمر، مثال: ${ctx.cfg.prefixes[0]}ذكاء وش أفضل وقت للمذاكرة؟`);
+      if (!ctx.rest) return ctx.reply(`اكتب سؤالك بعد الأمر، مثال: \`${ctx.cfg.prefixes[0]}ذكاء وش أفضل وقت للمذاكرة؟\``);
       if (!aiLimit(ctx)) return;
       await ctx.outbound.typing(ctx.jid);
       try {
         const history = ctx.runtime.aiHistory.get(ctx.historyKey) || [];
         const messages = [
-          { role: 'system', content: buildChatSystemPrompt(ctx.cfg.botName) },
+          { role: 'system', content: systemPrompt(ctx) },
           ...history,
           { role: 'user', content: ctx.rest }
         ];
@@ -111,7 +128,16 @@ export const aiCommands = [
           );
           ctx.runtime.aiHistory.set(ctx.historyKey, next);
         }
-        return ctx.reply(frame('🤖 رد الذكاء', [truncate(answer, ctx.cfg.limits.maxMessageLength)]));
+        rememberAnswer(ctx, answer);
+        return ctx.panel('🤖 رد الذكاء', [truncate(answer, ctx.cfg.limits.maxMessageLength)], {
+          footer: 'وش تبي بعد؟',
+          buttons: [
+            { id: 'ai:summarize', text: 'اختصر' },
+            { id: 'ai:translate', text: 'ترجم' },
+            { id: 'ai:voice', text: 'اسمعها' },
+            { id: 'ai:again', text: 'سؤال جديد' }
+          ]
+        });
       } catch (err) {
         ctx.logger.warn({ err: err?.message }, 'فشل أمر الذكاء');
         return ctx.reply(errFrame(humanError(err)));
@@ -133,7 +159,14 @@ export const aiCommands = [
       await ctx.outbound.typing(ctx.jid);
       try {
         const out = await ctx.ai.chat(buildSummarizePrompt(source), {});
-        return ctx.reply(frame('📝 الملخص', [truncate(out, ctx.cfg.limits.maxMessageLength)]));
+        rememberAnswer(ctx, out);
+        return ctx.panel('📝 الملخص', [truncate(out, ctx.cfg.limits.maxMessageLength)], {
+          buttons: [
+            { id: 'ai:translate', text: 'ترجم' },
+            { id: 'ai:voice', text: 'اسمعها' },
+            { id: 'ai:again', text: 'سؤال جديد' }
+          ]
+        });
       } catch (err) {
         ctx.logger.warn({ err: err?.message }, 'فشل التلخيص');
         return ctx.reply(errFrame(humanError(err)));
@@ -156,7 +189,14 @@ export const aiCommands = [
       await ctx.outbound.typing(ctx.jid);
       try {
         const out = await ctx.ai.translate(source, option ? { to: option } : {});
-        return ctx.reply(frame('🌐 الترجمة', [truncate(out, ctx.cfg.limits.maxMessageLength)]));
+        rememberAnswer(ctx, out);
+        return ctx.panel('🌐 الترجمة', [truncate(out, ctx.cfg.limits.maxMessageLength)], {
+          buttons: [
+            { id: 'ai:voice', text: 'اسمعها' },
+            { id: 'ai:summarize', text: 'اختصر' },
+            { id: 'ai:again', text: 'سؤال جديد' }
+          ]
+        });
       } catch (err) {
         ctx.logger.warn({ err: err?.message }, 'فشل الترجمة');
         return ctx.reply(errFrame(humanError(err)));
@@ -171,10 +211,17 @@ export const aiCommands = [
     description: 'بحث سريع من ويكيبيديا',
     usage: '.بحث موضوع',
     async run(ctx) {
-      if (!ctx.rest) return ctx.reply(`اكتب وش تبي تبحث عنه، مثال: ${ctx.cfg.prefixes[0]}بحث صنعاء القديمة`);
+      if (!ctx.rest) return ctx.reply(`اكتب وش تبي تبحث عنه، مثال: \`${ctx.cfg.prefixes[0]}بحث صنعاء القديمة\``);
       try {
         const r = await ctx.ai.wikiSearch(ctx.rest);
-        return ctx.reply(frame('🔎 نتيجة البحث', [truncate(r.extract, 1400), `المصدر: ${r.url}`]));
+        rememberAnswer(ctx, r.extract || '');
+        return ctx.panel('🔎 نتيجة البحث', [truncate(r.extract, 1400), `المصدر: ${r.url}`], {
+          buttons: [
+            { id: 'ai:summarize', text: 'اختصر' },
+            { id: 'ai:translate', text: 'ترجم' },
+            { id: 'ai:again', text: 'سؤال جديد' }
+          ]
+        });
       } catch (err) {
         return ctx.reply(errFrame(humanError(err)));
       }
@@ -192,7 +239,7 @@ export const aiCommands = [
       const hasQuotedAudio = Boolean(ctx.quoted?.audioMessage);
       const hasCurrentAudio = Boolean(ctx.msg?.message?.audioMessage);
       if (!hasQuotedAudio && !hasCurrentAudio) {
-        return ctx.reply(`رد على رسالة صوتية واكتب ${ctx.cfg.prefixes[0]}تفريغ.`);
+        return ctx.reply(`رد على رسالة صوتية واكتب \`${ctx.cfg.prefixes[0]}تفريغ\`.`);
       }
       if (!aiLimit(ctx)) return;
       await ctx.outbound.typing(ctx.jid);
@@ -201,7 +248,13 @@ export const aiCommands = [
         if (!media) return ctx.reply('تعذّر تنزيل الصوت.');
         if (media.tooBig) return ctx.reply('الملف الصوتي كبير جدًا.');
         const text = await ctx.ai.transcribe(media.buffer);
-        return ctx.reply(frame('📝 النص', [truncate(text, ctx.cfg.limits.maxMessageLength)]));
+        rememberAnswer(ctx, text);
+        return ctx.panel('📝 النص', [truncate(text, ctx.cfg.limits.maxMessageLength)], {
+          buttons: [
+            { id: 'ai:summarize', text: 'اختصر' },
+            { id: 'ai:translate', text: 'ترجم' }
+          ]
+        });
       } catch (err) {
         ctx.logger.warn({ err: err?.message }, 'فشل التفريغ');
         return ctx.reply(errFrame(humanError(err)));
@@ -219,7 +272,9 @@ export const aiCommands = [
       const hasQuotedImage = Boolean(ctx.quoted?.imageMessage);
       const hasCurrentImage = Boolean(ctx.msg?.message?.imageMessage);
       if (!hasQuotedImage && !hasCurrentImage) {
-        return ctx.reply(`رد على صورة واكتب ${ctx.cfg.prefixes[0]}فوتوشوب <الوصف> — أو أرسل الصورة مع تعليق الأمر.`);
+        return ctx.reply(
+          `رد على صورة واكتب \`${ctx.cfg.prefixes[0]}فوتوشوب <الوصف>\` — أو أرسل الصورة مع تعليق الأمر.`
+        );
       }
       if (!ctx.rest) return ctx.reply('اكتب وصف التعديل بعد الأمر، مثل: اجعله يضحك.');
       if (!aiLimit(ctx)) return;
@@ -229,13 +284,9 @@ export const aiCommands = [
         if (!media) return ctx.reply('تعذّر تنزيل الصورة.');
         if (media.tooBig) return ctx.reply('الصورة كبيرة جدًا (الحد الأقصى 15 ميجا تقريبًا).');
         const out = await ctx.ai.editImage(media.buffer, ctx.rest);
-        await ctx.outbound.sendImage(
-          ctx.jid,
-          out,
-          `النتيجة: ${truncate(ctx.rest, 200)}`,
-          'image/png',
-          { quoted: ctx.msg }
-        );
+        await ctx.outbound.sendImage(ctx.jid, out, `النتيجة: ${truncate(ctx.rest, 200)}`, 'image/png', {
+          quoted: ctx.msg
+        });
         return null;
       } catch (err) {
         ctx.logger.warn({ err: err?.message }, 'فشل تعديل الصورة');
@@ -251,18 +302,16 @@ export const aiCommands = [
     description: 'ولّد صورة جديدة من وصف نصي (يتطلب مفاتيح Cloudflare أو OpenAI)',
     usage: '.رسم قطة فضائية فوق صنعاء',
     async run(ctx) {
-      if (!ctx.rest) return ctx.reply(`اكتب وصف الصورة بعد الأمر، مثال: ${ctx.cfg.prefixes[0]}رسم قطة فضائية فوق صنعاء`);
+      if (!ctx.rest) {
+        return ctx.reply(`اكتب وصف الصورة بعد الأمر، مثال: \`${ctx.cfg.prefixes[0]}رسم قطة فضائية فوق صنعاء\``);
+      }
       if (!aiLimit(ctx)) return;
       await ctx.outbound.typing(ctx.jid);
       try {
         const out = await ctx.ai.generateImage(ctx.rest);
-        await ctx.outbound.sendImage(
-          ctx.jid,
-          out.buffer,
-          `🎨 ${truncate(ctx.rest, 200)}`,
-          out.mime || 'image/png',
-          { quoted: ctx.msg }
-        );
+        await ctx.outbound.sendImage(ctx.jid, out.buffer, `🎨 ${truncate(ctx.rest, 200)}`, out.mime || 'image/png', {
+          quoted: ctx.msg
+        });
         return null;
       } catch (err) {
         ctx.logger.warn({ err: err?.message }, 'فشل توليد الصورة');
@@ -280,7 +329,7 @@ export const aiCommands = [
     async run(ctx) {
       const { option, text } = splitOptionArg(ctx, (w) => /^[a-z]{2}$/i.test(w));
       const source = option ? text : getReplySource(ctx);
-      if (!source) return ctx.reply(`اكتب النص بعد الأمر، مثال: ${ctx.cfg.prefixes[0]}صوت مرحبا بالجميع`);
+      if (!source) return ctx.reply(`اكتب النص بعد الأمر، مثال: \`${ctx.cfg.prefixes[0]}صوت مرحبا بالجميع\``);
       if (!aiLimit(ctx)) return;
       await ctx.outbound.typing(ctx.jid);
       try {
