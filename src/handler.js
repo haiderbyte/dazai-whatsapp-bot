@@ -1,7 +1,14 @@
+/**
+ * ملف: src/handler.js
+ * الوظيفة: خط معالجة رسائل واتساب: كشف الرسائل المحذوفة، مكافحة الروابط،
+ *         فحص قوائم الوصول (سماح/حظر)، فهم الأزرار والقوائم التفاعلية،
+ *         فحص الصلاحيات (مالك/مشرف)، ثم تشغيل الأمر المناسب وبناء سياقه.
+ */
 import * as baileys from './lib/baileys.js';
 import { parseCommand, normalizeArabic, extractTargetJid, jidUser } from './lib/text.js';
 import { extractMessageText, containsLink, sanitizeText, LruCache } from './lib/safety.js';
 import { isOwner as isOwnerFn, isGroupAdmin, isBotAdmin, sameUser } from './lib/permissions.js';
+import { frame, errFrame, BRAND } from './lib/frames.js';
 
 const { getContentType, downloadMediaMessage } = baileys;
 
@@ -157,6 +164,12 @@ export class MessageHandler {
     const botAdmin = isGroup ? isBotAdmin(metadata, botJid) : false;
     const owner = isOwnerFn(this.cfg.owners, sender);
 
+    // فحص قوائم التحكم بالوصول (المحظورون/قائمة السماح) — يتحكم بها المالك فقط
+    if (this.services.access) {
+      const allowed = this.services.access.isAllowed({ jid, sender, isOwner: owner });
+      if (!allowed) return; // صامت: لا نرد على المحظورين
+    }
+
     // فحص مكافحة الروابط (لغير المشرفين في المجموعات)
     if (isGroup && !senderAdmin && !owner) {
       const settings = this.services.groups.get(jid);
@@ -190,6 +203,56 @@ export class MessageHandler {
           rest: '',
           args: []
         };
+      } else if (interactionId.startsWith('shop:')) {
+        // زر شراء من قائمة المتجر: نحوّله لأمر «شراء» مع اسم الصنف
+        const item = interactionId.slice(5);
+        parsed = {
+          isCommand: true,
+          rawName: 'شراء',
+          name: normalizeArabic('شراء'),
+          rest: item,
+          args: item ? [item] : []
+        };
+      } else if (interactionId.startsWith('rps:')) {
+        // زر اختيار في لعبة حجر/ورقة/مقص
+        const choice = interactionId.slice(4);
+        parsed = {
+          isCommand: true,
+          rawName: 'حجره',
+          name: normalizeArabic('حجره'),
+          rest: choice,
+          args: choice ? [choice] : []
+        };
+      } else if (interactionId.startsWith('stick:')) {
+        // زر اختيار ملصق من القائمة → أمر «ملصق» باسم الملصق
+        const value = interactionId.slice(6);
+        parsed = {
+          isCommand: true,
+          rawName: 'ملصق',
+          name: normalizeArabic('ملصق'),
+          rest: value,
+          args: value ? [value] : []
+        };
+      } else if (interactionId.startsWith('set:')) {
+        // زر تبديل في لوحة الإعدادات → أمر «اعدادات» مع الخيار والقيمة
+        const value = interactionId.slice(4);
+        parsed = {
+          isCommand: true,
+          rawName: 'اعدادات',
+          name: normalizeArabic('اعدادات'),
+          rest: value,
+          args: value.split(/\s+/).filter(Boolean)
+        };
+      } else if (interactionId.startsWith('ans:')) {
+        // زر إجابة في الألعاب (كويز/لغز/تحدي/تخمين) → أمر «جواب»
+        const value = interactionId.slice(4);
+        parsed = {
+          isCommand: true,
+          rawName: 'جواب',
+          name: normalizeArabic('جواب'),
+          rest: value,
+          args: value ? [value] : []
+        };
       }
     }
     if (!parsed.isCommand) {
@@ -212,7 +275,7 @@ export class MessageHandler {
           const rlKey = `rl:${sender}`;
           if (!this.services.cooldowns.remaining(rlKey)) {
             this.services.cooldowns.set(rlKey, 10000);
-            await this._safeSend(jid, `تمهّل شوي، جرب بعد ${secs} ثانية.`, msg);
+            await this._safeSend(jid, errFrame(`تمهّل شوي، جرب بعد ${secs} ثانية.`, 'حد الطلبات'), msg);
           }
         }
         return;
@@ -239,23 +302,30 @@ export class MessageHandler {
 
     // فحوص الصلاحيات
     if (command.groupOnly && !isGroup) {
-      await ctx.reply('هذا الأمر يشتغل في المجموعات فقط.');
+      await ctx.reply(errFrame('هذا الأمر يشتغل في المجموعات فقط.', 'المجموعات'));
       return;
     }
     if (command.ownerOnly && !owner) {
-      await ctx.reply('هذا الأمر لمالك البوت فقط.');
+      await ctx.reply(errFrame('هذا الأمر لمالك البوت فقط.', 'صلاحيات'));
       return;
     }
-    if (command.adminOnly && !(owner || senderAdmin)) {
-      await ctx.reply('هذا الأمر للمشرفين فقط.');
-      return;
+    if (command.adminOnly) {
+      // أوامر إدارة المجموعة للمالك فقط افتراضيًا (يمكن فتحها للمشرفين من «.اعدادات»)
+      const ownerOnlyMode = this.services.access ? this.services.access.get().ownerOnlyGroupAdmin : true;
+      const allowedAdmin = owner || (!ownerOnlyMode && senderAdmin);
+      if (!allowedAdmin) {
+        await ctx.reply(
+          errFrame(ownerOnlyMode ? 'هذا الأمر لمالك البوت فقط.' : 'هذا الأمر للمشرفين فقط.', 'صلاحيات')
+        );
+        return;
+      }
     }
 
     try {
       await command.run(ctx);
     } catch (err) {
       this.logger?.error?.({ err: err?.message, cmd: command.id }, 'فشل تنفيذ أمر');
-      await ctx.reply('صار خطأ غير متوقع، جرب مرة ثانية.');
+      await ctx.reply(errFrame('صار خطأ غير متوقع، جرب مرة ثانية.', 'خطأ'));
     }
   }
 
@@ -279,6 +349,11 @@ export class MessageHandler {
     const cfg = this.cfg;
     const self = this;
     const others = (mentions || []).filter((j) => !sameUser(j, sender));
+    // أزرار سريعة افتراضية تُرفق مع أغلب الردود التفاعلية
+    const defaultButtons = [
+      { id: 'cmd:menu', text: 'الأوامر' },
+      { id: 'cmd:help', text: 'المساعدة' }
+    ];
     const groupId = isGroup ? jid : 'private';
     const senderUser = jidUser(sender);
 
@@ -319,15 +394,48 @@ export class MessageHandler {
       runtime: this.services.runtime,
       registry: this.services.registry,
       logger: this.logger,
+      access: this.services.access,
+      stickers: this.services.stickers,
+      saveConfig: this.services.saveConfig,
       aiLimiter: this.services.limiters.ai,
       reply: (body, opts = {}) =>
         this.services.outbound.sendText(jid, body, {
           quoted: opts.quote === false ? null : msg,
           mentions: opts.mentions
         }),
-      replyButtons: (spec) => this.services.outbound.sendButtons(jid, spec, { quoted: msg }),
+      replyButtons: (spec, opts = {}) =>
+        this.services.outbound.sendButtons(jid, spec, { quoted: msg, mentions: opts.mentions }),
       replyList: (spec) => this.services.outbound.sendList(jid, spec, { quoted: msg }),
-      downloadMedia: (which = 'quoted') => self._downloadMedia({ which, msg, jid, quoted, quotedParticipant, quotedId })
+      downloadMedia: (which = 'quoted') => self._downloadMedia({ which, msg, jid, quoted, quotedParticipant, quotedId }),
+      sendSticker: (buffer, opts = {}) => this.services.outbound.sendSticker(jid, buffer, { quoted: msg, ...opts }),
+      // panel: رد مُؤطَّر بأزرار تفاعلية سريعة (أو نص إذا طال عن حد الأزرار)
+      panel: (title, lines, opts = {}) => {
+        const body = frame(title, lines, { raw: opts.raw, footer: opts.footer });
+        const buttons = opts.buttons || defaultButtons;
+        if (body.length > 1024) {
+          return this.services.outbound.sendText(jid, body, { quoted: msg, mentions: opts.mentions });
+        }
+        return this.services.outbound.sendButtons(
+          jid,
+          { body, footer: BRAND, buttons },
+          { quoted: msg, mentions: opts.mentions }
+        );
+      },
+      // panelList: رد مُؤطَّر بقائمة تفاعلية (أقسام وخيارات)
+      panelList: (title, lines, sections, opts = {}) => {
+        const body = frame(title, lines, { raw: opts.raw, footer: opts.footer });
+        return this.services.outbound.sendList(
+          jid,
+          {
+            title: opts.listTitle || cfg.botName,
+            body: body.slice(0, 1024),
+            footer: BRAND,
+            buttonText: opts.buttonText || 'اختر',
+            sections
+          },
+          { quoted: msg }
+        );
+      }
     };
   }
 
@@ -352,9 +460,11 @@ export class MessageHandler {
     const warns = economy.addWarn(jid, sender);
     const max = settings.warnsToKick || 3;
     const mention = `@${jidUser(sender)}`;
-    await outbound
-      .sendText(jid, `🚫 الروابط ممنوعة يا ${mention}. تحذير ${warns}/${max}`, { mentions: [sender] })
-      .catch(() => {});
+    await outbound.sendText(
+      jid,
+      `🚫 الروابط ممنوعة يا ${mention}. تحذير ${warns}/${max}`,
+      { mentions: [sender] }
+    ).catch(() => {});
     if (settings.antilinkAction === 'kick' && warns >= max) {
       try {
         await this.sock.groupParticipantsUpdate(jid, [sender], 'remove');
@@ -374,7 +484,7 @@ export class MessageHandler {
   /** استدعها من messages.update أيضاً */
   async onUpdate(updates = []) {
     for (const u of updates) {
-      const proto = u?.update?.message?.protocolMessage;
+      const proto = u?.update?.message?.protocolMessage || u?.update?.message?.protocolMessage;
       if (proto?.key) await this.onRevoke(proto.key);
     }
   }
@@ -389,9 +499,11 @@ export class MessageHandler {
     if (!settings.revealDeleted) return;
     const text = cached.text ? cached.text : '[وسائط محذوفة]';
     try {
-      await this.services.outbound.sendText(jid, `🗑️ رسالة محذوفة من @${jidUser(cached.sender)}:\n${text}`, {
-        mentions: [cached.sender]
-      });
+      await this.services.outbound.sendText(
+        jid,
+        `🗑️ رسالة محذوفة من @${jidUser(cached.sender)}:\n${text}`,
+        { mentions: [cached.sender] }
+      );
     } catch (err) {
       this.logger?.debug?.({ err: err?.message }, 'فشل إرسال كشف المحذوف');
     }
