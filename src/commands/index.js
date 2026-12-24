@@ -5,7 +5,7 @@
  * إضافة أمر جديد = إضافته في ملف plugin وتسجيله هنا.
  *
  * ملاحظة 1.5.0: «.المطور» و«.شخصيه» انتقلا إلى src/plugins/about.js
- * (ليكون «.المطور» متاحًا للجميع)، لذلك نستثني نسخة owner القديمة بالأسفل.
+ * (ليكون «.المطور» متاحًا للجميع)، و«.قول» في src/plugins/quotes.js.
  */
 
 import { normalizeArabic } from '../lib/text.js';
@@ -19,6 +19,7 @@ import { adminCommands } from '../plugins/admin.js';
 import { stickerCommands } from '../plugins/stickers.js';
 import { ownerCommands } from '../plugins/owner.js';
 import { aboutCommands } from '../plugins/about.js';
+import { quoteCommands } from '../plugins/quotes.js';
 
 /**
  * يبني السجل من كل الأوامر (مع إمكانية تمرير أوامر إضافية للاختبارات).
@@ -37,6 +38,7 @@ export function buildRegistry(extraCommands = []) {
     // «المطور» القديم في owner.js استُبدل بنسخة about.js المتاحة للجميع
     ...ownerCommands.filter((c) => c.id !== 'developer'),
     ...aboutCommands,
+    ...quoteCommands,
     ...extraCommands
   ];
   const byName = new Map();
