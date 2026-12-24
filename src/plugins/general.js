@@ -1,42 +1,57 @@
 /**
  * ملف: src/plugins/general.js
- * الوظيفة: الأوامر العامة: قائمة كل الأوامر الكاملة (.الأوامر/.قائمة) بأقسام
- *         وإيموجي وشرح مختصر، القوائم التفاعلية للأقسام، المساعدة، والسرعة.
+ * الوظيفة: الأوامر العامة: قائمة الأوامر (تفاعلية بأزرار وقوائم + نص كامل)،
+ *         المساعدة، السرعة، الاتصال، إعادة آخر رسالة، رقمي (تشخيص المعرّف)،
+ *         و«الجديد» (ملخّص الإصدار الحالي).
+ *
+ * شكل القائمة: رأس DAZAI ASSISTANT + أقسام بأطر + كل أمر بسطر ✦ وتحته ➪ شرح.
  */
 
-import { frame, errFrame, BRAND, DIVIDER, DEVELOPER } from '../lib/frames.js';
-import { formatNumber } from '../lib/text.js';
+import {
+  frame,
+  errFrame,
+  okFrame,
+  BRAND,
+  DIVIDER,
+  DEVELOPER,
+  ORN,
+  banner,
+  sectionBar,
+  sectionEnd
+} from '../lib/frames.js';
+import { formatNumber, jidUser, normalizeArabic } from '../lib/text.js';
 import { formatUptime, formatTimeInfo } from '../lib/tools.js';
+import { canonicalPhone, maskPhone } from '../lib/permissions.js';
 import { CATEGORY_EMOJIS, CATEGORY_ORDER, emojiForCommand } from '../data/command-meta.js';
 
-/** أسماء الأقسام بالعربية */
+/** أسماء الأقسام بالعربية (تُستخدم في القوائم والوثائق) */
 export const CATEGORY_LABELS = {
   general: 'عام',
-  fun: 'الألعاب والترفيه',
+  fun: 'الألعاب',
   economy: 'الاقتصاد',
-  shop: 'المتجر واليومي',
-  ai: 'الذكاء الاصطناعي',
+  shop: 'المتجر',
+  ai: 'الذكاء',
   tools: 'الأدوات',
-  admin: 'إدارة المجموعة',
+  admin: 'المجموعات',
   stickers: 'الملصقات',
-  owner: 'تحكم المالك'
+  owner: 'التحكم'
 };
 
 /** وصف مختصر لكل قسم */
 export const CATEGORY_DESCRIPTIONS = {
-  fun: 'حجر ورقة مقص، كويز، ألغاز، صراحة/جرأة',
-  economy: 'عمل، جريمه، سرقه، هديه، حماية، ترتيب',
+  fun: 'حجر ورقة مقص، كويز، ألغاز، صراحة/جرأة، قول',
+  economy: 'عمل، جريمه، سرقه، هديه، حمايه، ترتيب',
   shop: 'يومي، تعدين، متجر، شراء وبيع، جواهر',
   ai: 'دردشة، تلخيص، ترجمة، بحث، صوت، رسم وتعديل صور',
-  tools: 'وقت، حاسبة، مورس، اسم عشوائي، معلومات',
+  tools: 'وقت، حاسبة، مورس، معلومات',
   admin: 'ترحيب، منع روابط، كشف محذوف، طرد، ترقية',
   stickers: 'حفظ وإرسال الملصقات',
-  owner: 'المطور، الإعدادات، الحظر والتحديث (للمالك فقط)',
-  general: 'الأوامر الأساسية'
+  owner: 'المطور، الإعدادات، الحظر، الشخصية والتحديث (للمالك فقط)',
+  general: 'الأوامر الأساسية والقائمة'
 };
 
 /** اختصار أسماء الأقسام المدخلة بالأمر إلى مفاتيحها */
-const SECTION_MAP = {
+export const SECTION_MAP = {
   fun: 'fun',
   العاب: 'fun',
   ألعاب: 'fun',
@@ -48,6 +63,7 @@ const SECTION_MAP = {
   daily: 'shop',
   ai: 'ai',
   ذكاء: 'ai',
+  ذكاء_اصطناعي: 'ai',
   ادوات_ذكاء: 'ai',
   tools: 'tools',
   ادوات: 'tools',
@@ -55,74 +71,163 @@ const SECTION_MAP = {
   admin: 'admin',
   ادارة: 'admin',
   إدارة: 'admin',
+  مجموعات: 'admin',
+  المجموعات: 'admin',
   stickers: 'stickers',
   ملصقات: 'stickers',
   owner: 'owner',
   مالك: 'owner',
+  تحكم: 'owner',
+  التحكم: 'owner',
   عام: 'general',
   general: 'general'
 };
 
-/**
- * أقسام القائمة الرئيسية (أقل من 10 صفوف حسب حد واتساب).
- * قسم الإدارة يظهر للمجموعات فقط، وقسم المالك للمالك فقط.
- */
-export function mainMenuSections({ isGroup, isAdmin, isOwner } = {}) {
-  const rows = [
-    { id: 'menu:fun', title: '🎮 الألعاب والترفيه', description: 'حجر ورقة مقص، كويز، ألغاز، صراحة/جرأة' },
-    { id: 'menu:economy', title: '💰 الاقتصاد', description: 'عمل، سرقة، هدايا، حماية، ترتيب' },
-    { id: 'menu:shop', title: '🛒 المتجر واليومي', description: 'يومي، تعدين، متجر، شراء وبيع' },
-    { id: 'menu:ai', title: '🤖 الذكاء الاصطناعي', description: 'دردشة، تلخيص، ترجمة، فوتوشوب، رسم' },
-    { id: 'menu:tools', title: '🧰 الأدوات', description: 'وقت، حاسبة، مورس، تحميل، معلومات' },
-    { id: 'menu:stickers', title: '🖼️ الملصقات', description: 'حفظ وإرسال الملصقات' }
-  ];
-  if (isGroup && (isAdmin || isOwner)) {
+/** ترتيب الأقسام في القائمة الرئيسية (كما يراه المستخدم) */
+export const MENU_CATEGORIES = ['ai', 'economy', 'fun', 'shop', 'admin', 'stickers', 'tools', 'owner'];
+
+/** عدد صفوف صفحة واحدة في قائمة قسم (واتساب يسمح بـ10 صفوف للقائمة) */
+export const CATEGORY_PAGE_SIZE = 8;
+
+/** الأوامر السريعة في القائمة الرئيسية */
+const QUICK_ROWS = [
+  { id: 'cmd:profile', title: '👤 ملفي', description: 'رصيدك ومستواك', hint: '.ملفي' },
+  { id: 'cmd:help', title: '📖 المساعدة', description: 'شرح سريع للأوامر', hint: '.مساعدة' }
+];
+
+/** أقسام القائمة الرئيسية: الأقسام + سريع (بحد 10 صفوف) */
+export function mainMenuSections({ isGroup = false, isAdmin = false, isOwner = false } = {}) {
+  const rows = [];
+  for (const key of MENU_CATEGORIES) {
+    if (key === 'owner' && !isOwner) continue;
+    if (key === 'admin' && !(isGroup && (isAdmin || isOwner))) continue;
     rows.push({
-      id: 'menu:admin',
-      title: '🛡️ إدارة المجموعة',
-      description: isOwner ? 'ترحيب، منع روابط، طرد، ترقية، قفل' : 'للمشرفين فقط'
+      id: `menu:${key}`,
+      title: `${CATEGORY_EMOJIS[key] || ORN.star} ${CATEGORY_LABELS[key] || key}`,
+      description: CATEGORY_DESCRIPTIONS[key] || '',
+      hint: `.قائمة ${CATEGORY_LABELS[key] || key}`
     });
   }
-  if (isOwner) {
-    rows.push({ id: 'menu:owner', title: '👑 تحكم المالك', description: 'المطور، الإعدادات، الحظر والتحديث' });
-  }
-  rows.push({ id: 'cmd:help', title: '📖 المساعدة', description: 'شرح سريع وطريقة الاستخدام' });
-  rows.push({ id: 'cmd:profile', title: '👤 ملفي', description: 'رصيدي ومستواي' });
-  return [{ title: 'الأقسام', rows: rows.slice(0, 10) }];
+  const budget = Math.max(0, 10 - rows.length);
+  const quick = QUICK_ROWS.slice(0, budget);
+  const sections = [];
+  if (rows.length) sections.push({ title: '〖 الأقسام 〗', rows: rows.slice(0, 10) });
+  if (quick.length) sections.push({ title: '〖 سريع 〗', rows: quick });
+  return sections;
 }
 
-/**
- * يبني أقسام قائمة أمر معيّن (بحد 10 صفوف لكل قسم) وفق صلاحيات المستخدم.
- * يخفي الأوامر المخفية وأوامر المالك عن غير المالك وأوامر المجموعات في الخاص.
- */
-export function categorySections(registry, category, { isOwner = false, isGroup = false } = {}) {
-  const cmds = registry.list.filter((c) => {
-    if (c.category !== category) return false;
+/** الأوامر الظاهرة لمستخدم معيّن حسب صلاحياته */
+export function visibleCommands(registry, { isOwner = false, isGroup = false, isAdmin = false } = {}) {
+  const canAdmin = isOwner || (isGroup && isAdmin);
+  return registry.list.filter((c) => {
     if (c.hidden) return false;
     if (c.ownerOnly && !isOwner) return false;
+    if (c.adminOnly && !canAdmin) return false;
     if (c.groupOnly && !isGroup) return false;
     return true;
   });
-  if (!cmds.length) return [];
-  const chunks = [];
-  for (let i = 0; i < cmds.length && i < 30; i += 10) {
-    const slice = cmds.slice(i, i + 10);
-    chunks.push({
-      title: (CATEGORY_LABELS[category] || category) + (i > 0 ? ` (${i / 10 + 1})` : ''),
-      rows: slice.map((c) => ({
-        id: `cmd:${c.id}`,
-        title: c.name.replace(/_/g, ' '),
-        description: c.description
-      }))
-    });
-  }
-  return chunks;
 }
 
 /**
- * يبني قائمة الأوامر الكاملة (من الألف إلى الياء) مقسمة بأقسام، مع إيموجي
- * وشرح مختصر لكل أمر، مع احترام صلاحيات الطالب (أوامر المالك/الإدارة/المجموعات).
- * يرجع مصفوفة نصوص جاهزة للإرسال (تُقسَّم لأن حد الرسالة محدود).
+ * يبني أقسام قائمة قسم معيّن مع ترقيم الصفحات وزر الرجوع.
+ * @param {object} registry سجل الأوامر
+ * @param {string} category مفتاح القسم
+ * @param {{ isOwner?: boolean, isGroup?: boolean, isAdmin?: boolean, page?: number, prefix?: string }} [opts]
+ */
+export function categorySections(registry, category, { isOwner = false, isGroup = false, isAdmin = false, page = 1, prefix = '.' } = {}) {
+  const cmds = visibleCommands(registry, { isOwner, isGroup, isAdmin }).filter((c) => c.category === category);
+  if (!cmds.length) return [];
+  const totalPages = Math.max(1, Math.ceil(cmds.length / CATEGORY_PAGE_SIZE));
+  const current = Math.min(Math.max(1, Number(page) || 1), totalPages);
+  const slice = cmds.slice((current - 1) * CATEGORY_PAGE_SIZE, current * CATEGORY_PAGE_SIZE);
+  const label = CATEGORY_LABELS[category] || category;
+  const sections = [
+    {
+      title: `〖 ${label}${totalPages > 1 ? ` ${current}/${totalPages}` : ''} 〗`,
+      rows: slice.map((c) => ({
+        id: `cmd:${c.id}`,
+        title: `${emojiForCommand(c)} ${String(c.name).replace(/_/g, ' ')}`,
+        description: c.description,
+        hint: `${prefix}${String(c.name).replace(/_/g, ' ')}`
+      }))
+    }
+  ];
+  const nav = [];
+  if (totalPages > 1 && current < totalPages) {
+    nav.push({
+      id: `menu:${category}:${current + 1}`,
+      title: '➪ المزيد',
+      description: `صفحة ${current + 1} من ${totalPages}`,
+      hint: `${prefix}قائمة ${label}`
+    });
+  }
+  nav.push({ id: 'menu:home', title: '⌂ الأقسام', description: 'رجوع لقائمة الأقسام', hint: `${prefix}قائمة` });
+  sections.push({ title: '〖 تنقّل 〗', rows: nav });
+  return sections;
+}
+
+/** نص قسم كامل (بديل إذا فشلت القائمة التفاعلية) */
+export function buildCategoryText(registry, category, { isOwner = false, isGroup = false, isAdmin = false, prefix = '.' } = {}) {
+  const cmds = visibleCommands(registry, { isOwner, isGroup, isAdmin }).filter((c) => c.category === category);
+  const emoji = CATEGORY_EMOJIS[category] || ORN.star;
+  const label = CATEGORY_LABELS[category] || category;
+  if (!cmds.length) return frame(`${emoji} ${label}`, ['ما فيه أوامر في هذا القسم.']);
+  const lines = [sectionBar(`${emoji} ${label}`)];
+  for (const c of cmds) {
+    lines.push(`${ORN.bar} ${ORN.star} \`${prefix}${String(c.name).replace(/_/g, ' ')}\``);
+    lines.push(`${ORN.bar}  ${ORN.arrow} ${String(c.description || '').slice(0, 90)}`);
+  }
+  lines.push(sectionEnd(`${cmds.length} أوامر`));
+  lines.push(`${ORN.bar} ${ORN.diamond} القائمة كاملة: ${prefix}الأوامر نص`);
+  return lines.join('\n');
+}
+
+/** يجمع معلومات الرأس (التوقيت، السرعة، عدد الأوامر) */
+function menuStats(registry, { isOwner, isGroup, isAdmin, now, timezone, responseMs, uptimeMs }) {
+  let timeStr = '';
+  try {
+    timeStr = formatTimeInfo(new Date(now), timezone).time;
+  } catch {
+    timeStr = new Date(now).toTimeString().slice(0, 5);
+  }
+  const ms = Math.max(0, Number(responseMs) || 0);
+  const instantUptime = formatUptime(uptimeMs > 0 ? Date.now() - uptimeMs : now);
+  const speedLabel = ms <= 250 ? 'فائقة ⚡' : ms <= 800 ? 'جيدة 🚀' : 'عادية';
+  const visible = visibleCommands(registry, { isOwner, isGroup, isAdmin });
+  const categories = new Set(visible.map((c) => c.category));
+  return { timeStr, ms, instantUptime, speedLabel, visible, categories };
+}
+
+/**
+ * يبني نص رأس القائمة التفاعلية (رأس DAZAI ASSISTANT + معلومات سريعة)
+ */
+export function buildMenuHeader(registry, opts = {}) {
+  const { timeStr, ms, instantUptime, speedLabel, visible, categories } = menuStats(registry, {
+    isOwner: false,
+    isGroup: false,
+    isAdmin: false,
+    now: Date.now(),
+    timezone: 'Asia/Aden',
+    ...opts
+  });
+  const info = [
+    `🕒 التوقيت: ${timeStr}`,
+    `⚡ الاستجابة: ${formatNumber(ms)} مللي ثانية (${speedLabel})`,
+    `⏱️ التشغيل: ${instantUptime}`,
+    `📋 الأوامر: ${formatNumber(visible.length)} في ${formatNumber(categories.size)} أقسام`
+  ];
+  const lines = banner(opts.botName || 'دزاي', info);
+  const bottom = lines.pop();
+  lines.push(`${ORN.bar}`);
+  lines.push(`${ORN.bar} ${ORN.diamond} اختر قسمًا من القائمة بالأسفل ↓`);
+  lines.push(`${ORN.bar} ${ORN.diamond} النص الكامل: ${opts.prefix || '.'}الأوامر نص`);
+  lines.push(bottom);
+  return lines.join('\n');
+}
+
+/**
+ * يبني قائمة الأوامر الكاملة (نص) مقسمة بأقسام، مع إيموجي وشرح مختصر لكل أمر،
+ * مع احترام صلاحيات الطالب. ترجع مصفوفة نصوص جاهزة للإرسال.
  */
 export function buildFullMenu(
   registry,
@@ -160,15 +265,15 @@ export function buildFullMenu(
     owner: '👑'
   };
 
-  let timeStr = '';
-  try {
-    timeStr = formatTimeInfo(new Date(now), timezone).time;
-  } catch {
-    timeStr = new Date(now).toTimeString().slice(0, 5);
-  }
-  const ms = Math.max(0, Number(responseMs) || 0);
-  const instantUptime = formatUptime(uptimeMs > 0 ? Date.now() - uptimeMs : now);
-  const speedLabel = ms <= 250 ? 'فائقة ⚡' : ms <= 800 ? 'جيدة 🚀' : 'عادية';
+  const { timeStr, ms, instantUptime, speedLabel } = menuStats(registry, {
+    isOwner,
+    isGroup,
+    isAdmin,
+    now,
+    timezone,
+    responseMs,
+    uptimeMs
+  });
 
   const lines = [
     '╭━━┃ 👑 ✦ *DAZAI ASSISTANT* ✦',
@@ -185,19 +290,19 @@ export function buildFullMenu(
   for (const category of CATEGORY_ORDER) {
     const cmds = visible.filter((c) => c.category === category);
     if (!cmds.length) continue;
-    const emoji = sectionEmojis[category] || CATEGORY_EMOJIS[category] || '✦';
+    const emoji = sectionEmojis[category] || CATEGORY_EMOJIS[category] || ORN.star;
     const label = CATEGORY_LABELS[category] || category;
     lines.push(`╭─── ${emoji} 〖 *${label}* 〗 ───╮`);
     for (const c of cmds) {
       const name = String(c.name).replace(/_/g, ' ');
       const status = typeof statusFor === 'function' ? statusFor(c) : null;
       const dot = status === true ? ' 🟢' : status === false ? ' 🔴' : '';
-      lines.push(`┃ ✦ \`${prefix}${name}\`${dot}`);
-      lines.push(`┃ ➪ ${String(c.description || '').slice(0, 80)}`);
+      lines.push(`┃ ${ORN.star} \`${prefix}${name}\`${dot}`);
+      lines.push(`┃  ${ORN.arrow} ${String(c.description || '').slice(0, 80)}`);
     }
     lines.push(`╰─── ${emoji} ───╯`);
   }
-  lines.push('╭━━┃ 👑 ✦ المطوّر: محمد • haiderbyte ✦');
+  lines.push(`╭━━┃ 👑 ${ORN.star} المطوّر: ${BRAND} ${ORN.star}`);
 
   const chunks = [];
   let cur = [];
@@ -215,109 +320,150 @@ export function buildFullMenu(
   return chunks;
 }
 
-/** أوامر القسم العام: القائمة، المساعدة، السرعة */
+/** يقرأ وسيط أمر القائمة: قسم؟ صفحة؟ نص كامل؟ */
+export function parseMenuArg(rest) {
+  const raw = String(rest ?? '').trim();
+  if (!raw) return { mode: 'home', category: null, page: 1 };
+  const first = raw.split(/\s+/)[0];
+  const normalized = normalizeArabic(first);
+  if (['نص', 'كامل', 'كامله', 'text', 'all'].includes(normalized)) return { mode: 'text', category: null, page: 1 };
+  const [keyPart, pagePart] = first.split(':');
+  const category = SECTION_MAP[first] || SECTION_MAP[keyPart] || SECTION_MAP[normalized] || null;
+  const page = Number(pagePart) || 1;
+  if (!category) return { mode: 'home', category: null, page: 1 };
+  if (category === 'general') return { mode: 'text', category: null, page: 1 };
+  return { mode: 'category', category, page };
+}
+
+/** إيموجي مميز لأمر (يُستخدم في القوائم) */
+export { emojiForCommand };
+
 export const generalCommands = [
   {
     id: 'menu',
     name: 'قائمة',
-    aliases: ['اوامر', 'أوامر', 'الأوامر', 'الاوامر', 'قائمه_الأوامر', 'القائمة', 'منيو', 'ابدأ', 'menu', 'commands'],
+    aliases: ['اوامر', 'أوامر', 'الأوامر', 'الاوامر', 'قائمه_الأوامر', 'القائمه', 'منيو', 'ابدأ', 'menu', 'commands'],
     category: 'general',
-    description: 'كل أوامر البوت كاملة بأقسام وإيموجي وشرح مختصر',
-    usage: '.قائمة | .الأوامر | .قائمة ألعاب',
+    description: 'قائمة الأوامر التفاعلية بأقسام وأزرار (أو النص الكامل)',
+    usage: '.قائمة | .قائمة ألعاب | .قائمة نص',
     async run(ctx) {
-      const sectionKey = ctx.rest ? SECTION_MAP[ctx.rest.trim().split(/\s+/)[0]] : null;
+      const groupSettings = ctx.isGroup && ctx.groups ? ctx.groups.get(ctx.jid) : null;
+      const accessState = ctx.access?.get?.() || null;
+      const statusFor = (c) => {
+        switch (c.id) {
+          case 'welcome':
+            return Boolean(groupSettings?.welcome);
+          case 'antilink':
+            return Boolean(groupSettings?.antilink);
+          case 'revealDeleted':
+            return Boolean(groupSettings?.revealDeleted);
+          case 'muteGroups':
+            return Boolean(accessState?.muteGroups);
+          case 'statusReact':
+            return Boolean(ctx.cfg.statusReact);
+          case 'readMode':
+            return Boolean(ctx.cfg.readReceipts);
+          default:
+            return null;
+        }
+      };
+      const prefix = ctx.cfg.prefixes[0] || '.';
+      const perms = { isOwner: ctx.isOwner, isGroup: ctx.isGroup, isAdmin: ctx.isAdmin };
+      const parsed = parseMenuArg(ctx.rest);
 
-      // بلا وسائط: قائمة الأوامر الكاملة (كل الأوامر) بالتصميم المطلوب
-      if (!sectionKey) {
-        const groupSettings = ctx.isGroup && ctx.groups ? ctx.groups.get(ctx.jid) : null;
-        const accessState = ctx.access?.get?.() || null;
-        const statusFor = (c) => {
-          switch (c.id) {
-            case 'welcome':
-              return Boolean(groupSettings?.welcome);
-            case 'antilink':
-              return Boolean(groupSettings?.antilink);
-            case 'revealDeleted':
-              return Boolean(groupSettings?.revealDeleted);
-            case 'muteGroups':
-              return Boolean(accessState?.muteGroups);
-            case 'statusReact':
-              return Boolean(ctx.cfg.statusReact);
-            case 'readMode':
-              return Boolean(ctx.cfg.readReceipts);
-            default:
-              return null;
-          }
-        };
-        const chunks = buildFullMenu(ctx.registry, {
-          isOwner: ctx.isOwner,
-          isGroup: ctx.isGroup,
-          isAdmin: ctx.isAdmin,
-          prefix: ctx.cfg.prefixes[0] || '.',
+      const fullText = () =>
+        buildFullMenu(ctx.registry, {
+          ...perms,
+          prefix,
           now: ctx.now(),
           timezone: ctx.cfg.timezone || 'Asia/Aden',
           responseMs: Date.now() - ctx.receivedAt,
           uptimeMs: ctx.runtime?.startedAt ? Date.now() - ctx.runtime.startedAt : 0,
           statusFor
         });
-        for (const chunk of chunks) {
-          await ctx.reply(chunk);
-        }
+
+      // نص كامل صريحًا: .قائمة نص
+      if (parsed.mode === 'text') {
+        for (const chunk of fullText()) await ctx.reply(chunk);
         return null;
       }
 
-      // إن اختار المستخدم قسمًا: نعرض أوامره كقائمة تفاعلية
-      if (sectionKey) {
-        if (sectionKey === 'owner' && !ctx.isOwner) {
+      // قسم محدّد: قائمة تفاعلية بأوامر القسم + بديل نصي
+      if (parsed.mode === 'category' && parsed.category) {
+        if (parsed.category === 'owner' && !ctx.isOwner) {
           return ctx.reply(errFrame('هذا القسم لمالك البوت فقط.', 'صلاحيات'));
         }
-        if (sectionKey === 'admin' && !(ctx.isOwner || (ctx.isGroup && ctx.isAdmin))) {
-          return ctx.reply(errFrame('قسم الإدارة يظهر للمالك/المشرفين فقط.', 'صلاحيات'));
+        if (parsed.category === 'admin' && !(ctx.isOwner || (ctx.isGroup && ctx.isAdmin))) {
+          return ctx.reply(errFrame('قسم المجموعات يظهر للمالك/المشرفين فقط.', 'صلاحيات'));
         }
-        const sections = categorySections(ctx.registry, sectionKey, {
-          isOwner: ctx.isOwner,
-          isGroup: ctx.isGroup
-        });
+        const sections = categorySections(ctx.registry, parsed.category, { ...perms, page: parsed.page, prefix });
         if (!sections.length) return ctx.reply(errFrame('ما فيه أوامر في هذا القسم.', 'القائمة'));
-        return ctx.panelList(
-          `${ctx.cfg.botName} — ${CATEGORY_LABELS[sectionKey]}`,
-          [`اختر أمرًا من القسم`, `المطوّر: ${DEVELOPER.name} • ${DEVELOPER.handle}`],
-          sections,
-          { buttonText: 'اختر أمرًا' }
+        const text = buildCategoryText(ctx.registry, parsed.category, { ...perms, prefix });
+        return ctx.replyMenuList(
+          {
+            title: `${CATEGORY_LABELS[parsed.category]}`,
+            body: `${CATEGORY_EMOJIS[parsed.category] || ORN.star} ${CATEGORY_LABELS[parsed.category]}\n${CATEGORY_DESCRIPTIONS[parsed.category] || ''}\n${ORN.diamond} اضغط أمرًا لتنفيذه مباشرة`,
+            buttonText: 'اختر أمرًا',
+            footer: `${ctx.cfg.botName} • ${Number(parsed.page) > 1 ? `صفحة ${parsed.page}` : 'الأوامر'}`,
+            sections
+          },
+          text
         );
       }
-      return null;
+
+      // القائمة الرئيسية: أقسام بأزرار + نص كامل كبديل
+      const sections = mainMenuSections(perms);
+      const header = buildMenuHeader(ctx.registry, {
+        ...perms,
+        botName: ctx.cfg.botName,
+        prefix,
+        now: ctx.now(),
+        timezone: ctx.cfg.timezone || 'Asia/Aden',
+        responseMs: Date.now() - ctx.receivedAt,
+        uptimeMs: ctx.runtime?.startedAt ? Date.now() - ctx.runtime.startedAt : 0
+      });
+      return ctx.replyMenuList(
+        {
+          title: 'DAZAI ASSISTANT',
+          body: header.slice(0, 1024),
+          buttonText: 'الأقسام',
+          footer: ctx.cfg.botName,
+          sections
+        },
+        fullText()
+      );
     }
   },
   {
     id: 'help',
     name: 'مساعدة',
-    aliases: ['مساعده', 'شرح', 'ساعدني', 'help'],
+    aliases: ['مساعدة', 'شرح', 'ساعدني', 'help'],
     category: 'general',
     description: 'شرح سريع للأقسام والأوامر',
     usage: '.مساعدة',
     async run(ctx) {
       const p = ctx.cfg.prefixes[0];
       const lines = [
-        `المطوّر: ${DEVELOPER.name} (${DEVELOPER.handle})`,
+        `${ORN.star} المطوّر: ${BRAND}`,
         DIVIDER,
-        `🎮 ألعاب: ${p}حجره حجر | ${p}كويز | ${p}لغز | ${p}صراحه | ${p}جرأه | ${p}نكته`,
-        `💰 اقتصاد: ${p}عمل | ${p}جريمه | ${p}سرقه @عضو | ${p}هديه | ${p}حمايه | ${p}ترتيب`,
-        `🛒 متجر: ${p}يومي | ${p}تعدين | ${p}متجر | ${p}شراء درع | ${p}بيع قهوه | ${p}جواهر`,
-        `🤖 ذكاء: ${p}ذكاء سؤال | ${p}تلخيص | ${p}ترجمه | ${p}بحث | ${p}تفريغ | ${p}فوتوشوب | ${p}رسم | ${p}صوت`,
-        `🧰 أدوات: ${p}وقت | ${p}حاسبه 2*(3+4) | ${p}مورس | ${p}تحميل رابط | ${p}اسم_عشوائي | ${p}معلومات`,
-        `🖼️ ملصقات: ${p}حفظ_ملصق اسم (رد على ملصق) | ${p}ملصق اسم | ${p}ملصقات`,
-        `🛡️ مجموعة: ${p}ترحيب | ${p}منع_الروابط | ${p}كشف_المحذوف | ${p}ترقيه | ${p}طرد`,
+        `${ORN.star} 🎮 ألعاب: ${p}حجره | ${p}كويز | ${p}لغز | ${p}صراحه | ${p}قول`,
+        `${ORN.star} 💰 اقتصاد: ${p}عمل | ${p}جريمه | ${p}سرقه @عضو | ${p}هديه | ${p}حمايه | ${p}ترتيب`,
+        `${ORN.star} 🛒 متجر: ${p}يومي | ${p}تعدين | ${p}متجر | ${p}شراء درع | ${p}بيع قهوه`,
+        `${ORN.star} 🤖 ذكاء: ${p}ذكاء سؤال | ${p}تلخيص | ${p}ترجمه | ${p}بحث | ${p}تفريغ | ${p}فوتوشوب | ${p}رسم`,
+        `${ORN.star} 🧰 أدوات: ${p}وقت | ${p}حاسبه 2*(3+4) | ${p}تحميل رابط | ${p}رقمي | ${p}إعادة`,
+        `${ORN.star} 🖼️ ملصقات: ${p}حفظ_ملصق اسم (رد على ملصق) | ${p}ملصق اسم`,
+        `${ORN.star} 🛡️ مجموعة: ${p}ترحيب | ${p}منع_الروابط | ${p}كشف_المحذوف | ${p}ترقيه | ${p}طرد`,
         DIVIDER,
-        `قائمة كل الأوامر: ${p}الأوامر أو ${p}قائمة`
+        `${ORN.star} القائمة التفاعلية: ${p}قائمة — والنص الكامل: ${p}الأوامر نص`
       ];
       if (ctx.isOwner) {
-        lines.push(`👑 مالك: ${p}المطور | ${p}اعدادات | ${p}تحديث | ${p}سمح | ${p}حظر | ${p}المحظورين`);
+        lines.push(`${ORN.star} 👑 مالك: ${p}المطور | ${p}اعدادات | ${p}شخصيه | ${p}تحديث | ${p}سمح | ${p}حظر`);
       }
-      return ctx.panel(`مساعدة ${ctx.cfg.botName}`, lines, {
+      return ctx.panel(`📖 مساعدة ${ctx.cfg.botName}`, lines, {
         buttons: [
-          { id: 'cmd:menu', text: 'كل الأوامر' },
-          { id: 'cmd:profile', text: 'ملفي' }
+          { id: 'cmd:menu', text: 'القائمة' },
+          { id: 'cmd:profile', text: 'ملفي' },
+          { id: 'cmd:quote', text: 'قول' }
         ]
       });
     }
@@ -332,17 +478,22 @@ export const generalCommands = [
     async run(ctx) {
       const up = formatUptime(ctx.runtime?.startedAt);
       return ctx.panel('📡 حالة الاتصال', [
-        `الحالة: ${ctx.runtime?.connected ? 'متصل ✅' : 'غير متصل ❌'}`,
-        `البوت: ${ctx.cfg.botName}`,
-        `مدة التشغيل: ${up}`,
-        `الذكاء: ${ctx.cfg.ai?.enabled ? 'مفعّل ✅' : 'متوقف ❌'}`
-      ]);
+        `${ORN.star} الحالة: ${ctx.runtime?.connected ? 'متصل ✅' : 'غير متصل ❌'}`,
+        `${ORN.star} البوت: ${ctx.cfg.botName}`,
+        `${ORN.star} مدة التشغيل: ${up}`,
+        `${ORN.star} الذكاء: ${ctx.cfg.ai?.enabled ? 'مفعّل ✅' : 'متوقف ❌'}`
+      ], {
+        buttons: [
+          { id: 'cmd:ping', text: 'السرعة' },
+          { id: 'cmd:menu', text: 'القائمة' }
+        ]
+      });
     }
   },
   {
     id: 'ping',
     name: 'سرعة',
-    aliases: ['بينج', 'تسريع', 'تسريع_البوت', 'سرعه', 'ping'],
+    aliases: ['بينج', 'تسريع', 'تسريع_البوت', 'سرعة', 'ping'],
     category: 'general',
     description: 'اختبار سرعة استجابة البوت ووقت تشغيله',
     usage: '.سرعة',
@@ -350,12 +501,80 @@ export const generalCommands = [
       const ms = Date.now() - ctx.receivedAt;
       const up = formatUptime(ctx.runtime?.startedAt);
       return ctx.panel('⚡ سرعة الاستجابة', [
-        `الاستجابة: ${formatNumber(ms)} مللي ثانية`,
-        `مدة التشغيل: ${up}`,
-        `المطوّر: ${BRAND}`
+        `${ORN.star} الاستجابة: ${formatNumber(ms)} مللي ثانية`,
+        `${ORN.star} مدة التشغيل: ${up}`,
+        `${ORN.star} النسخة: ${ctx.cfg.version || '1.5.0'}`
       ]);
+    }
+  },
+  {
+    id: 'again',
+    name: 'إعادة',
+    aliases: ['اعد', 'أعد', 'كرر', 'عيد', 'again', 'repeat'],
+    category: 'general',
+    description: 'يعيد آخر رسالة أرسلها البوت في هذه المحادثة',
+    usage: '.إعادة',
+    async run(ctx) {
+      const last = ctx.outbound?.getLastText?.(ctx.jid);
+      if (!last) return ctx.reply(errFrame('ما فيه رسالة سابقة أعيدها في هذه المحادثة.', 'إعادة'));
+      return ctx.outbound.sendText(ctx.jid, last, { quoted: ctx.msg });
+    }
+  },
+  {
+    id: 'mynumber',
+    name: 'رقمي',
+    aliases: ['معرفي', 'ايدي', 'الأيدي', 'myid', 'jid', 'myjid'],
+    category: 'general',
+    description: 'يعرض معرّفك ورقمك كما يقرأه البوت (للتشخيص)',
+    usage: '.رقمي',
+    async run(ctx) {
+      const user = jidUser(ctx.sender);
+      const phone = canonicalPhone(user);
+      const isLid = /@lid$/i.test(String(ctx.sender));
+      const lines = [
+        `${ORN.star} المعرّف: ${ctx.sender}`,
+        `${ORN.star} الجزء الرقمي: ${user || '—'}`,
+        `${ORN.star} رقم الهاتف: ${phone ? `+${phone}` : 'غير متاح'}`,
+        `${ORN.star} نوع المعرّف: ${isLid ? 'LID (واتساب متعدد الأجهزة)' : 'رقم واتساب عادي'}`,
+        `${ORN.star} المحادثة: ${ctx.isGroup ? 'مجموعة' : 'خاصة'}`,
+        `${ORN.star} مالك البوت: ${ctx.ownerCheck?.isOwner ? 'نعم ✅' : 'لا'}`
+      ];
+      if (ctx.ownerCheck?.owners?.length) {
+        lines.push(`${ORN.star} المالكون المضبوطون: ${ctx.ownerCheck.owners.map((o) => maskPhone(o)).join(' | ')}`);
+      }
+      return ctx.panel('📱 رقمي', lines, {
+        buttons: [
+          { id: 'cmd:developer', text: 'المطور' },
+          { id: 'cmd:profile', text: 'ملفي' }
+        ]
+      });
+    }
+  },
+  {
+    id: 'whatsnew',
+    name: 'جديد',
+    aliases: ['الجديد', 'مميزات', 'وش_الجديد', 'whatsnew', 'changelog'],
+    category: 'general',
+    description: 'ملخّص ميزات الإصدار الحالي',
+    usage: '.جديد',
+    async run(ctx) {
+      const lines = [
+        `${ORN.star} النسخة: ${ctx.cfg.version || '1.5.0'}`,
+        DIVIDER,
+        `${ORN.star} قائمة تفاعلية: الأقسام بأزرار، وكل أمر يُنفَّذ بضغطة`,
+        `${ORN.star} أزرار متابعة بعد الردود: ملفي، الذكاء، المتجر…`,
+        `${ORN.star} زخرفة موحّدة لكل الردود (╭─╮┃╰─╯ ✦ ❖ ┇)`,
+        `${ORN.star} كشف المالك بكل صيغ الرقم ومعرّفات LID`,
+        `${ORN.star} أوامر جديدة: ${ctx.cfg.prefixes[0]}رقمي، ${ctx.cfg.prefixes[0]}إعادة، ${ctx.cfg.prefixes[0]}قول، ${ctx.cfg.prefixes[0]}جديد، ${ctx.cfg.prefixes[0]}شخصيه`
+      ];
+      return ctx.panel('🆕 ما الجديد', lines, {
+        buttons: [
+          { id: 'cmd:menu', text: 'القائمة' },
+          { id: 'cmd:developer', text: 'المطور' }
+        ]
+      });
     }
   }
 ];
 
-export { formatNumber };
+export { formatNumber, okFrame, DEVELOPER };
