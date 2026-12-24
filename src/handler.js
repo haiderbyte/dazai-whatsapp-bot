@@ -1,0 +1,461 @@
+import * as baileys from './lib/baileys.js';
+import { parseCommand, normalizeArabic, extractTargetJid, jidUser } from './lib/text.js';
+import { extractMessageText, containsLink, sanitizeText, LruCache } from './lib/safety.js';
+import { isOwner as isOwnerFn, isGroupAdmin, isBotAdmin, sameUser } from './lib/permissions.js';
+
+const { getContentType, downloadMediaMessage } = baileys;
+
+export function readInteractiveResponse(msg) {
+  if (typeof baileys.getInteractiveResponse === 'function') {
+    try {
+      const res = baileys.getInteractiveResponse(msg);
+      if (res && typeof res === 'object') return res;
+    } catch {
+      // نكمل بالقراءة اليدوية
+    }
+  }
+  const m = msg?.message;
+  if (!m) return null;
+  if (m.templateButtonReplyMessage) {
+    return {
+      type: 'template',
+      id: m.templateButtonReplyMessage.selectedId || '',
+      text: m.templateButtonReplyMessage.selectedDisplayText || ''
+    };
+  }
+  if (m.listResponseMessage) {
+    return {
+      type: 'list',
+      id: m.listResponseMessage.singleSelectReply?.selectedRowId || '',
+      title: m.listResponseMessage.title || ''
+    };
+  }
+  if (m.buttonsResponseMessage) {
+    return { type: 'buttons', id: m.buttonsResponseMessage.selectedButtonId || '', text: '' };
+  }
+  if (m.interactiveResponseMessage) {
+    try {
+      const p = JSON.parse(m.interactiveResponseMessage.nativeFlowResponseMessage?.paramsJson || '{}');
+      return { type: 'native_flow', id: typeof p.id === 'string' ? p.id : '', text: '' };
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function getContextInfo(message) {
+  try {
+    const type = getContentType(message);
+    if (!type) return null;
+    const content = message[type];
+    return content?.contextInfo || null;
+  } catch {
+    return null;
+  }
+}
+
+function isMediaMessageType(type) {
+  return typeof type === 'string' && /Message$/.test(type);
+}
+
+export class MessageHandler {
+  constructor({ sock, cfg, logger, services }) {
+    this.sock = sock;
+    this.cfg = cfg;
+    this.logger = logger;
+    this.services = services;
+    this.active = 0;
+    this.replyCache = new LruCache(600);
+    this.rawCache = new LruCache(400);
+  }
+
+  /** يُستخدم من Baileys لإعادة إرسال الرسائل وفك تشفير الردود */
+  getMessage(key) {
+    if (!key?.id) return undefined;
+    return this.rawCache.get(key.id);
+  }
+
+  async _groupMetadata(jid, { fresh = false } = {}) {
+    try {
+      const cache = this.services.runtime.groupCache;
+      if (!fresh && cache) {
+        const hit = await cache.get(jid);
+        if (hit) return hit;
+      }
+      const meta = await this.sock.groupMetadata(jid);
+      if (cache) await cache.set(jid, meta);
+      return meta;
+    } catch (err) {
+      this.logger?.debug?.({ err: err?.message }, 'تعذّر جلب بيانات المجموعة');
+      return null;
+    }
+  }
+
+  onUpsert({ messages = [], type } = {}) {
+    if (type && type !== 'notify' && type !== 'append') return;
+    for (const msg of messages) {
+      if (!msg?.message || !msg.key) continue;
+      if (this.active >= this.cfg.limits.maxConcurrentTasks) {
+        this.logger?.warn?.('تم تجاوز الحد الأقصى للمهام المتزامنة، تجاهل رسالة');
+        continue;
+      }
+      this.active += 1;
+      this.handleMessage(msg)
+        .catch((err) => this.logger?.error?.({ err: err?.message }, 'خطأ في معالجة رسالة'))
+        .finally(() => {
+          this.active -= 1;
+        });
+    }
+  }
+
+  async handleMessage(msg) {
+    const key = msg.key;
+    if (key.fromMe) return;
+    const jid = key.remoteJid;
+    if (!jid || jid === 'status@broadcast' || jid.endsWith('@broadcast')) return;
+    if (!msg.message) return;
+
+    // حذف الرسائل (revoke) يصل كـ protocolMessage
+    const protocol = msg.message.protocolMessage;
+    if (protocol) {
+      if (protocol.key) await this.onRevoke(protocol.key);
+      return;
+    }
+
+    this.services.runtime.stats.messagesHandled += 1;
+
+    const isGroup = jid.endsWith('@g.us');
+    const sender = isGroup ? key.participant || msg.participant : jid;
+    if (!sender) return;
+    const contentInfo = getContextInfo(msg.message);
+    const quoted = contentInfo?.quotedMessage || null;
+    const quotedParticipant = contentInfo?.participant || null;
+    const quotedId = contentInfo?.stanzaId || null;
+    const mentions = Array.isArray(contentInfo?.mentionedJid) ? contentInfo.mentionedJid : [];
+
+    const text = extractMessageText(msg.message) || '';
+    if (!text && !msg.message.protocolMessage) {
+      // نُخزن الوسائط الخام فقط لإمكانية التحميل كرد
+      this.rawCache.set(key.id, msg.message);
+      return;
+    }
+
+    // تخزين مؤقت للرسائل (لكشف المحذوف/إعادة الإرسال) في الذاكرة فقط
+    this.rawCache.set(key.id, msg.message);
+    this.replyCache.set(key.id, {
+      text: sanitizeText(text, 800),
+      sender,
+      jid,
+      isGroup,
+      at: Date.now()
+    });
+
+    const metadata = isGroup ? await this._groupMetadata(jid) : null;
+    const senderAdmin = isGroup ? isGroupAdmin(metadata, sender) : false;
+    const botJid = this.sock?.user?.id || '';
+    const botAdmin = isGroup ? isBotAdmin(metadata, botJid) : false;
+    const owner = isOwnerFn(this.cfg.owners, sender);
+
+    // فحص مكافحة الروابط (لغير المشرفين في المجموعات)
+    if (isGroup && !senderAdmin && !owner) {
+      const settings = this.services.groups.get(jid);
+      if (settings.antilink && containsLink(text)) {
+        await this._enforceAntilink({ msg, jid, sender, settings, botAdmin });
+        return;
+      }
+    }
+
+    // الردود التفاعلية (أزرار/قوائم)
+    const interactive = readInteractiveResponse(msg);
+    let parsed = { isCommand: false };
+    let interactionId = null;
+    if (interactive?.id) {
+      interactionId = String(interactive.id);
+      if (interactionId.startsWith('menu:')) {
+        parsed = {
+          isCommand: true,
+          rawName: 'قائمة',
+          name: normalizeArabic('قائمة'),
+          rest: interactionId.slice(5),
+          args: [interactionId.slice(5)]
+        };
+      } else if (interactionId.startsWith('cmd:')) {
+        const cmd = this.services.registry.findById(interactionId.slice(4));
+        if (!cmd) return;
+        parsed = {
+          isCommand: true,
+          rawName: cmd.name,
+          name: normalizeArabic(cmd.name),
+          rest: '',
+          args: []
+        };
+      }
+    }
+    if (!parsed.isCommand) {
+      parsed = parseCommand(text, this.cfg.prefixes);
+    }
+    if (!parsed.isCommand) return;
+
+    const command = parsed.isCommand && interactionId?.startsWith('cmd:')
+      ? this.services.registry.findById(interactionId.slice(4))
+      : this.services.registry.findByName(parsed.name);
+    if (!command) return;
+
+    // حد معدل الأوامر
+    if (!owner) {
+      const rl = this.services.limiters.commands.check(sender);
+      if (!rl.allowed) {
+        const secs = Math.max(1, Math.ceil(rl.retryAfterMs / 1000));
+        if (secs > 0) {
+          // رد خفيف دون إغراق
+          const rlKey = `rl:${sender}`;
+          if (!this.services.cooldowns.remaining(rlKey)) {
+            this.services.cooldowns.set(rlKey, 10000);
+            await this._safeSend(jid, `تمهّل شوي، جرب بعد ${secs} ثانية.`, msg);
+          }
+        }
+        return;
+      }
+    }
+
+    const ctx = this._buildContext({
+      msg,
+      key,
+      jid,
+      sender,
+      isGroup,
+      metadata,
+      senderAdmin,
+      botAdmin,
+      owner,
+      parsed,
+      text,
+      quoted,
+      quotedParticipant,
+      quotedId,
+      mentions
+    });
+
+    // فحوص الصلاحيات
+    if (command.groupOnly && !isGroup) {
+      await ctx.reply('هذا الأمر يشتغل في المجموعات فقط.');
+      return;
+    }
+    if (command.ownerOnly && !owner) {
+      await ctx.reply('هذا الأمر لمالك البوت فقط.');
+      return;
+    }
+    if (command.adminOnly && !(owner || senderAdmin)) {
+      await ctx.reply('هذا الأمر للمشرفين فقط.');
+      return;
+    }
+
+    try {
+      await command.run(ctx);
+    } catch (err) {
+      this.logger?.error?.({ err: err?.message, cmd: command.id }, 'فشل تنفيذ أمر');
+      await ctx.reply('صار خطأ غير متوقع، جرب مرة ثانية.');
+    }
+  }
+
+  _buildContext({
+    msg,
+    key,
+    jid,
+    sender,
+    isGroup,
+    metadata,
+    senderAdmin,
+    botAdmin,
+    owner,
+    parsed,
+    text,
+    quoted,
+    quotedParticipant,
+    quotedId,
+    mentions
+  }) {
+    const cfg = this.cfg;
+    const self = this;
+    const others = (mentions || []).filter((j) => !sameUser(j, sender));
+    const groupId = isGroup ? jid : 'private';
+    const senderUser = jidUser(sender);
+
+    return {
+      cfg,
+      sock: this.sock,
+      msg,
+      key,
+      jid,
+      sender,
+      senderUser,
+      isGroup,
+      isPrivate: !isGroup,
+      groupId,
+      metadata,
+      isOwner: owner,
+      isAdmin: senderAdmin,
+      senderIsAdmin: senderAdmin,
+      botIsAdmin: botAdmin,
+      chatIsGroup: isGroup,
+      name: parsed.name,
+      rawName: parsed.rawName,
+      args: parsed.args || [],
+      rest: parsed.rest || '',
+      text,
+      quoted,
+      quotedParticipant,
+      quotedId,
+      mentions: others,
+      receivedAt: Date.now(),
+      now: () => Date.now(),
+      botName: cfg.botName,
+      historyKey: `${jid}:${sender}`,
+      economy: this.services.economy,
+      groups: this.services.groups,
+      ai: this.services.ai,
+      outbound: this.services.outbound,
+      runtime: this.services.runtime,
+      registry: this.services.registry,
+      logger: this.logger,
+      aiLimiter: this.services.limiters.ai,
+      reply: (body, opts = {}) =>
+        this.services.outbound.sendText(jid, body, {
+          quoted: opts.quote === false ? null : msg,
+          mentions: opts.mentions
+        }),
+      replyButtons: (spec) => this.services.outbound.sendButtons(jid, spec, { quoted: msg }),
+      replyList: (spec) => this.services.outbound.sendList(jid, spec, { quoted: msg }),
+      downloadMedia: (which = 'quoted') => self._downloadMedia({ which, msg, jid, quoted, quotedParticipant, quotedId })
+    };
+  }
+
+  async _safeSend(jid, text, quoted) {
+    try {
+      await this.services.outbound.sendText(jid, text, { quoted });
+    } catch {
+      // تجاهل
+    }
+  }
+
+  async _enforceAntilink({ msg, jid, sender, settings, botAdmin }) {
+    if (!botAdmin) return; // لا نستطيع الحذف أو الطرد بدون صلاحية مشرف
+    const outbound = this.services.outbound;
+    const economy = this.services.economy;
+    try {
+      await outbound.deleteMessage(jid, msg.key);
+    } catch {
+      // تجاهل
+    }
+    if (settings.antilinkAction === 'delete') return;
+    const warns = economy.addWarn(jid, sender);
+    const max = settings.warnsToKick || 3;
+    const mention = `@${jidUser(sender)}`;
+    await outbound
+      .sendText(jid, `🚫 الروابط ممنوعة يا ${mention}. تحذير ${warns}/${max}`, { mentions: [sender] })
+      .catch(() => {});
+    if (settings.antilinkAction === 'kick' && warns >= max) {
+      try {
+        await this.sock.groupParticipantsUpdate(jid, [sender], 'remove');
+      } catch (err) {
+        this.logger?.warn?.({ err: err?.message }, 'فشل طرد عضو');
+      }
+    }
+  }
+
+  /** استدعها من حدث messages.delete */
+  async onDelete(event = {}) {
+    for (const key of event.keys || []) {
+      await this.onRevoke(key);
+    }
+  }
+
+  /** استدعها من messages.update أيضاً */
+  async onUpdate(updates = []) {
+    for (const u of updates) {
+      const proto = u?.update?.message?.protocolMessage;
+      if (proto?.key) await this.onRevoke(proto.key);
+    }
+  }
+
+  async onRevoke(key) {
+    if (!key || !key.id) return;
+    const cached = this.replyCache.get(key.id);
+    if (!cached || !cached.isGroup) return;
+    const jid = key.remoteJid || cached.jid;
+    if (!jid || !jid.endsWith('@g.us')) return;
+    const settings = this.services.groups.get(jid);
+    if (!settings.revealDeleted) return;
+    const text = cached.text ? cached.text : '[وسائط محذوفة]';
+    try {
+      await this.services.outbound.sendText(jid, `🗑️ رسالة محذوفة من @${jidUser(cached.sender)}:\n${text}`, {
+        mentions: [cached.sender]
+      });
+    } catch (err) {
+      this.logger?.debug?.({ err: err?.message }, 'فشل إرسال كشف المحذوف');
+    }
+  }
+
+  async onParticipants({ id, participants = [], action }) {
+    if (!id || !id.endsWith('@g.us')) return;
+    if (action !== 'add') return;
+    const settings = this.services.groups.get(id);
+    if (!settings.welcome) return;
+    let meta = null;
+    for (const p of participants) {
+      const jid = typeof p === 'string' ? p : p.id;
+      if (!jid) continue;
+      const nameTag = `@${jidUser(jid)}`;
+      const text = String(settings.welcomeText || 'أهلًا {name}').replace(/\{name\}/g, nameTag);
+      try {
+        if (!meta) meta = await this._groupMetadata(id, { fresh: true });
+        await this.services.outbound.sendText(id, text, { mentions: [jid] });
+      } catch (err) {
+        this.logger?.warn?.({ err: err?.message }, 'فشل إرسال الترحيب');
+      }
+    }
+    void meta;
+  }
+
+  async _downloadMedia({ which, msg, jid, quoted, quotedParticipant, quotedId }) {
+    let target = msg;
+    if (which === 'quoted') {
+      if (!quoted) return null;
+      const type = getContentType(quoted);
+      if (!type || !isMediaMessageType(type)) return null;
+      target = {
+        key: {
+          remoteJid: jid,
+          id: quotedId || undefined,
+          participant: quotedParticipant || undefined,
+          fromMe: false
+        },
+        message: quoted
+      };
+    }
+    const type = getContentType(target.message || {});
+    const media = type ? target.message[type] : null;
+    const declared = media?.fileLength ? Number(media.fileLength) : 0;
+    if (declared && declared > this.cfg.limits.maxMediaBytes) {
+      return { tooBig: true, buffer: null };
+    }
+    const timeout = new Promise((_, reject) =>
+      setTimeout(() => reject(new Error('media_timeout')), 45000).unref?.()
+    );
+    try {
+      const buffer = await Promise.race([
+        downloadMediaMessage(target, 'buffer', {}, { logger: this.logger }),
+        timeout
+      ]);
+      if (!buffer) return null;
+      if (buffer.length > this.cfg.limits.maxMediaBytes) return { tooBig: true, buffer: null };
+      return { tooBig: false, buffer };
+    } catch (err) {
+      this.logger?.debug?.({ err: err?.message }, 'فشل تنزيل الوسائط');
+      return null;
+    }
+  }
+}
+
+export { extractTargetJid };
