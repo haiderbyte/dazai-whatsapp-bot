@@ -1,0 +1,34 @@
+[Unit]
+Description=Dazai WhatsApp Bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dazai
+Group=dazai
+WorkingDirectory=/opt/dazai-bot
+Environment=NODE_ENV=production
+EnvironmentFile=-/opt/dazai-bot/.env
+ExecStart=/usr/bin/node src/index.js
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGINT
+TimeoutStopSec=20
+
+# تقوية أمنية: خدمة للقراءة فقط إلا مجلدات الجلسة والبيانات والإعدادات
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryMax=350M
+ReadWritePaths=/opt/dazai-bot/session /opt/dazai-bot/data /opt/dazai-bot/config
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

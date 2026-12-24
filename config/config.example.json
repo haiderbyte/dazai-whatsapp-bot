@@ -1,0 +1,59 @@
+{
+  "botName": "دزاي",
+  "prefixes": [".", "!", "/"],
+  "owners": [],
+  "phone": "",
+  "session": {
+    "dbPath": "session/baileys.db"
+  },
+  "ai": {
+    "enabled": true,
+    "baseUrl": "https://dazai-chat.dzarix34.workers.dev",
+    "apiKey": "",
+    "model": "",
+    "temperature": 0.4,
+    "maxTokens": 600,
+    "timeoutMs": 45000,
+    "historyTurns": 6
+  },
+  "image": {
+    "cloudflareModel": "@cf/runwayml/stable-diffusion-v1-5-img2img",
+    "strength": 0.7,
+    "openaiModel": "gpt-image-1"
+  },
+  "economy": {
+    "workCooldownMs": 1800000,
+    "crimeCooldownMs": 1200000,
+    "stealCooldownMs": 1800000,
+    "giftCooldownMs": 28800000,
+    "transferCooldownMs": 60000,
+    "shieldCost": 500,
+    "shieldDurationMs": 86400000,
+    "minTransfer": 10,
+    "xpPerLevel": 500
+  },
+  "groups": {
+    "defaults": {
+      "welcome": false,
+      "welcomeText": "أهلًا {name} في المجموعة 👋",
+      "antilink": false,
+      "antilinkAction": "delete",
+      "warnsToKick": 3,
+      "revealDeleted": false
+    }
+  },
+  "limits": {
+    "commandPerMinute": 20,
+    "aiPerFiveMinutes": 8,
+    "minSendIntervalMs": 700,
+    "maxMessageLength": 3500,
+    "maxMediaBytes": 15728640,
+    "maxConcurrentTasks": 16
+  },
+  "dashboard": {
+    "enabled": true,
+    "host": "127.0.0.1",
+    "port": 3200,
+    "token": ""
+  }
+}
