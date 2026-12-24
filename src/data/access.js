@@ -1,0 +1,160 @@
+/**
+ * ملف: src/data/access.js
+ * الوظيفة: قوائم التحكم بالوصول (المسموحون/المحظورون) وإعدادات الحماية،
+ *         تُخزَّن في data/access.json. يتحكم بها المالك فقط:
+ *         - blacklist: أرقام أو جهات (أعضاء/مجموعات) لا يستجيب لها البوت.
+ *         - whitelist: عند تفعيل «قائمة السماح» لا يستخدم البوت إلا المالك والمسموحون.
+ *         - ownerOnlyGroupAdmin: أوامر إدارة المجموعة للمالك فقط (الافتراضي: نعم).
+ */
+
+import path from 'node:path';
+import { AtomicJsonStore } from '../lib/store.js';
+import { jidUser, normalizeDigits } from '../lib/text.js';
+
+/** يوحّد صيغة أي جهة: رقم هاتف (أرقام فقط) أو معرّف JID كامل */
+export function normalizeAccessEntry(input) {
+  const raw = String(input ?? '').trim();
+  if (!raw) return null;
+  if (raw.includes('@')) return raw;
+  const digits = normalizeDigits(raw).replace(/\D/g, '');
+  if (digits.length < 6 || digits.length > 16) return null;
+  return digits;
+}
+
+/** هل العضو أو الجهة موجود في القائمة؟ يقارن الأرقام للهواتف والمعرّف الكامل للجهات */
+export function entryMatches(entry, { jid, sender } = {}) {
+  const e = String(entry ?? '');
+  if (!e) return false;
+  const targets = [jid, sender].filter(Boolean);
+  for (const t of targets) {
+    const tj = String(t);
+    if (e === tj) return true;
+    if (e.includes('@')) {
+      if (jidUser(e) === jidUser(tj)) return true;
+    } else {
+      const user = normalizeDigits(jidUser(tj)).replace(/\D/g, '');
+      if (e === user) return true;
+    }
+  }
+  return false;
+}
+
+/** مخزن الوصول: قوائم وإعدادات مع حفظ ذرّي */
+export class AccessStore {
+  constructor({ dataDir }) {
+    this.store = new AtomicJsonStore(path.join(dataDir, 'access.json'), {
+      whitelist: [],
+      blacklist: [],
+      whitelistEnabled: false,
+      ownerOnlyGroupAdmin: true
+    });
+    const d = this.store.data;
+    if (!Array.isArray(d.whitelist)) d.whitelist = [];
+    if (!Array.isArray(d.blacklist)) d.blacklist = [];
+    d.whitelistEnabled = Boolean(d.whitelistEnabled);
+    d.ownerOnlyGroupAdmin = d.ownerOnlyGroupAdmin !== false;
+  }
+
+  /** الإعدادات الحالية (نسخة) */
+  get() {
+    const d = this.store.data;
+    return {
+      whitelist: [...d.whitelist],
+      blacklist: [...d.blacklist],
+      whitelistEnabled: d.whitelistEnabled,
+      ownerOnlyGroupAdmin: d.ownerOnlyGroupAdmin
+    };
+  }
+
+  /** يضيف جهة إلى قائمة السماح ويزيلها من الحظر */
+  addWhitelist(entry) {
+    const e = normalizeAccessEntry(entry);
+    if (!e) return { ok: false, error: 'رقم أو جهة غير صالحة' };
+    const d = this.store.data;
+    if (!d.whitelist.includes(e)) d.whitelist.push(e);
+    d.blacklist = d.blacklist.filter((x) => x !== e);
+    this.store.markDirty();
+    return { ok: true, entry: e };
+  }
+
+  /** يزيل جهة من قائمة السماح */
+  removeWhitelist(entry) {
+    const e = normalizeAccessEntry(entry);
+    if (!e) return { ok: false, error: 'رقم أو جهة غير صالحة' };
+    const d = this.store.data;
+    const before = d.whitelist.length;
+    d.whitelist = d.whitelist.filter((x) => x !== e);
+    this.store.markDirty();
+    return { ok: d.whitelist.length < before, entry: e };
+  }
+
+  /** يضيف جهة إلى قائمة الحظر ويزيلها من السماح */
+  addBlacklist(entry) {
+    const e = normalizeAccessEntry(entry);
+    if (!e) return { ok: false, error: 'رقم أو جهة غير صالحة' };
+    const d = this.store.data;
+    if (!d.blacklist.includes(e)) d.blacklist.push(e);
+    d.whitelist = d.whitelist.filter((x) => x !== e);
+    this.store.markDirty();
+    return { ok: true, entry: e };
+  }
+
+  /** يزيل جهة من قائمة الحظر */
+  removeBlacklist(entry) {
+    const e = normalizeAccessEntry(entry);
+    if (!e) return { ok: false, error: 'رقم أو جهة غير صالحة' };
+    const d = this.store.data;
+    const before = d.blacklist.length;
+    d.blacklist = d.blacklist.filter((x) => x !== e);
+    this.store.markDirty();
+    return { ok: d.blacklist.length < before, entry: e };
+  }
+
+  /** هل العضو/الجهة محظور؟ */
+  isBlacklisted({ jid, sender } = {}) {
+    return this.store.data.blacklist.some((e) => entryMatches(e, { jid, sender }));
+  }
+
+  /** هل العضو/الجهة مسموح صراحةً؟ */
+  isWhitelisted({ jid, sender } = {}) {
+    return this.store.data.whitelist.some((e) => entryMatches(e, { jid, sender }));
+  }
+
+  /**
+   * هل يُسمح لهذا المرسل باستخدام البوت؟
+   * المالك دائمًا مسموح. المحظور يُرفض دائمًا. عند تفعيل قائمة السماح
+   * يُطلب أن يكون المرسل أو المحادثة في القائمة.
+   */
+  isAllowed({ jid, sender, isOwner = false } = {}) {
+    if (isOwner) return true;
+    if (this.isBlacklisted({ jid, sender })) return false;
+    if (this.store.data.whitelistEnabled) {
+      return this.isWhitelisted({ jid, sender });
+    }
+    return true;
+  }
+
+  /** تبديل إعداد: قائمة السماح أو تحكم المجموعات للمالك فقط */
+  setOption(key, value) {
+    const d = this.store.data;
+    if (key === 'whitelistEnabled') {
+      d.whitelistEnabled = Boolean(value);
+      this.store.markDirty();
+      return { ok: true, key, value: d.whitelistEnabled };
+    }
+    if (key === 'ownerOnlyGroupAdmin') {
+      d.ownerOnlyGroupAdmin = Boolean(value);
+      this.store.markDirty();
+      return { ok: true, key, value: d.ownerOnlyGroupAdmin };
+    }
+    return { ok: false, error: 'إعداد غير معروف' };
+  }
+
+  flush() {
+    this.store.flush();
+  }
+
+  close() {
+    this.store.close();
+  }
+}
