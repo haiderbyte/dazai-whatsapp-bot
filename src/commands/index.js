@@ -1,11 +1,38 @@
+/**
+ * ملف: src/commands/index.js
+ * الوظيفة: سجل الأوامر المركزي — يجمع كل ملفات الإضافات (plugins) ويبني
+ *         فهرسين: بالاسم العربي المُطبَّع وبالمعرّف الإنجليزي.
+ * إضافة أمر جديد = إضافته في ملف plugin وتسجيله هنا.
+ */
+
 import { normalizeArabic } from '../lib/text.js';
 import { generalCommands } from '../plugins/general.js';
+import { funCommands } from '../plugins/fun.js';
 import { economyCommands } from '../plugins/economy.js';
+import { shopCommands } from '../plugins/shop.js';
 import { aiCommands } from '../plugins/ai.js';
+import { toolsCommands } from '../plugins/tools.js';
 import { adminCommands } from '../plugins/admin.js';
+import { stickerCommands } from '../plugins/stickers.js';
+import { ownerCommands } from '../plugins/owner.js';
 
+/**
+ * يبني السجل من كل الأوامر (مع إمكانية تمرير أوامر إضافية للاختبارات).
+ * يرمي خطأ عند تكرار معرّف أو اسم أمر.
+ */
 export function buildRegistry(extraCommands = []) {
-  const list = [...generalCommands, ...economyCommands, ...aiCommands, ...adminCommands, ...extraCommands];
+  const list = [
+    ...generalCommands,
+    ...funCommands,
+    ...economyCommands,
+    ...shopCommands,
+    ...aiCommands,
+    ...toolsCommands,
+    ...adminCommands,
+    ...stickerCommands,
+    ...ownerCommands,
+    ...extraCommands
+  ];
   const byName = new Map();
   const byId = new Map();
   for (const cmd of list) {
