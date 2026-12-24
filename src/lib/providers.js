@@ -1,70 +1,33 @@
 /**
  * ملف: src/lib/providers.js
- * الوظيفة: مزوّدات الذكاء والأدوات العامة المستوحاة من قائمة GataBot-MD
- *         (config.js → global.apis وglobal.APIs + إضافات الإضافات) لتكون
- *         بديلًا احتياطيًا بعد Worker محمد (dazai-chat): دردشة، ترجمة، توليد صور،
- *         صوت TTS، تحميل فيسبوك/يوتيوب، وبحث ويب.
+ * الوظيفة: مزوّدات الأدوات العامة الاحتياطية بعد Worker محمد (dazai-chat).
  *
- * الترتيب: نحاول Worker محمد أولًا (في AIClient)، ثم مزوّدات هذه القائمة بالترتيب.
- * الأمان: لا ننسخ أي مفاتيح خاصة من مستودع GataBot (مفاتيح Perplexity وOpenAI
- * الموجودة هناك لم تُستخدم). نستخدم فقط نقاط النهاية العامة والمفاتيح العامة
- * المنشورة في ملف إعدادات GataBot العام (GataDios…)، وكلها قابلة للتجاوز عبر
- * متغيرات البيئة (GATA_*) أو config.json → providers.keys.
- * الموثوقية: كلها خدمات مجتمعية مجانية بلا ضمان؛ قد تتوقف أو تحدّ الطلبات في أي وقت.
+ * بعد فحص حيّ لنقاط النهاية في 24 ديسمبر 2026 لم يبقَ شغّالًا إلا:
+ *   - الترجمة: Google Translate (النقطة العامة المجانية) — google-free
+ *   - الصوت: Google Translate TTS — google-tts
+ * أما مزوّدات الدردشة والصور والتحميل والبحث العامة التي كانت مستوحاة من
+ * قائمة GataBot-MD فقد أُزيلت لأنها توقفت أو ترفض الطلبات، وتفاصيلها
+ * وملاحظة الإزالة في CREDITS.md.
+ *
+ * الترتيب: Worker محمد أولًا (في AIClient) للدردشة والترجمة والتفريغ، ثم
+ * مزوّدات هذه القائمة بالترتيب.
  */
 
 const enc = encodeURIComponent;
 
 const UA = 'DazaiWhatsAppBot/1.2 (+https://github.com/haiderbyte/dazai-whatsapp-bot)';
 
-/**
- * مفاتيح عامة منشورة في ملف إعدادات GataBot-MD العام (master/config.js، ديسمبر 2026).
- * ليست مفاتيح خاصة بأحد؛ هي مفاتيح مشتركة لمزوّدات بوتات واتساب العامة، وقد تُقيَّد أو تتوقف.
- * الأولوية: متغير البيئة ثم config.json → providers.keys ثم هذه القيم الافتراضية.
- */
-export const PUBLIC_SAMPLE_KEYS = Object.freeze({
-  lolhuman: 'GataDiosV3',
-  stellar: 'GataDios',
-  neoxr: 'GataDios',
-  skizo: 'GataDios',
-  exonity: 'GataDios',
-  fgmods: 'elrebelde21'
-});
-
-/** أسماء متغيرات البيئة التي تتجاوز مفاتيح المزوّدات */
-export const PROVIDER_KEY_ENV = Object.freeze({
-  lolhuman: 'GATA_LOLHUMAN_KEY',
-  stellar: 'GATA_STELLAR_KEY',
-  neoxr: 'GATA_NEOXR_KEY',
-  skizo: 'GATA_SKIZO_KEY',
-  exonity: 'GATA_EXONITY_KEY',
-  fgmods: 'GATA_FGMODS_KEY'
-});
-
 /** الإعدادات الافتراضية لقسم providers (تُدمج مع config.json) */
 export const PROVIDER_DEFAULTS = Object.freeze({
   enabled: true,
   timeoutMs: 15000,
   maxAttempts: 3,
-  chat: ['starlight-gemini', 'delirius-gptweb', 'tanakadomp-deepseek', 'vihangayt-chatgpt', 'akuari-gpt', 'lolhuman-openai', 'luminai'],
-  translate: ['google-free', 'lolhuman-translate'],
-  image: ['eliasar-text2img'],
+  chat: [],
+  translate: ['google-free'],
+  image: [],
   tts: ['google-tts'],
-  download: [
-    'delirius-ytmp3',
-    'stellar-ytmp3',
-    'neoxr-ytmp3',
-    'delirius-ytmp4',
-    'siputzx-ytmp4',
-    'stellar-ytmp4',
-    'neoxr-ytmp4',
-    'dorratz-facebook',
-    'delirius-facebook',
-    'agatz-facebook',
-    'neoxr-facebook'
-  ],
-  search: ['delirius-google'],
-  keys: { lolhuman: '', stellar: '', neoxr: '', skizo: '', exonity: '', fgmods: '' }
+  download: [],
+  search: []
 });
 
 /** نسخة مستقلة (عميقة) من الإعدادات الافتراضية */
@@ -162,100 +125,12 @@ export function splitText(text, maxLen = 180, maxChunks = 4) {
   return chunks.filter(Boolean);
 }
 
-/**
- * فهرس المزوّدات (نوع الخدمة → المعرّف → التعريف).
- * كل تعريف يحمل: الاسم، مصدره في GataBot-MD، ملاحظة الموثوقية، وطريقة البناء والاستخراج.
- * لا تُطبع الروابط الكاملة مع المفاتيح في رسائل الخطأ (نستخدم معرّف المزوّد فقط).
+/*
+ * فهارس المزوّدات (نوع الخدمة → المعرّف → التعريف).
+ * CHAT_PROVIDERS وIMAGE_PROVIDERS وDOWNLOAD_PROVIDERS وSEARCH_PROVIDERS
+ * فارغة لأن كل مزوّداتها العامة توقفت في الفحص الحيّ (24 ديسمبر 2026).
  */
-export const CHAT_PROVIDERS = {
-  'starlight-gemini': {
-    id: 'starlight-gemini',
-    name: 'Starlight Gemini',
-    kind: 'chat',
-    base: 'https://apis-starlights-team.koyeb.app',
-    source: 'https://github.com/GataNina-Li/GataBot-MD/blob/master/plugins/herramientas-gemini.js',
-    reliability: 'مجاني بلا مفتاح؛ استضافة Koyeb مجتمعية وقد يتوقف دون إشعار',
-    build: ({ text }) => ({
-      url: `https://apis-starlights-team.koyeb.app/starlight/gemini?text=${enc(text)}`
-    }),
-    extract: (j) => pickText(j, ['result', 'text', 'response', 'message', 'data'])
-  },
-  'delirius-gptweb': {
-    id: 'delirius-gptweb',
-    name: 'Delirius GPT Web',
-    kind: 'chat',
-    base: 'https://api.delirius.store',
-    source: 'https://github.com/GataNina-Li/GataBot-MD/blob/master/plugins/herramientas-chatGPT.js',
-    reliability: 'مجاني بلا مفتاح (global.apis في GataBot)؛ خدمة مجتمعية قد تحدّ الطلبات أو تتوقف',
-    build: ({ text }) => ({
-      url: `https://api.delirius.store/ia/gptweb?text=${enc(text)}`
-    }),
-    extract: (j) => pickText(j, ['gpt', 'result', 'response', 'text', 'message'])
-  },
-  'tanakadomp-deepseek': {
-    id: 'tanakadomp-deepseek',
-    name: 'Tanakadomp DeepSeek',
-    kind: 'chat',
-    base: 'https://archive-ui.tanakadomp.biz.id',
-    source: 'https://github.com/GataNina-Li/GataBot-MD/blob/master/plugins/herramientas-deepseek.js',
-    reliability: 'مجاني بلا مفتاح؛ خادم مجتمعي غير رسمي وقد يتوقف',
-    build: ({ text }) => ({
-      url: `https://archive-ui.tanakadomp.biz.id/ai/deepseek?text=${enc(text)}`
-    }),
-    extract: (j) => pickText(j, ['result', 'text', 'response', 'message'])
-  },
-  'vihangayt-chatgpt': {
-    id: 'vihangayt-chatgpt',
-    name: 'Vihangayt ChatGPT',
-    kind: 'chat',
-    base: 'https://vihangayt.me',
-    source: 'https://github.com/GataNina-Li/GataBot-MD/blob/master/plugins/herramientas-chatgpt-Voz.js',
-    reliability: 'مجاني بلا مفتاح؛ قد يتوقف أو يعيد بيانات فارغة',
-    build: ({ text }) => ({
-      url: `https://vihangayt.me/tools/chatgpt?q=${enc(text)}`
-    }),
-    extract: (j) => pickText(j, ['data', 'result', 'text', 'response', 'message'])
-  },
-  'akuari-gpt': {
-    id: 'akuari-gpt',
-    name: 'Akuari GPT',
-    kind: 'chat',
-    base: 'https://api.akuari.my.id',
-    source: 'https://github.com/GataNina-Li/GataBot-MD/blob/master/plugins/herramientas-chatgpt-Voz.js',
-    reliability: 'مجاني بلا مفتاح؛ خدمة قديمة وقد تتوقف',
-    build: ({ text }) => ({
-      url: `https://api.akuari.my.id/ai/gpt?chat=${enc(text)}`
-    }),
-    extract: (j) => pickText(j, ['respon', 'result', 'response', 'text'])
-  },
-  'lolhuman-openai': {
-    id: 'lolhuman-openai',
-    name: 'LolHuman OpenAI',
-    kind: 'chat',
-    base: 'https://api.lolhuman.xyz/api',
-    keyId: 'lolhuman',
-    source: 'https://github.com/GataNina-Li/GataBot-MD/blob/master/config.js',
-    reliability: 'مفتاح عام مشترك من GataBot (GataDiosV3)؛ يُقيَّد كثيرًا حسب الحصة وقد يرفض الطلبات',
-    build: ({ text }, ctx) => ({
-      url: `https://api.lolhuman.xyz/api/openai?apikey=${enc(ctx.key('lolhuman'))}&text=${enc(text)}`
-    }),
-    extract: (j) => pickText(j, ['result', 'text', 'response'])
-  },
-  luminai: {
-    id: 'luminai',
-    name: 'Luminai',
-    kind: 'chat',
-    base: 'https://luminai.my.id',
-    source: 'https://github.com/GataNina-Li/GataBot-MD/blob/master/plugins/_chatbot.js',
-    reliability: 'مجاني بلا مفتاح؛ خدمة مجتمعية قد تبطئ أو تتوقف',
-    build: ({ text }) => ({
-      url: 'https://luminai.my.id',
-      method: 'POST',
-      body: JSON.stringify({ content: text, user: 'dazai', prompt: '', webSearchMode: false })
-    }),
-    extract: (j) => pickText(j, ['result', 'text', 'response', 'message'])
-  }
-};
+export const CHAT_PROVIDERS = {};
 
 export const TRANSLATE_PROVIDERS = {
   'google-free': {
@@ -275,37 +150,10 @@ export const TRANSLATE_PROVIDERS = {
         .join('')
         .trim();
     }
-  },
-  'lolhuman-translate': {
-    id: 'lolhuman-translate',
-    name: 'LolHuman Translate',
-    kind: 'translate',
-    base: 'https://api.lolhuman.xyz/api',
-    keyId: 'lolhuman',
-    source: 'https://github.com/GataNina-Li/GataBot-MD/blob/master/plugins/herramientas-translate.js',
-    reliability: 'مفتاح عام مشترك من GataBot (GataDiosV3)؛ حصة محدودة وقد يرفض الطلبات',
-    build: ({ text, to }, ctx) => ({
-      url: `https://api.lolhuman.xyz/api/translate/auto/${enc(to)}?apikey=${enc(ctx.key('lolhuman'))}&text=${enc(text)}`
-    }),
-    extract: (j) => pickText(j, ['result', 'translated', 'text', 'response'])
   }
 };
 
-export const IMAGE_PROVIDERS = {
-  'eliasar-text2img': {
-    id: 'eliasar-text2img',
-    name: 'Eliasar Text2Img',
-    kind: 'image',
-    base: 'https://eliasar-yt-api.vercel.app',
-    source: 'https://github.com/GataNina-Li/GataBot-MD/blob/master/plugins/herramientas-dallE.js',
-    reliability: 'مجاني بلا مفتاح على Vercel؛ يبطئ أحيانًا أو يتوقف',
-    responseType: 'buffer',
-    mime: 'image/jpeg',
-    build: ({ prompt }) => ({
-      url: `https://eliasar-yt-api.vercel.app/api/ai/text2img?prompt=${enc(prompt)}`
-    })
-  }
-};
+export const IMAGE_PROVIDERS = {};
 
 export const TTS_PROVIDERS = {
   'google-tts': {
@@ -324,181 +172,9 @@ export const TTS_PROVIDERS = {
   }
 };
 
-export const DOWNLOAD_PROVIDERS = {
-  'delirius-ytmp3': {
-    id: 'delirius-ytmp3',
-    name: 'Delirius YouTube MP3',
-    kind: 'download',
-    media: 'audio',
-    base: 'https://api.delirius.store',
-    source: 'https://github.com/GataNina-Li/GataBot-MD/blob/master/plugins/descargas-yt_play.js',
-    reliability: 'مجاني بلا مفتاح؛ يعتمد على سارعات يوتيوب وقد يتوقف',
-    build: ({ url }) => ({ url: `https://api.delirius.store/download/ytmp3?url=${enc(url)}` }),
-    extract: (j) => (j?.status === false ? '' : pickUrl(j?.data?.download) || pickUrl(j?.data) || pickUrl(j?.urls))
-  },
-  'delirius-ytmp4': {
-    id: 'delirius-ytmp4',
-    name: 'Delirius YouTube MP4',
-    kind: 'download',
-    media: 'video',
-    base: 'https://api.delirius.store',
-    source: 'https://github.com/GataNina-Li/GataBot-MD/blob/master/plugins/descargas-yt_play.js',
-    reliability: 'مجاني بلا مفتاح؛ قد يتوقف أو يبطئ',
-    build: ({ url }) => ({ url: `https://api.delirius.store/download/ytmp4?url=${enc(url)}` }),
-    extract: (j) => (j?.status === false ? '' : pickUrl(j?.data?.download) || pickUrl(j?.data) || pickUrl(j?.urls))
-  },
-  'siputzx-ytmp4': {
-    id: 'siputzx-ytmp4',
-    name: 'Siputzx YouTube MP4',
-    kind: 'download',
-    media: 'video',
-    base: 'https://api.siputzx.my.id',
-    source: 'https://github.com/GataNina-Li/GataBot-MD/blob/master/plugins/descargas-yt_play.js',
-    reliability: 'مجاني بلا مفتاح؛ خدمة مجتمعية قد تتوقف',
-    build: ({ url }) => ({ url: `https://api.siputzx.my.id/api/d/ytmp4?url=${enc(url)}` }),
-    extract: (j) => pickUrl(j?.dl) || pickUrl(j?.data) || pickUrl(j?.result)
-  },
-  'stellar-ytmp3': {
-    id: 'stellar-ytmp3',
-    name: 'Stellar YouTube MP3',
-    kind: 'download',
-    media: 'audio',
-    base: 'https://api.stellarwa.xyz',
-    keyId: 'stellar',
-    source: 'https://github.com/GataNina-Li/GataBot-MD/blob/master/plugins/descargas-yt_play.js',
-    reliability: 'مفتاح عام مشترك من GataBot (GataDios)؛ حصة محدودة وقد يتوقف',
-    build: ({ url }, ctx) => ({
-      url: `https://api.stellarwa.xyz/dow/ytmp3?url=${enc(url)}&key=${enc(ctx.key('stellar'))}`
-    }),
-    extract: (j) => pickUrl(j?.data?.dl) || pickUrl(j?.data) || pickUrl(j?.result)
-  },
-  'stellar-ytmp4': {
-    id: 'stellar-ytmp4',
-    name: 'Stellar YouTube MP4',
-    kind: 'download',
-    media: 'video',
-    base: 'https://api.stellarwa.xyz',
-    keyId: 'stellar',
-    source: 'https://github.com/GataNina-Li/GataBot-MD/blob/master/plugins/descargas-yt_play.js',
-    reliability: 'مفتاح عام مشترك من GataBot (GataDios)؛ حصة محدودة وقد يتوقف',
-    build: ({ url }, ctx) => ({
-      url: `https://api.stellarwa.xyz/dow/ytmp4?url=${enc(url)}&key=${enc(ctx.key('stellar'))}`
-    }),
-    extract: (j) => pickUrl(j?.data?.dl) || pickUrl(j?.data) || pickUrl(j?.result)
-  },
-  'neoxr-ytmp3': {
-    id: 'neoxr-ytmp3',
-    name: 'Neoxr YouTube MP3',
-    kind: 'download',
-    media: 'audio',
-    base: 'https://api.neoxr.eu/api',
-    keyId: 'neoxr',
-    source: 'https://github.com/GataNina-Li/GataBot-MD/blob/master/plugins/descargas-yt_play.js',
-    reliability: 'مفتاح عام مشترك من GataBot (GataDios)؛ حصة يومية محدودة وقد يرفض الطلبات',
-    build: ({ url }, ctx) => ({
-      url: `https://api.neoxr.eu/api/youtube?url=${enc(url)}&type=audio&quality=128kbps&apikey=${enc(ctx.key('neoxr'))}`
-    }),
-    extract: (j) => pickUrl(j?.data?.url) || pickUrl(j?.data)
-  },
-  'neoxr-ytmp4': {
-    id: 'neoxr-ytmp4',
-    name: 'Neoxr YouTube MP4',
-    kind: 'download',
-    media: 'video',
-    base: 'https://api.neoxr.eu/api',
-    keyId: 'neoxr',
-    source: 'https://github.com/GataNina-Li/GataBot-MD/blob/master/plugins/descargas-yt_play.js',
-    reliability: 'مفتاح عام مشترك من GataBot (GataDios)؛ حصة يومية محدودة وقد يرفض الطلبات',
-    build: ({ url }, ctx) => ({
-      url: `https://api.neoxr.eu/api/youtube?url=${enc(url)}&type=video&quality=720p&apikey=${enc(ctx.key('neoxr'))}`
-    }),
-    extract: (j) => pickUrl(j?.data?.url) || pickUrl(j?.data)
-  },
-  'dorratz-facebook': {
-    id: 'dorratz-facebook',
-    name: 'Dorratz Facebook',
-    kind: 'download',
-    media: 'facebook',
-    base: 'https://api.dorratz.com',
-    source: 'https://github.com/GataNina-Li/GataBot-MD/blob/master/plugins/descargas-facebook.js',
-    reliability: 'مجاني بلا مفتاح؛ يعيد جودات 1080p/720p/غيرها وقد يتوقف',
-    build: ({ url }) => ({ url: `https://api.dorratz.com/fbvideo?url=${enc(url)}` }),
-    extract: (j) => {
-      const arr = Array.isArray(j) ? j.filter((v) => typeof v?.url === 'string' && /^https?:\/\//i.test(v.url)) : [];
-      if (!arr.length) return '';
-      const best =
-        arr.find((v) => /1080p/i.test(String(v.resolution || ''))) ||
-        arr.find((v) => /720p/i.test(String(v.resolution || ''))) ||
-        arr[0];
-      return best.url;
-    }
-  },
-  'delirius-facebook': {
-    id: 'delirius-facebook',
-    name: 'Delirius Facebook',
-    kind: 'download',
-    media: 'facebook',
-    base: 'https://api.delirius.store',
-    source: 'https://github.com/GataNina-Li/GataBot-MD/blob/master/plugins/descargas-facebook.js',
-    reliability: 'مجاني بلا مفتاح؛ قد يتوقف أو يقيّد الطلبات',
-    build: ({ url }) => ({ url: `https://api.delirius.store/download/facebook?url=${enc(url)}` }),
-    extract: (j) => pickUrl(j?.urls?.[0]) || pickUrl(j?.data) || pickUrl(j?.result)
-  },
-  'agatz-facebook': {
-    id: 'agatz-facebook',
-    name: 'Agatz Facebook',
-    kind: 'download',
-    media: 'facebook',
-    base: 'https://api.agatz.xyz',
-    source: 'https://github.com/GataNina-Li/GataBot-MD/blob/master/plugins/descargas-facebook.js',
-    reliability: 'مجاني بلا مفتاح؛ يعيد hd/sd وقد يتوقف',
-    build: ({ url }) => ({ url: `https://api.agatz.xyz/api/facebook?url=${enc(url)}` }),
-    extract: (j) => pickUrl(j?.data?.hd) || pickUrl(j?.data?.sd) || pickUrl(j?.data)
-  },
-  'neoxr-facebook': {
-    id: 'neoxr-facebook',
-    name: 'Neoxr Facebook',
-    kind: 'download',
-    media: 'facebook',
-    base: 'https://api.neoxr.eu/api',
-    keyId: 'neoxr',
-    source: 'https://github.com/GataNina-Li/GataBot-MD/blob/master/plugins/descargas-facebook.js',
-    reliability: 'مفتاح عام مشترك من GataBot (GataDios)؛ حصة محدودة وقد يرفض الطلبات',
-    build: ({ url }, ctx) => ({
-      url: `https://api.neoxr.eu/api/fb?url=${enc(url)}&apikey=${enc(ctx.key('neoxr'))}`
-    }),
-    extract: (j) => {
-      if (j?.status === false) return '';
-      const arr = Array.isArray(j?.data) ? j.data : [];
-      const hd = arr.find((v) => /hd/i.test(String(v?.quality || '')));
-      const pick = hd || arr[0];
-      return pickUrl(pick?.url) || pickUrl(pick);
-    }
-  }
-};
+export const DOWNLOAD_PROVIDERS = {};
 
-export const SEARCH_PROVIDERS = {
-  'delirius-google': {
-    id: 'delirius-google',
-    name: 'Delirius Google Search',
-    kind: 'search',
-    base: 'https://api.delirius.store',
-    source: 'https://github.com/GataNina-Li/GataBot-MD/blob/master/plugins/buscador-google.js',
-    reliability: 'مجاني بلا مفتاح؛ نتائج Google عبر وسيط مجتمعي وقد يتوقف',
-    build: ({ query }) => ({ url: `https://api.delirius.store/search/googlesearch?query=${enc(query)}` }),
-    extract: (j) => {
-      const arr = Array.isArray(j?.data) ? j.data : [];
-      return arr
-        .map((r) => ({
-          title: String(r?.title || '').trim(),
-          url: String(r?.url || r?.link || '').trim(),
-          description: String(r?.description || r?.snippet || '').trim()
-        }))
-        .filter((r) => r.title || r.url)
-        .slice(0, 6);
-    }
-  }
-};
+export const SEARCH_PROVIDERS = {};
 
 /** كل المزوّدات في كائن واحد: kind → id → تعريف */
 export const CATALOGS = {
@@ -516,8 +192,8 @@ export const ALL_PROVIDERS = Object.freeze(
 );
 
 /**
- * مركز المزوّدات: يقرأ الإعدادات، يحلّ المفاتيح، وينفّذ الطلبات بالتسلسل
- * مع تخطي المزوّد الفاشل والانتقال للتالي.
+ * مركز المزوّدات: يقرأ الإعدادات وينفّذ الطلبات بالتسلسل مع تخطي
+ * المزوّد الفاشل والانتقال للتالي.
  */
 export class ProviderHub {
   constructor(config = {}, { fetchImpl = fetch, env = process.env } = {}) {
@@ -534,15 +210,6 @@ export class ProviderHub {
     return this.cfg.enabled !== false;
   }
 
-  /** مفتاح المزوّد: بيئة ← إعدادات المستخدم ← المفتاح العام المنشور في GataBot */
-  key(id) {
-    const envName = PROVIDER_KEY_ENV[id];
-    if (envName && this.env?.[envName]) return String(this.env[envName]).trim();
-    const fromCfg = this.cfg?.keys?.[id];
-    if (fromCfg && String(fromCfg).trim()) return String(fromCfg).trim();
-    return PUBLIC_SAMPLE_KEYS[id] || '';
-  }
-
   /** قائمة تعريفات المزوّدات المفعّلة لنوع خدمة حسب ترتيب الإعدادات */
   list(kind) {
     const ids = Array.isArray(this.cfg[kind]) ? this.cfg[kind] : PROVIDER_DEFAULTS[kind] || [];
@@ -551,7 +218,7 @@ export class ProviderHub {
   }
 
   async _call(provider, input, { timeoutMs } = {}) {
-    const req = provider.build(input, { key: (id) => this.key(id) }) || {};
+    const req = provider.build(input) || {};
     if (!req.url) throw new ProviderError('bad_config', `${provider.id}: no url`);
     const headers = {
       accept: provider.responseType === 'buffer' ? '*/*' : 'application/json',
@@ -686,12 +353,12 @@ export class ProviderHub {
     return null;
   }
 
-  /** توليد صورة من وصف نصي عبر مزوّدات الصور العامة */
+  /** توليد صورة من وصف نصي عبر مزوّدات الصور العامة (لا يوجد مزوّد شغّال حاليًا) */
   async generateImage(prompt, { timeoutMs } = {}) {
     const p = clip(prompt, 500);
     if (!p) throw new ProviderError('bad_input', 'اكتب وصف الصورة');
     const providers = this.list('image');
-    if (!this.enabled || !providers.length) throw new ProviderError('no_provider', 'ما فيه مزوّد صور مضبوط');
+    if (!this.enabled || !providers.length) throw new ProviderError('no_provider', 'ما فيه مزوّد صور شغّال حاليًا');
     let lastErr = null;
     for (const provider of providers) {
       try {
@@ -730,14 +397,14 @@ export class ProviderHub {
   }
 
   /**
-   * extraction رابط تحميل مباشر من مزوّدات التحميل.
+   * extraction رابط تحميل مباشر من مزوّدات التحميل (لا يوجد مزوّد شغّال حاليًا).
    * kind: 'youtube-audio' | 'youtube-video' | 'facebook'
    */
   async download({ url, kind = 'youtube-video' } = {}, { timeoutMs } = {}) {
     if (!url || !/^https?:\/\//i.test(String(url))) throw new ProviderError('bad_input', 'رابط غير صالح');
     const media = kind === 'facebook' ? 'facebook' : /audio/i.test(String(kind)) ? 'audio' : 'video';
     const providers = this.list('download').filter((p) => p.media === media);
-    if (!this.enabled || !providers.length) throw new ProviderError('no_provider', 'ما فيه مزوّد تحميل لهذا النوع');
+    if (!this.enabled || !providers.length) throw new ProviderError('no_provider', 'ما فيه مزوّد تحميل شغّال حاليًا');
     let lastErr = null;
     for (const provider of providers) {
       try {
@@ -752,7 +419,7 @@ export class ProviderHub {
     throw lastErr || new ProviderError('no_provider', 'فشلت كل مزوّدات التحميل');
   }
 
-  /** بحث ويب سريع عبر مزوّدات البحث */
+  /** بحث ويب سريع عبر مزوّدات البحث (لا يوجد مزوّد شغّال حاليًا) */
   async webSearch(query, { timeoutMs } = {}) {
     const q = clip(query, 200);
     if (!q) throw new ProviderError('bad_input', 'اكتب شيئًا للبحث عنه');

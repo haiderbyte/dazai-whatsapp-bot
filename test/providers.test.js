@@ -1,8 +1,8 @@
 /**
  * ملف: test/providers.test.js
- * اختبارات مزوّدات الذكاء والأدوات الاحتياطية (المستوحاة من GataBot-MD):
- *         ترتيب المحاولة والاحتياط عند فشل مزوّد، حلّ المفاتيح، الترجمة،
- *         توليد الصور، التحميل، الصوت، وأنه لا مفاتيح خاصة منسوخة.
+ * اختبارات المزوّدات الاحتياطية بعد تنظيفها (24 ديسمبر 2026):
+ *         لا يبقى إلا ترجمة Google العامة وصوت Google TTS؛ الدردشة والصورة
+ *         والتحميل والبحث بلا مزوّد عام، مع Worker محمد كمسار أساسي.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,8 +11,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   ProviderHub,
-  PUBLIC_SAMPLE_KEYS,
   ALL_PROVIDERS,
+  defaultProvidersConfig,
   splitText,
   promptFromMessages
 } from '../src/lib/providers.js';
@@ -38,9 +38,9 @@ function bufRes(buf, mime) {
   };
 }
 
-test('فهرس المزوّدات: مصادر GataBot-MD وروابط https', () => {
-  const ids = Object.keys(ALL_PROVIDERS);
-  assert.ok(ids.length >= 15);
+test('المزوّدات الباقية: ترجمة Google وصوت Google فقط', () => {
+  const ids = Object.keys(ALL_PROVIDERS).sort();
+  assert.deepEqual(ids, ['google-free', 'google-tts']);
   for (const [id, p] of Object.entries(ALL_PROVIDERS)) {
     assert.equal(p.id, id, `معرّف غير مطابق: ${id}`);
     assert.match(p.source, /^https:\/\/github\.com\/GataNina-Li\/GataBot-MD\//, `مصدر ناقص: ${id}`);
@@ -48,42 +48,13 @@ test('فهرس المزوّدات: مصادر GataBot-MD وروابط https', ()
     assert.ok(p.base.startsWith('https://'), `قاعدة غير آمنة: ${id}`);
     assert.equal(typeof p.build, 'function');
   }
-});
-
-test('الدردشة: يجرّب بالترتيب ويتخطى المزوّد الفاشل', async () => {
-  const calls = [];
-  const fake = async (url) => {
-    calls.push(url);
-    if (url.includes('starlights')) return jsonRes({ error: 'down' }, 500);
-    if (url.includes('delirius')) return jsonRes({ gpt: 'أهلًا من المزوّد' });
-    throw new Error('unexpected');
-  };
-  const hub = new ProviderHub(
-    { enabled: true, chat: ['starlight-gemini', 'delirius-gptweb'], timeoutMs: 5000 },
-    { fetchImpl: fake, env: {} }
-  );
-  const out = await hub.chat([
-    { role: 'system', content: 'نظام' },
-    { role: 'user', content: 'مرحبًا' }
-  ]);
-  assert.equal(out.text, 'أهلًا من المزوّد');
-  assert.equal(out.provider, 'delirius-gptweb');
-  assert.equal(calls.length, 2);
-  assert.ok(calls[0].includes('starlights'));
-  assert.ok(calls[1].includes('delirius'));
-});
-
-test('حلّ المفاتيح: البيئة ثم الإعدادات ثم المفتاح العام من GataBot', () => {
-  const withEnv = new ProviderHub(
-    { keys: { lolhuman: 'cfg-key' } },
-    { fetchImpl: async () => jsonRes({}), env: { GATA_LOLHUMAN_KEY: 'env-key' } }
-  );
-  assert.equal(withEnv.key('lolhuman'), 'env-key');
-  const withCfg = new ProviderHub({ keys: { lolhuman: 'cfg-key' } }, { fetchImpl: async () => jsonRes({}), env: {} });
-  assert.equal(withCfg.key('lolhuman'), 'cfg-key');
-  const withDefault = new ProviderHub({}, { fetchImpl: async () => jsonRes({}), env: {} });
-  assert.equal(withDefault.key('lolhuman'), PUBLIC_SAMPLE_KEYS.lolhuman);
-  assert.equal(withDefault.key('لا_يوجد'), '');
+  const def = defaultProvidersConfig();
+  assert.deepEqual(def.translate, ['google-free']);
+  assert.deepEqual(def.tts, ['google-tts']);
+  assert.deepEqual(def.chat, []);
+  assert.deepEqual(def.image, []);
+  assert.deepEqual(def.download, []);
+  assert.deepEqual(def.search, []);
 });
 
 test('الترجمة: Google العامة المجانية وتحليل ردها', async () => {
@@ -101,29 +72,15 @@ test('الترجمة: Google العامة المجانية وتحليل ردها
   assert.ok(buildTranslateToPrompt('en').content.includes('الإنجليزية'));
 });
 
-test('توليد الصور: يرجع Buffer بصيغة صورة من eliasar', async () => {
-  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
-  const fake = async (url) => {
-    assert.ok(url.includes('eliasar'));
-    return bufRes(png, 'image/png');
-  };
-  const hub = new ProviderHub({ enabled: true, image: ['eliasar-text2img'] }, { fetchImpl: fake, env: {} });
-  const out = await hub.generateImage('قطة فضائية');
-  assert.equal(out.mime, 'image/png');
-  assert.equal(Buffer.compare(out.buffer, png), 0);
-});
-
-test('التحميل: فيسبوك يختار 1080p من dorratz', async () => {
-  const fake = async () =>
-    jsonRes([
-      { resolution: '720p (SD)', url: 'https://v.example/sd.mp4' },
-      { resolution: '1080p', url: 'https://v.example/hd.mp4' }
-    ]);
-  const hub = new ProviderHub({ enabled: true, download: ['dorratz-facebook'] }, { fetchImpl: fake, env: {} });
-  const out = await hub.download({ url: 'https://fb.watch/abc', kind: 'facebook' });
-  assert.equal(out.url, 'https://v.example/hd.mp4');
-  assert.equal(out.provider, 'dorratz-facebook');
-  assert.equal(out.media, 'facebook');
+test('الدردشة والصورة والتحميل والبحث: بلا مزوّد شغّال يعطي خطأ واضحًا', async () => {
+  const hub = new ProviderHub({ enabled: true }, { fetchImpl: async () => jsonRes({}), env: {} });
+  await assert.rejects(() => hub.chat([{ role: 'user', content: 'مرحبا' }]), (e) => e.code === 'no_provider');
+  await assert.rejects(() => hub.generateImage('قطة'), (e) => e.code === 'no_provider');
+  await assert.rejects(
+    () => hub.download({ url: 'https://youtu.be/x', kind: 'youtube-video' }),
+    (e) => e.code === 'no_provider'
+  );
+  await assert.rejects(() => hub.webSearch('صنعاء'), (e) => e.code === 'no_provider');
 });
 
 test('الصوت: تقسيم النص الطويل وجمع أجزاء MP3', async () => {
@@ -141,16 +98,13 @@ test('الصوت: تقسيم النص الطويل وجمع أجزاء MP3', asy
   assert.deepEqual(splitText('hello world', 5, 3), ['hello', 'world']);
 });
 
-test('AIClient: Worker محمد أولًا ثم مزوّدات GataBot عند الفشل', async () => {
-  const calls = [];
+test('AIClient: Worker محمد أولًا، وإن فشل بلا مزوّد دردشة يظهر خطأ الـ Worker', async () => {
   let workerUp = true;
   const fake = async (url) => {
-    calls.push(url);
     if (url.includes('worker.test')) {
       if (!workerUp) return jsonRes({ error: 'down' }, 500);
       return jsonRes({ response: 'من الوركر' });
     }
-    if (url.includes('starlights')) return jsonRes({ result: 'من المزوّد' });
     throw new Error('unexpected ' + url);
   };
   const ai = new AIClient(
@@ -159,39 +113,36 @@ test('AIClient: Worker محمد أولًا ثم مزوّدات GataBot عند ا
       baseUrl: 'https://worker.test',
       temperature: 0.4,
       maxTokens: 600,
-      providers: { enabled: true, chat: ['starlight-gemini'] }
+      providers: { enabled: true }
     },
     { fetchImpl: fake, env: {} }
   );
   assert.equal(await ai.chat([{ role: 'user', content: 'مرحبا' }]), 'من الوركر');
   workerUp = false;
-  assert.equal(await ai.chat([{ role: 'user', content: 'مرحبا' }]), 'من المزوّد');
-  assert.ok(calls[0].includes('worker.test'));
-  assert.ok(calls.some((u) => u.includes('starlights')));
+  await assert.rejects(() => ai.chat([{ role: 'user', content: 'مرحبا' }]), (e) => e.code === 'upstream');
 });
 
-test('AIClient: الترجمة ترجع لمزوّد الترجمة العام عند فشل Worker', async () => {
+test('AIClient: الترجمة ترجع لمزوّد Google العام عند فشل Worker', async () => {
   const fake = async (url) => {
     if (url.includes('worker.test')) return jsonRes({}, 500);
     if (url.includes('translate.googleapis.com')) return jsonRes([[['Hello', 'مرحبًا', null, null, 10]], null, 'ar']);
     throw new Error('unexpected ' + url);
   };
   const ai = new AIClient(
-    { enabled: true, baseUrl: 'https://worker.test', providers: { enabled: true, translate: ['google-free'], chat: [] } },
+    { enabled: true, baseUrl: 'https://worker.test', providers: { enabled: true, translate: ['google-free'] } },
     { fetchImpl: fake, env: {} }
   );
   assert.equal(await ai.translate('مرحبًا'), 'Hello');
 });
 
-test('AIClient: تحميل يفشل برمز واضح عند فشل كل المزوّدات', async () => {
-  const fake = async () => jsonRes({}, 500);
+test('AIClient: التحميل يفشل برسالة عدم توفر واضحة', async () => {
   const ai = new AIClient(
-    { enabled: true, baseUrl: '', providers: { enabled: true, download: ['dorratz-facebook'] } },
-    { fetchImpl: fake, env: {} }
+    { enabled: true, baseUrl: '', providers: { enabled: true } },
+    { fetchImpl: async () => jsonRes({}), env: {} }
   );
   await assert.rejects(
     () => ai.download({ url: 'https://fb.watch/abc', kind: 'facebook' }),
-    (err) => err.code === 'download_failed'
+    (err) => err.code === 'download_unavailable'
   );
 });
 
@@ -200,11 +151,9 @@ test('لا مفاتيح خاصة منسوخة من مستودع GataBot', () => 
   assert.ok(!/pplx-/.test(providersSrc), 'لا مفاتيح Perplexity');
   assert.ok(!/sk-proj/.test(providersSrc), 'لا مفاتيح OpenAI');
   assert.ok(!/c2stcHJvai/.test(providersSrc), 'لا مفاتيح OpenAI مشفّرة base64');
+  assert.ok(!/GATA_/.test(providersSrc), 'لا مفاتيح GATA_* قديمة');
   const cfgExample = fs.readFileSync(path.join(__dirname, '..', 'config', 'config.example.json'), 'utf8');
-  assert.ok(!/pplx-|sk-proj/.test(cfgExample));
-  for (const key of Object.values(PUBLIC_SAMPLE_KEYS)) {
-    assert.ok(!/pplx|sk-/.test(key), `مفتاح غير عام: ${key}`);
-  }
+  assert.ok(!/pplx-|sk-proj|GATA_/.test(cfgExample));
 });
 
 test('بناء نص الدردشة من الرسائل', () => {

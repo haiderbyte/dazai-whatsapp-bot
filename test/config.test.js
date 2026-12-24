@@ -45,20 +45,25 @@ test('إخفاء الأسرار عند العرض', () => {
   assert.equal(r.dashboard.token, '••••');
 });
 
-test('مزوّدات الذكاء الاحتياطية: افتراضيات وتصحيح وإخفاء المفاتيح', () => {
+test('المزوّدات الاحتياطية: تبقى الترجمة والصوت فقط وتُزال المعرّفات المتوقفة', () => {
   const cfg = validateConfig({
     ai: { baseUrl: 'https://example.com' },
-    providers: { timeoutMs: 1, maxAttempts: 99, chat: ['starlight-gemini', 5, ' '], keys: { lolhuman: 'x'.repeat(300) } }
+    providers: {
+      timeoutMs: 1,
+      maxAttempts: 99,
+      chat: ['starlight-gemini', 5, ' '],
+      translate: ['lolhuman-translate', 'google-free'],
+      tts: ['google-tts'],
+      keys: { lolhuman: 'x' }
+    }
   });
   assert.equal(cfg.providers.enabled, true);
   assert.equal(cfg.providers.timeoutMs, 3000);
   assert.equal(cfg.providers.maxAttempts, 10);
-  assert.deepEqual(cfg.providers.chat, ['starlight-gemini']);
-  assert.ok(cfg.providers.translate.includes('google-free'));
-  assert.ok(cfg.providers.download.includes('dorratz-facebook'));
-  assert.equal(cfg.providers.keys.lolhuman.length, 200);
-
-  const red = redactConfig(cfg);
-  assert.equal(red.providers.keys.lolhuman, '••••');
-  assert.equal(red.providers.keys.stellar, '');
+  assert.deepEqual(cfg.providers.chat, []);
+  assert.deepEqual(cfg.providers.translate, ['google-free']);
+  assert.deepEqual(cfg.providers.tts, ['google-tts']);
+  assert.equal(cfg.providers.keys, undefined);
+  assert.equal(cfg.statusReact, false);
+  assert.equal(cfg.readReceipts, false);
 });

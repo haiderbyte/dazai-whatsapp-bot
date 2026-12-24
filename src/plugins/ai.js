@@ -41,6 +41,8 @@ function humanError(err) {
       return 'تعذّر توليد الصوت، جرب بعد شوي.';
     case 'download_failed':
       return 'تعذّر تنزيل الرابط، جرب رابطًا آخر أو بعد شوي.';
+    case 'download_unavailable':
+      return err?.message || 'تنزيل الوسائط غير متاح حاليًا.';
     case 'bad_input':
       return err?.message || 'المدخل غير صالح.';
     default:
@@ -166,7 +168,7 @@ export const aiCommands = [
     name: 'بحث',
     aliases: ['ويكيبيديا', 'ابحث', 'wiki'],
     category: 'ai',
-    description: 'بحث سريع من ويكيبيديا (وبحث ويب احتياطي عند عدم وجود نتيجة)',
+    description: 'بحث سريع من ويكيبيديا',
     usage: '.بحث موضوع',
     async run(ctx) {
       if (!ctx.rest) return ctx.reply(`اكتب وش تبي تبحث عنه، مثال: ${ctx.cfg.prefixes[0]}بحث صنعاء القديمة`);
@@ -174,18 +176,6 @@ export const aiCommands = [
         const r = await ctx.ai.wikiSearch(ctx.rest);
         return ctx.reply(frame('🔎 نتيجة البحث', [truncate(r.extract, 1400), `المصدر: ${r.url}`]));
       } catch (err) {
-        // احتياطي: بحث ويب عبر مزوّدات GataBot العامة
-        try {
-          const out = await ctx.ai.searchWeb(ctx.rest);
-          const lines = out.results.slice(0, 4).map((r) => {
-            const title = truncate(r.title || r.url || '', 90);
-            const desc = r.description ? `\n${truncate(r.description, 150)}` : '';
-            return `• ${title}${desc}\n${r.url || ''}`.trim();
-          });
-          if (lines.length) return ctx.reply(frame('🔎 نتيجة البحث', [truncate(lines.join('\n\n'), 1800)]));
-        } catch {
-          // نعرض خطأ البحث الأساسي
-        }
         return ctx.reply(errFrame(humanError(err)));
       }
     }
@@ -258,7 +248,7 @@ export const aiCommands = [
     name: 'رسم',
     aliases: ['رسمه', 'توليد_صوره', 'صوره_بالذكاء', 'dalle', 'draw'],
     category: 'ai',
-    description: 'ولّد صورة جديدة من وصف نصي (Cloudflare/OpenAI أو مزوّدات GataBot العامة)',
+    description: 'ولّد صورة جديدة من وصف نصي (يتطلب مفاتيح Cloudflare أو OpenAI)',
     usage: '.رسم قطة فضائية فوق صنعاء',
     async run(ctx) {
       if (!ctx.rest) return ctx.reply(`اكتب وصف الصورة بعد الأمر، مثال: ${ctx.cfg.prefixes[0]}رسم قطة فضائية فوق صنعاء`);

@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defaultProvidersConfig, PROVIDER_KEY_ENV } from './lib/providers.js';
+import { defaultProvidersConfig, CATALOGS } from './lib/providers.js';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -63,17 +63,14 @@ export function validateProviders(providers) {
   p.maxAttempts = toInt(p.maxAttempts, def.maxAttempts, 1, 10);
   for (const key of ['chat', 'translate', 'image', 'tts', 'download', 'search']) {
     const list = Array.isArray(p[key]) ? p[key] : def[key];
+    const catalog = CATALOGS[key] || {};
     p[key] = list
       .filter((id) => typeof id === 'string')
       .map((id) => id.trim())
-      .filter(Boolean)
+      .filter((id) => id && Boolean(catalog[id]))
       .slice(0, 20);
   }
-  const keys = isPlainObject(p.keys) ? p.keys : {};
-  p.keys = { ...def.keys, ...keys };
-  for (const [id, value] of Object.entries(p.keys)) {
-    p.keys[id] = String(value ?? '').trim().slice(0, 200);
-  }
+  delete p.keys;
   return p;
 }
 
@@ -107,8 +104,13 @@ export function validateConfig(cfg) {
   cfg.ai.timeoutMs = toInt(cfg.ai.timeoutMs, 45000, 3000, 120000);
   cfg.ai.historyTurns = toInt(cfg.ai.historyTurns, 6, 0, 20);
 
-  // مزوّدات الذكاء والأدوات الاحتياطية (GataBot-MD العامة)
+  // مزوّدات الذكاء والأدوات الاحتياطية
   cfg.providers = validateProviders(cfg.providers);
+
+  // الحالات + القراءة التلقائية
+  cfg.statusReact = Boolean(cfg.statusReact);
+  cfg.statusEmoji = String(cfg.statusEmoji || '🔥').slice(0, 8);
+  cfg.readReceipts = Boolean(cfg.readReceipts);
 
   cfg.economy = cfg.economy || {};
   // قيم افتراضية لكل مفتاح اقتصاد حتى لا يصبح الصفر افتراضيًا عند غياب المفتاح
@@ -203,12 +205,7 @@ export function loadConfig({ root = ROOT } = {}) {
   if (process.env.BOT_PHONE) cfg.phone = process.env.BOT_PHONE;
   if (process.env.BOT_OWNERS) cfg.owners = process.env.BOT_OWNERS.split(',').map((s) => s.trim());
 
-  // مفاتيح مزوّدات الذكاء من البيئة (GATA_*_KEY) تتغلب على config.json
   cfg.providers = isPlainObject(cfg.providers) ? cfg.providers : {};
-  cfg.providers.keys = isPlainObject(cfg.providers.keys) ? cfg.providers.keys : {};
-  for (const [id, envName] of Object.entries(PROVIDER_KEY_ENV)) {
-    if (process.env[envName]) cfg.providers.keys[id] = String(process.env[envName]).trim();
-  }
   if (process.env.PROVIDERS_ENABLED === '0' || process.env.PROVIDERS_ENABLED === 'false') {
     cfg.providers.enabled = false;
   }
@@ -254,11 +251,6 @@ export function redactConfig(cfg) {
   const copy = JSON.parse(JSON.stringify(cfg));
   if (copy.ai) copy.ai.apiKey = copy.ai.apiKey ? '••••' : '';
   if (copy.dashboard) copy.dashboard.token = copy.dashboard.token ? '••••' : '';
-  if (copy.providers?.keys) {
-    for (const id of Object.keys(copy.providers.keys)) {
-      copy.providers.keys[id] = copy.providers.keys[id] ? '••••' : '';
-    }
-  }
   return copy;
 }
 
@@ -268,10 +260,5 @@ export function configForDisk(cfg) {
   if (process.env.DZAI_AI_KEY) copy.ai.apiKey = '';
   if (process.env.DASHBOARD_TOKEN) copy.dashboard.token = '';
   if (process.env.BOT_PHONE) copy.phone = '';
-  if (copy.providers?.keys) {
-    for (const [id, envName] of Object.entries(PROVIDER_KEY_ENV)) {
-      if (process.env[envName] && copy.providers.keys[id] !== undefined) copy.providers.keys[id] = '';
-    }
-  }
   return copy;
 }

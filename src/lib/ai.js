@@ -36,8 +36,8 @@ const LANG_NAMES = {
 /**
  * عميل خدمة الذكاء الاصطناعي.
  * المسار الأول: Worker «dazai-chat» (POST /chat وPOST /transcribe).
- * المسار الثاني (احتياطي): مزوّدات GataBot-MD العامة عبر ProviderHub
- * (دردشة، ترجمة، توليد صور، صوت، تحميل، بحث) — راجع src/lib/providers.js.
+ * المسار الثاني (احتياطي): مزوّدات ProviderHub الشغّالة فقط
+ * (ترجمة Google العامة، وصوت Google TTS) — راجع src/lib/providers.js.
  * يدعم أي خدمة متوافقة تعيد {response} أو {choices[0].message.content} أو {result}.
  */
 export class AIClient {
@@ -137,8 +137,8 @@ export class AIClient {
   }
 
   /**
-   * دردشة: يجرّب Worker محمد أولًا، وإن فشل أو كان غير مضبوط ينتقل
-   * لمزوّدات الدردشة العامة (GataBot-MD) بالترتيب المضبوط في providers.chat.
+   * دردشة: Worker محمد أولًا، ثم مزوّدات الدردشة الاحتياطية إن وُجدت
+   * في providers.chat (لا يوجد مزوّد دردشة عام شغّال حاليًا).
    */
   async chat(messages, opts = {}) {
     if (!this.cfg?.enabled) throw new AIError('ai_disabled', 'خدمة الذكاء غير مفعّلة');
@@ -151,7 +151,7 @@ export class AIClient {
         primaryErr = err;
       }
     }
-    if (this.providers?.enabled) {
+    if (this.providers?.enabled && this.providers.list('chat').length) {
       try {
         const out = await this.providers.chat(messages);
         if (out?.text) return sanitizeText(out.text, 4000);
@@ -186,11 +186,13 @@ export class AIClient {
       } catch {
         // نكمل لمزوّدات الدردشة
       }
-      try {
-        const out = await this.providers.chat([buildTranslateToPrompt(target), { role: 'user', content: src }]);
-        if (out?.text) return sanitizeText(out.text, 4000);
-      } catch {
-        // نرمي خطأ المسار الأساسي إن وُجد
+      if (this.providers.list('chat').length) {
+        try {
+          const out = await this.providers.chat([buildTranslateToPrompt(target), { role: 'user', content: src }]);
+          if (out?.text) return sanitizeText(out.text, 4000);
+        } catch {
+          // نرمي خطأ المسار الأساسي إن وُجد
+        }
       }
     }
     throw primaryErr || new AIError('upstream', 'تعذّرت الترجمة حاليًا');
@@ -372,7 +374,7 @@ export class AIClient {
     if (lastErr) throw lastErr;
     throw new AIError(
       'image_not_configured',
-      'توليد الصور يحتاج CLOUDFLARE_ACCOUNT_ID وCLOUDFLARE_API_TOKEN أو OPENAI_API_KEY، أو مزوّدات الذكاء العامة المفعّلة في config.json'
+      'توليد الصور يحتاج CLOUDFLARE_ACCOUNT_ID وCLOUDFLARE_API_TOKEN أو OPENAI_API_KEY في ملف .env'
     );
   }
 
@@ -391,13 +393,19 @@ export class AIClient {
     }
   }
 
-  /** جلب رابط تحميل مباشر (يوتيوب صوت/فيديو، فيسبوك) عبر مزوّدات التحميل العامة */
+  /** جلب رابط تحميل مباشر (يوتيوب صوت/فيديو، فيسبوك) عبر مزوّدات التحميل */
   async download({ url, kind } = {}) {
-    if (!this.providers?.enabled) throw new AIError('download_failed', 'مزوّدات التحميل غير مفعّلة حاليًا');
+    if (!this.providers?.enabled || !this.providers.list('download').length) {
+      throw new AIError('download_unavailable', 'تنزيل الوسائط غير متاح حاليًا: ما فيه مزوّد تحميل شغّال.');
+    }
     try {
       return await this.providers.download({ url, kind });
     } catch (err) {
-      throw new AIError(err?.code === 'bad_input' ? 'bad_input' : 'download_failed', 'تعذّر تنزيل الوسائط');
+      if (err?.code === 'bad_input') throw new AIError('bad_input', err.message || 'رابط غير صالح');
+      if (err?.code === 'no_provider' || err?.code === 'providers_disabled') {
+        throw new AIError('download_unavailable', 'تنزيل الوسائط غير متاح حاليًا: ما فيه مزوّد تحميل شغّال.');
+      }
+      throw new AIError('download_failed', 'تعذّر تنزيل الوسائط');
     }
   }
 
