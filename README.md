@@ -1,10 +1,10 @@
 # دزاي — بوت واتساب عربي 🤖
 
-بوت واتساب عربي متعدد الأوامر بأزرار وقوائم تفاعلية على مكتبة [Baileys](https://github.com/WhiskeySockets/Baileys) 7.2.4+: ألعاب وترفيه، اقتصاد ومتجر، أدوات ذكاء اصطناعي، إدارة مجموعات، ملصقات، وأوامر مالك محمية — كل شيء بالعربية بإطارات مزخرفة مثل بوتات المجموعات.
+بوت واتساب عربي متعدد الأوامر بأزرار وقوائم تفاعلية على مكتبة [Baileys](https://github.com/WhiskeySockets/Baileys) 7.3.0+: ألعاب وترفيه، اقتصاد ومتجر، أدوات ذكاء اصطناعي، إدارة مجموعات، ملصقات، وأوامر مالك محمية — كل شيء بالعربية بإطارات مزخرفة مثل بوتات المجموعات.
 
 - **المطوّر:** محمد — [haiderbyte](https://github.com/haiderbyte)
 - **المستودع:** https://github.com/haiderbyte/dazai-whatsapp-bot
-- **النسخة:** 1.3.0 · **الترخيص:** MIT © 2026 haiderbyte
+- **النسخة:** 1.4.0 · **الترخيص:** MIT © 2026 haiderbyte
 
 > ⚠️ Baileys غير رسمية وغير تابعة لواتساب. استخدم رقمًا مخصصًا للبوت والتزم بحدود الإرسال. راجع [SECURITY.md](SECURITY.md).
 
@@ -28,7 +28,7 @@
 ## المتطلبات
 
 - Node.js 22.13+ (لمخزن جلسة SQLite عبر `node:sqlite`).
-- رقم واتساب للبوت + هاتفك للربط (QR أو كود).
+- رقم واتساب للبوت + هاتفك للربط: الربط الأساسي بكود من 8 أحرف على رقم البوت (QR بديل فقط إن لم يُعطَ رقم).
 - اختياري: حساب Cloudflare لأدوات «فوتوشوب» و«رسم» (أو OpenAI).
 
 ## دليل التشغيل الكامل
@@ -47,7 +47,13 @@ BOT_OWNERS=967778668253   # رقم المالك (صلاحيات كاملة + ي�
 BOT_PHONE=967778668253    # رقم البوت نفسه (رقمك الشخصي مثلًا)
 ```
 
-ثم `npm start`. عند أول تشغيل يُنشأ `config/config.json` من النموذج ويطبع البوت كود الربط (8 أحرف) إن كان `BOT_PHONE` مضبوطًا: واتساب → الأجهزة المرتبطة → ربط جهاز → ربط برقم الهاتف → أدخل الكود. وبدونه يظهر QR لمسحه. تُحفظ الجلسة في `session/baileys.db` (لا تشاركها). شغّل نسخة واحدة فقط لنفس الرقم (رمز 440 يقطع الأولى).
+ثم `npm start`. عند أول تشغيل يُنشأ `config/config.json` من النموذج، والربط الأساسي **برقم الهاتف**:
+
+1. البوت يحدد رقمه: من `BOT_PHONE` في `.env`، وإن لم يكن مضبوطًا يسأل عنه في الطرفية بالعربية (اكتب الرقم الدولي بلا `+` أو مسافات، أو اتركه فارغًا للربط بـ QR).
+2. بعد ثوانٍ يطبع كود الربط (8 أحرف/أرقام) مع الخطوات: افتح واتساب ← الأجهزة المرتبطة ← ربط جهاز ← ربط برقم الهاتف ← اكتب الكود.
+3. بعد الربط تُحفظ الجلسة في `session/baileys.db` (لا تشاركها) ولن يُطلب الكود مرة أخرى. شغّل نسخة واحدة فقط لنفس الرقم (رمز 440 يقطع الأولى).
+
+رمز QR يُستخدم فقط إذا لم يُعطَ رقم (لا `BOT_PHONE` ولا إدخال في الطرفية). على pm2/systemd لا توجد طرفية تفاعلية، فاضبط `BOT_PHONE` في `.env` وإلا سيُطبع QR في السجلات.
 
 > لوحة التحكم المحلية تعمل على `http://127.0.0.1:3200` برمز يُطبع مرة واحدة (أو `DASHBOARD_TOKEN`)؛ الوصول من خارج الجهاز عبر نفق SSH `ssh -L 3200:127.0.0.1:3200 user@server`.
 
@@ -60,7 +66,7 @@ sudo cp -r . /opt/dazai-bot && sudo cp deploy/dazai-bot.service /etc/systemd/sys
 sudo systemctl enable --now dazai-bot
 ```
 
-**تحديث:** `git pull && npm install && pm2 restart dazai-whatsapp-bot`. **نسخ احتياطي:** `cp session/baileys.db ~/baileys-$(date +%F).db` و`cp data/*.json ~/backup/`. **أعطال شائعة:** 401 = سُجّل الخروج فاحذف الجلسة وأعد الربط؛ 440 = نسخة ثانية؛ «الذكاء غير مفعّل» = `.اعدادات الذكاء تشغيل`.
+**تحديث:** `git pull && npm install && pm2 restart dazai-whatsapp-bot`. **نسخ احتياطي:** `cp session/baileys.db ~/baileys-$(date +%F).db` و`cp data/*.json ~/backup/`. **أعطال شائعة:** 401 = سُجّل الخروج فاحذف الجلسة وأعد الربط؛ 440 = نسخة ثانية؛ كود الربط مرفوض/منتهٍ = تأكد أن `BOT_PHONE` هو رقم البوت نفسه بصيغة دولية وأعد التشغيل (أو أزل `BOT_PHONE` للربط بـ QR)؛ «الذكاء غير مفعّل» = `.اعدادات الذكاء تشغيل`.
 
 ### إعداد الذكاء (اختياري)
 
@@ -111,7 +117,7 @@ sudo systemctl enable --now dazai-bot
 ```
 src/index.js        التشغيل والخدمات       src/handler.js      خط معالجة الرسائل
 src/config.js       الإعدادات              src/bot.js          اتصال Baileys
-src/lib/            frames, text, buttons, outbound, ratelimit, safety, permissions, ai, providers, calc, tools, store
+src/lib/            frames, text, buttons, outbound, ratelimit, safety, permissions, ai, providers, pairing, calc, tools, store
 src/data/           economy, groups, access, stickers, games, shop, command-meta
 src/plugins/        general, fun, economy, shop, ai, tools, admin, stickers, owner
 src/commands/       سجل الأوامر           src/dashboard.js    لوحة التحكم
