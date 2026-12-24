@@ -1,7 +1,9 @@
 /**
  * ملف: src/lib/outbound.js
  * الوظيفة: طابور الإرسال الموحّد للبوت: يباعد الرسائل قليلًا، يعيد المحاولة،
- *         ويرسل النص/الأزرار/القوائم/الصور/الصوت/الملصقات ويحذف الرسائل.
+ *         ويرسل النص/الأزرار/القوائم/الصور/الصوت/الملصقات ويحذف الرسائل،
+ *         ويحتفظ بآخر نص لكل محادثة ليستخدمه أمر «.إعادة»، ويوفر بديلًا
+ *         نصيًا مزخرفًا إذا فشلت الأزرار أو القوائم التفاعلية.
  */
 import { buildButtonsContent, buildListContent, buttonsToText, listToText } from './buttons.js';
 import { sanitizeText } from './safety.js';
@@ -19,6 +21,8 @@ export class Outbound {
     this.limits = limits;
     this.chain = Promise.resolve();
     this.lastSendAt = 0;
+    // آخر نص أُرسل في كل محادثة (يستخدمه أمر «.إعادة»)
+    this.lastTexts = new Map();
   }
 
   _enqueue(task) {
@@ -53,16 +57,29 @@ export class Outbound {
     });
   }
 
+  /** آخر نص أرسله البوت في هذه المحادثة (لأمر «.إعادة») */
+  getLastText(jid) {
+    return this.lastTexts.get(jid) || '';
+  }
+
+  _remember(jid, text) {
+    const body = String(text ?? '').trim();
+    if (body) this.lastTexts.set(jid, body);
+  }
+
   async sendText(jid, text, opts = {}) {
     const body = sanitizeText(text, this.limits.maxMessageLength);
     if (!body) return null;
+    this._remember(jid, body);
     return this.send(jid, { text: body }, opts);
   }
 
   async sendButtons(jid, spec, opts = {}) {
     const content = buildButtonsContent(spec);
     try {
-      return await this.send(jid, content, opts);
+      const res = await this.send(jid, content, opts);
+      this._remember(jid, spec.body);
+      return res;
     } catch (err) {
       this.logger?.warn?.({ err: err?.message }, 'فشل إرسال الأزرار، نرجع للنص');
       return this.sendText(jid, buttonsToText(spec), opts);
@@ -72,10 +89,35 @@ export class Outbound {
   async sendList(jid, spec, opts = {}) {
     const content = buildListContent(spec);
     try {
-      return await this.send(jid, content, opts);
+      const res = await this.send(jid, content, opts);
+      this._remember(jid, spec.body);
+      return res;
     } catch (err) {
       this.logger?.warn?.({ err: err?.message }, 'فشل إرسال القائمة، نرجع للنص');
       return this.sendText(jid, listToText(spec), opts);
+    }
+  }
+
+  /**
+   * قائمة تفاعلية ببديل نصي مخصص (قائمة الأوامر الكاملة مثلًا).
+   * لو فشل الإرسال التفاعلي نرسل النص المخصص بدلًا من نص القائمة المختصر.
+   */
+  async sendListSafe(jid, spec, fallbackText, opts = {}) {
+    const content = buildListContent(spec);
+    try {
+      const res = await this.send(jid, content, opts);
+      this._remember(jid, spec.body);
+      return res;
+    } catch (err) {
+      this.logger?.warn?.({ err: err?.message }, 'فشل إرسال القائمة، نرجع للنص الكامل');
+      // البديل قد يكون عدة رسائل (قائمة الأوامر الكاملة) أو نصًا واحدًا
+      const parts = Array.isArray(fallbackText) ? fallbackText : [fallbackText || listToText(spec)];
+      let last = null;
+      for (const part of parts) {
+        if (!String(part ?? '').trim()) continue;
+        last = await this.sendText(jid, part, opts);
+      }
+      return last;
     }
   }
 
