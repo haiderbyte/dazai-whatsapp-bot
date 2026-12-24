@@ -3,6 +3,9 @@
  * الوظيفة: سجل الأوامر المركزي — يجمع كل ملفات الإضافات (plugins) ويبني
  *         فهرسين: بالاسم العربي المُطبَّع وبالمعرّف الإنجليزي.
  * إضافة أمر جديد = إضافته في ملف plugin وتسجيله هنا.
+ *
+ * ملاحظة 1.5.0: «.المطور» و«.شخصيه» انتقلا إلى src/plugins/about.js
+ * (ليكون «.المطور» متاحًا للجميع)، لذلك نستثني نسخة owner القديمة بالأسفل.
  */
 
 import { normalizeArabic } from '../lib/text.js';
@@ -15,6 +18,7 @@ import { toolsCommands } from '../plugins/tools.js';
 import { adminCommands } from '../plugins/admin.js';
 import { stickerCommands } from '../plugins/stickers.js';
 import { ownerCommands } from '../plugins/owner.js';
+import { aboutCommands } from '../plugins/about.js';
 
 /**
  * يبني السجل من كل الأوامر (مع إمكانية تمرير أوامر إضافية للاختبارات).
@@ -30,7 +34,9 @@ export function buildRegistry(extraCommands = []) {
     ...toolsCommands,
     ...adminCommands,
     ...stickerCommands,
-    ...ownerCommands,
+    // «المطور» القديم في owner.js استُبدل بنسخة about.js المتاحة للجميع
+    ...ownerCommands.filter((c) => c.id !== 'developer'),
+    ...aboutCommands,
     ...extraCommands
   ];
   const byName = new Map();
