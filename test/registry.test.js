@@ -1,41 +1,79 @@
+/**
+ * ملف: test/registry.test.js
+ * اختبارات سجل الأوامر وقوائم الأزرار: لا تكرار، وحدود واتساب، والصلاحيات في القوائم،
+ *         وقائمة الأوامر الكاملة (.الأوامر / .قائمة).
+ */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildRegistry } from '../src/commands/index.js';
-import { mainMenuSections, categorySections } from '../src/plugins/general.js';
+import { mainMenuSections, categorySections, buildFullMenu } from '../src/plugins/general.js';
 import { normalizeToggle } from '../src/plugins/ai.js';
 
 test('سجل الأوامر يُبنى بلا تكرار', () => {
   const reg = buildRegistry();
-  assert.ok(reg.list.length >= 20);
+  assert.ok(reg.list.length >= 60);
   assert.equal(reg.findByName('عمل').id, 'work');
   assert.equal(reg.findByName('جريمة').id, 'crime');
   assert.equal(reg.findByName('منع الروابط').id, 'antilink');
   assert.equal(reg.findById('edit').id, 'edit');
   assert.equal(reg.findByName('أمر غير موجود'), null);
-  // كل الأوامر لها وصف
   for (const c of reg.list) {
     assert.ok(c.description && c.description.length > 0, `وصف ناقص: ${c.id}`);
     assert.ok(c.category);
   }
 });
 
-test('قوائم الأزرار لا تتجاوز حدود واتساب', () => {
+test('قوائم الأزرار لا تتجاوز حدود واتساب وتحترم الصلاحيات', () => {
   const reg = buildRegistry();
-  const sections = mainMenuSections({ isGroup: true, isAdmin: false });
+  const sections = mainMenuSections({ isGroup: true, isAdmin: true, isOwner: false });
   const total = sections.reduce((n, s) => n + s.rows.length, 0);
   assert.ok(total <= 10);
   const ids = sections.flatMap((s) => s.rows.map((r) => r.id));
   assert.ok(ids.includes('menu:economy'));
   assert.ok(ids.includes('menu:admin'));
-  // كل معرف صالح
+  assert.ok(!ids.includes('menu:owner'));
   for (const id of ids) assert.match(id, /^[a-zA-Z0-9_:.-]+$/);
 
-  const economy = categorySections(reg, 'economy');
-  assert.ok(economy[0].rows.length <= 10);
+  const memberMenu = mainMenuSections({ isGroup: true, isAdmin: false, isOwner: false });
+  const memberIds = memberMenu.flatMap((s) => s.rows.map((r) => r.id));
+  assert.ok(!memberIds.includes('menu:admin'));
+  assert.ok(!memberIds.includes('menu:owner'));
 
-  const privateMenu = mainMenuSections({ isGroup: false, isAdmin: false });
-  const privateIds = privateMenu.flatMap((s) => s.rows.map((r) => r.id));
-  assert.ok(!privateIds.includes('menu:admin'));
+  const ownerMenu = mainMenuSections({ isGroup: false, isAdmin: false, isOwner: true });
+  const ownerIds = ownerMenu.flatMap((s) => s.rows.map((r) => r.id));
+  assert.ok(ownerIds.includes('menu:owner'));
+
+  const fun = categorySections(reg, 'fun');
+  assert.ok(fun[0].rows.length <= 10);
+  const admin = categorySections(reg, 'admin', { isOwner: true, isGroup: true });
+  assert.ok(admin.length >= 1 && admin[0].rows.length <= 10);
+});
+
+test('أوامر المالك لا تظهر في قوائم غير المالك', () => {
+  const reg = buildRegistry();
+  const ownerCmds = reg.list.filter((c) => c.ownerOnly);
+  assert.ok(ownerCmds.length >= 6);
+  const nonOwnerView = categorySections(reg, 'owner', { isOwner: false });
+  assert.equal(nonOwnerView.length, 0);
+  const ownerView = categorySections(reg, 'owner', { isOwner: true });
+  assert.ok(ownerView[0].rows.length > 0);
+  for (const id of ownerView[0].rows.map((r) => r.id)) assert.match(id, /^[a-zA-Z0-9_:.-]+$/);
+});
+
+test('قائمة الأوامر الكاملة: كل الأوامر بإيموجي وأقسام وتحترم الصلاحيات', () => {
+  const reg = buildRegistry();
+  const ownerChunks = buildFullMenu(reg, { isOwner: true, isGroup: true, isAdmin: true });
+  const ownerText = ownerChunks.join('\n');
+  for (const c of reg.list) {
+    assert.ok(ownerText.includes(`.${String(c.name).replace(/_/g, ' ')}`), `أمر ناقص في القائمة: ${c.name}`);
+  }
+  assert.ok(ownerChunks.every((ch) => ch.length <= 2800));
+  assert.ok(ownerText.includes('المطور'));
+  assert.ok(ownerText.includes('الألعاب والترفيه'));
+
+  const memberText = buildFullMenu(reg, { isOwner: false, isGroup: true, isAdmin: false }).join('\n');
+  assert.ok(!memberText.includes('.المطور'));
+  assert.ok(!memberText.includes('.قائمه المحظورين'));
 });
 
 test('قراءة كلمات التشغيل', () => {
