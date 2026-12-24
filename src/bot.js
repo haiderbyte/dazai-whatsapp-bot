@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import readline from 'node:readline';
 import pino from 'pino';
 import NodeCache from '@cacheable/node-cache';
 import qrcode from 'qrcode-terminal';
@@ -11,6 +12,14 @@ import {
   fetchLatestBaileysVersion,
   DisconnectReason
 } from './lib/baileys.js';
+import {
+  normalizePhone,
+  isValidPhone,
+  askForPhone,
+  formatPairingInstructions,
+  QR_FALLBACK_NOTICE,
+  PAIRING_FAILED_NOTICE
+} from './lib/pairing.js';
 import { Outbound } from './lib/outbound.js';
 import { MessageHandler } from './handler.js';
 
@@ -63,6 +72,12 @@ export function createBot({ cfg, root, logger, services }) {
   let pairRequested = false;
   let reconnectTimer = null;
   let reconnectAttempt = 0;
+  // حالة الربط بكود رقم الهاتف (بدل QR)
+  let pairingPhone = '';
+  let phoneResolved = false;
+  let pairAttempts = 0;
+  let pairGaveUp = false;
+  let qrNoticeShown = false;
   const runtime = services.runtime;
   const waLogger = pino({ level: process.env.BAILEYS_LOG_LEVEL || 'warn' });
 
@@ -79,10 +94,47 @@ export function createBot({ cfg, root, logger, services }) {
     if (typeof reconnectTimer.unref === 'function') reconnectTimer.unref();
   }
 
+  /**
+   * يحدد رقم البوت للربط بكود من 8 أحرف:
+   * - أولًا BOT_PHONE (cfg.phone) من .env أو config.json
+   * - ثم سؤال في الطرفية بالعربية إن كانت تفاعلية
+   * إرجاع نص فارغ يعني الربط برمز QR.
+   */
+  async function resolvePairingPhone() {
+    const raw = String(cfg.phone || '').trim();
+    if (raw) {
+      const phone = normalizePhone(raw);
+      if (isValidPhone(phone)) return phone;
+      logger.warn({ phone: raw }, 'رقم BOT_PHONE غير صالح — المطلوب أرقام دولية بلا + أو مسافات');
+    }
+    // بلا طرفية تفاعلية (pm2 / systemd) لا يمكن سؤال المستخدم عن الرقم
+    if (!process.stdin?.isTTY) {
+      logger.warn('لا يوجد BOT_PHONE ولا طرفية تفاعلية لإدخال الرقم — سيُستخدم رمز QR');
+      return '';
+    }
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      return await askForPhone({
+        ask: (question) => new Promise((resolve) => rl.question(question, resolve)),
+        // eslint-disable-next-line no-console
+        log: (line) => console.log(`\n${line}`)
+      });
+    } finally {
+      rl.close();
+    }
+  }
+
   async function connect() {
     if (stopped) return;
     if (!auth) auth = await openAuth({ cfg, root, logger });
     const { state, saveCreds, close } = auth;
+
+    // أول تشغيل قبل الربط: نجهّز رقم الربط قبل وصول أول QR
+    if (!phoneResolved && !state.creds?.registered) {
+      phoneResolved = true;
+      pairingPhone = await resolvePairingPhone();
+      if (pairingPhone) logger.info({ phone: pairingPhone }, 'الربط بكود رقم الهاتف');
+    }
 
     let version;
     try {
@@ -124,19 +176,34 @@ export function createBot({ cfg, root, logger, services }) {
       const { connection, lastDisconnect, qr } = update || {};
 
       if (qr) {
-        const phone = String(cfg.phone || '').replace(/\D/g, '');
-        if (phone && !state.creds?.registered && !pairRequested && typeof sock.requestPairingCode === 'function') {
-          pairRequested = true;
-          try {
-            const code = await sock.requestPairingCode(phone);
-            logger.info(`كود الربط لرقم ${phone}: ${code}`);
-            // eslint-disable-next-line no-console
-            console.log(`\n=== كود الربط (WhatsApp > الأجهزة المرتبطة > ربط جهاز برقم الهاتف) ===\n${code}\n`);
-          } catch (err) {
-            logger.warn({ err: err?.message }, 'فشل طلب كود الربط، جرّب QR');
-            qrcode.generate(qr, { small: true });
+        const registered = Boolean(state.creds?.registered);
+        if (!registered && pairingPhone && typeof sock.requestPairingCode === 'function') {
+          // الربط بكود رقم البوت: يُطلب بعد أول QR فقط (شرط Baileys)
+          if (!pairRequested && !pairGaveUp) {
+            pairRequested = true;
+            pairAttempts += 1;
+            try {
+              const code = await sock.requestPairingCode(pairingPhone);
+              // eslint-disable-next-line no-console
+              console.log(formatPairingInstructions({ phone: pairingPhone, code }));
+              logger.info({ phone: pairingPhone, attempt: pairAttempts }, 'طُلب كود الربط برقم الهاتف');
+            } catch (err) {
+              pairRequested = false;
+              logger.warn({ err: err?.message, attempt: pairAttempts }, 'رفض واتساب طلب كود الربط');
+              if (pairAttempts >= 3) {
+                pairGaveUp = true;
+                // eslint-disable-next-line no-console
+                console.log(PAIRING_FAILED_NOTICE);
+              }
+            }
           }
-        } else {
+        } else if (!registered) {
+          // QR بديل فقط عند غياب رقم البوت
+          if (!qrNoticeShown) {
+            qrNoticeShown = true;
+            // eslint-disable-next-line no-console
+            console.log(QR_FALLBACK_NOTICE);
+          }
           qrcode.generate(qr, { small: true });
         }
       }
@@ -145,6 +212,9 @@ export function createBot({ cfg, root, logger, services }) {
         runtime.connected = true;
         runtime.connectedAt = Date.now();
         reconnectAttempt = 0;
+        pairRequested = false;
+        pairGaveUp = false;
+        pairAttempts = 0;
         logger.info('واتساب متصل ✅');
       }
 
@@ -162,7 +232,7 @@ export function createBot({ cfg, root, logger, services }) {
           runtime.fatal = loggedOut ? 'logged_out' : replaced ? 'connection_replaced' : 'forbidden';
           const msg =
             loggedOut
-              ? 'تم تسجيل خروج جهاز البوت. احذف ملف الجلسة (session/) وأعد التشغيل للربط من جديد.'
+              ? 'تم تسجيل خروج جهاز البوت. احذف ملف الجلسة (session/) وأعد التشغيل للربط من جديد (برقم الهاتف أو QR).'
               : replaced
                 ? 'جلسة البوت مفتوحة في نسخة ثانية. أوقف النسخة الأخرى ثم أعد التشغيل.'
                 : 'واتساب رفض الاتصال (403/411). لا فائدة من إعادة المحاولة.';
