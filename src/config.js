@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { defaultProvidersConfig, PROVIDER_KEY_ENV } from './lib/providers.js';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -53,6 +54,29 @@ function toInt(v, fallback, min, max) {
   return Math.min(max, Math.max(min, Math.trunc(n)));
 }
 
+/** يتحقق من قسم مزوّدات الذكاء الاحتياطية ويطبّع قيمه */
+export function validateProviders(providers) {
+  const def = defaultProvidersConfig();
+  const p = isPlainObject(providers) ? providers : {};
+  p.enabled = p.enabled !== false;
+  p.timeoutMs = toInt(p.timeoutMs, def.timeoutMs, 3000, 120000);
+  p.maxAttempts = toInt(p.maxAttempts, def.maxAttempts, 1, 10);
+  for (const key of ['chat', 'translate', 'image', 'tts', 'download', 'search']) {
+    const list = Array.isArray(p[key]) ? p[key] : def[key];
+    p[key] = list
+      .filter((id) => typeof id === 'string')
+      .map((id) => id.trim())
+      .filter(Boolean)
+      .slice(0, 20);
+  }
+  const keys = isPlainObject(p.keys) ? p.keys : {};
+  p.keys = { ...def.keys, ...keys };
+  for (const [id, value] of Object.entries(p.keys)) {
+    p.keys[id] = String(value ?? '').trim().slice(0, 200);
+  }
+  return p;
+}
+
 /**
  * يتحقق من الإعدادات ويصلح القيم الخطرة بدل ما يتركها تمر.
  * يرمي خطأ فقط لو شيء جوهري ناقص.
@@ -82,6 +106,9 @@ export function validateConfig(cfg) {
   cfg.ai.maxTokens = toInt(cfg.ai.maxTokens, 600, 60, 4000);
   cfg.ai.timeoutMs = toInt(cfg.ai.timeoutMs, 45000, 3000, 120000);
   cfg.ai.historyTurns = toInt(cfg.ai.historyTurns, 6, 0, 20);
+
+  // مزوّدات الذكاء والأدوات الاحتياطية (GataBot-MD العامة)
+  cfg.providers = validateProviders(cfg.providers);
 
   cfg.economy = cfg.economy || {};
   // قيم افتراضية لكل مفتاح اقتصاد حتى لا يصبح الصفر افتراضيًا عند غياب المفتاح
@@ -176,6 +203,16 @@ export function loadConfig({ root = ROOT } = {}) {
   if (process.env.BOT_PHONE) cfg.phone = process.env.BOT_PHONE;
   if (process.env.BOT_OWNERS) cfg.owners = process.env.BOT_OWNERS.split(',').map((s) => s.trim());
 
+  // مفاتيح مزوّدات الذكاء من البيئة (GATA_*_KEY) تتغلب على config.json
+  cfg.providers = isPlainObject(cfg.providers) ? cfg.providers : {};
+  cfg.providers.keys = isPlainObject(cfg.providers.keys) ? cfg.providers.keys : {};
+  for (const [id, envName] of Object.entries(PROVIDER_KEY_ENV)) {
+    if (process.env[envName]) cfg.providers.keys[id] = String(process.env[envName]).trim();
+  }
+  if (process.env.PROVIDERS_ENABLED === '0' || process.env.PROVIDERS_ENABLED === 'false') {
+    cfg.providers.enabled = false;
+  }
+
   validateConfig(cfg);
 
   // إرفاق نسخة البوت واسم المطوّر من package.json للعرض في «.معلومات» و«.المطور»
@@ -217,6 +254,11 @@ export function redactConfig(cfg) {
   const copy = JSON.parse(JSON.stringify(cfg));
   if (copy.ai) copy.ai.apiKey = copy.ai.apiKey ? '••••' : '';
   if (copy.dashboard) copy.dashboard.token = copy.dashboard.token ? '••••' : '';
+  if (copy.providers?.keys) {
+    for (const id of Object.keys(copy.providers.keys)) {
+      copy.providers.keys[id] = copy.providers.keys[id] ? '••••' : '';
+    }
+  }
   return copy;
 }
 
@@ -226,5 +268,10 @@ export function configForDisk(cfg) {
   if (process.env.DZAI_AI_KEY) copy.ai.apiKey = '';
   if (process.env.DASHBOARD_TOKEN) copy.dashboard.token = '';
   if (process.env.BOT_PHONE) copy.phone = '';
+  if (copy.providers?.keys) {
+    for (const [id, envName] of Object.entries(PROVIDER_KEY_ENV)) {
+      if (process.env[envName] && copy.providers.keys[id] !== undefined) copy.providers.keys[id] = '';
+    }
+  }
   return copy;
 }
