@@ -44,3 +44,21 @@ test('إخفاء الأسرار عند العرض', () => {
   assert.equal(r.ai.apiKey, '••••');
   assert.equal(r.dashboard.token, '••••');
 });
+
+test('مزوّدات الذكاء الاحتياطية: افتراضيات وتصحيح وإخفاء المفاتيح', () => {
+  const cfg = validateConfig({
+    ai: { baseUrl: 'https://example.com' },
+    providers: { timeoutMs: 1, maxAttempts: 99, chat: ['starlight-gemini', 5, ' '], keys: { lolhuman: 'x'.repeat(300) } }
+  });
+  assert.equal(cfg.providers.enabled, true);
+  assert.equal(cfg.providers.timeoutMs, 3000);
+  assert.equal(cfg.providers.maxAttempts, 10);
+  assert.deepEqual(cfg.providers.chat, ['starlight-gemini']);
+  assert.ok(cfg.providers.translate.includes('google-free'));
+  assert.ok(cfg.providers.download.includes('dorratz-facebook'));
+  assert.equal(cfg.providers.keys.lolhuman.length, 200);
+
+  const red = redactConfig(cfg);
+  assert.equal(red.providers.keys.lolhuman, '••••');
+  assert.equal(red.providers.keys.stellar, '');
+});
