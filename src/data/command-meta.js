@@ -1,0 +1,117 @@
+/**
+ * ملف: src/data/command-meta.js
+ * الوظيفة: إيموجي كل أمر، وترتيب الأقسام وأسماؤها ورموزها، لبناء قائمة
+ *         الأوامر الكاملة (.الأوامر / .قائمة) وملف COMMANDS.ar.md.
+ */
+
+/** إيموجي مميّز لكل أمر حسب معرّفه */
+export const COMMAND_EMOJIS = {
+  // عام
+  menu: '🗂️',
+  help: '📖',
+  ping: '⚡',
+  // ألعاب
+  rps: '✊',
+  quiz: '🧠',
+  riddle: '🧩',
+  math: '🧮',
+  guess: '🔢',
+  answer: '✍️',
+  truth: '🎭',
+  dare: '🔥',
+  joke: '😄',
+  fortune: '🍀',
+  dice: '🎲',
+  coin: '🪙',
+  choose: '🎯',
+  randomName: '🪪',
+  // اقتصاد
+  profile: '👤',
+  work: '💼',
+  crime: '🚓',
+  steal: '🕵️',
+  gift: '🎁',
+  shield: '🛡️',
+  gold: '💰',
+  xp: '⭐',
+  transfer: '💸',
+  top: '🏆',
+  // متجر
+  daily: '📅',
+  mine: '⛏️',
+  gems: '💎',
+  shop: '🛒',
+  buy: '🛍️',
+  sell: '🏷️',
+  useItem: '☕',
+  inventory: '🎒',
+  // ذكاء
+  ask: '🤖',
+  summarize: '📝',
+  translate: '🌐',
+  wiki: '🔎',
+  transcribe: '🎙️',
+  edit: '🎨',
+  // أدوات
+  time: '⏰',
+  calc: '🧮',
+  morse: '📡',
+  reverse: '🔁',
+  stats: '📊',
+  info: 'ℹ️',
+  waLink: '🔗',
+  // إدارة مجموعة
+  welcome: '👋',
+  antilink: '🚫',
+  revealDeleted: '🗑️',
+  lock: '🔒',
+  unlock: '🔓',
+  kick: '👟',
+  promote: '⭐',
+  demote: '⬇️',
+  addMember: '➕',
+  groupLink: '🔗',
+  groupInfo: '📊',
+  tagAll: '📣',
+  hideTag: '🤫',
+  warn: '⚠️',
+  warns: '📋',
+  resetwarns: '🧹',
+  // ملصقات
+  saveSticker: '💾',
+  sticker: '🖼️',
+  stickers: '📚',
+  deleteSticker: '🗑️',
+  // مالك
+  developer: '👑',
+  update: '🔄',
+  restart: '♻️',
+  settings: '⚙️',
+  allow: '✅',
+  block: '⛔',
+  unblock: '🔓',
+  unallow: '❌',
+  blacklist: '🚫',
+  whitelist: '📋'
+};
+
+/** إيموجي افتراضي لكل قسم (يُستخدم إن غاب إيموجي الأمر) */
+export const CATEGORY_EMOJIS = {
+  general: '🏠',
+  economy: '💰',
+  shop: '🛒',
+  fun: '🎮',
+  ai: '🤖',
+  tools: '🧰',
+  stickers: '🖼️',
+  admin: '🛡️',
+  owner: '👑'
+};
+
+/** ترتيب عرض الأقسام في قائمة الأوامر الكاملة */
+export const CATEGORY_ORDER = ['general', 'economy', 'shop', 'fun', 'ai', 'tools', 'stickers', 'admin', 'owner'];
+
+/** إيموجي أمر معيّن أو إيموجي قسمه */
+export function emojiForCommand(cmd) {
+  return COMMAND_EMOJIS[cmd.id] || CATEGORY_EMOJIS[cmd.category] || '✨';
+}

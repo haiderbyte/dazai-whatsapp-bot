@@ -1,9 +1,18 @@
+/**
+ * ملف: src/index.js
+ * الوظيفة: نقطة تشغيل البوت: تحميل الإعدادات، إنشاء المخازن (الاقتصاد،
+ *         المجموعات، الوصول، الملصقات) والخدمات، تشغيل اتصال واتساب،
+ *         تشغيل لوحة التحكم، ثم الإيقاف اللطيف عند إشارة النظام.
+ */
 import path from 'node:path';
 import { loadConfig } from './config.js';
 import { logger } from './logger.js';
 import { buildRegistry } from './commands/index.js';
 import { EconomyStore } from './data/economy.js';
 import { GroupSettingsStore } from './data/groups.js';
+import { AccessStore } from './data/access.js';
+import { StickerStore } from './data/stickers.js';
+import { saveConfig, configForDisk } from './config.js';
 import { AIClient } from './lib/ai.js';
 import { SlidingWindowLimiter, Cooldowns } from './lib/ratelimit.js';
 import { createBot } from './bot.js';
@@ -16,6 +25,8 @@ async function main() {
   const registry = buildRegistry();
   const economy = new EconomyStore({ dataDir, config: cfg.economy });
   const groups = new GroupSettingsStore({ dataDir, config: cfg });
+  const access = new AccessStore({ dataDir });
+  const stickers = new StickerStore({ dataDir });
   const ai = new AIClient({ ...cfg.ai, image: cfg.image });
 
   const runtime = {
@@ -28,7 +39,10 @@ async function main() {
     groupCache: null,
     reconnectCount: 0,
     stats: { messagesHandled: 0 },
-    aiHistory: new Map()
+    aiHistory: new Map(),
+    gameState: new Map(),
+    // إعادة تشغيل لطيفة: ينهي العملية ليعيد المشرف (pm2/systemd) تشغيلها
+    restart: () => setTimeout(() => process.exit(0), 200).unref?.()
   };
 
   const services = {
@@ -36,9 +50,13 @@ async function main() {
     root,
     economy,
     groups,
+    access,
+    stickers,
     ai,
     runtime,
     registry,
+    // حفظ الإعدادات على القرص بعد تعديلها من أوامر المالك
+    saveConfig: () => saveConfig(configPath, configForDisk(cfg)),
     cooldowns: new Cooldowns(),
     limiters: {
       commands: new SlidingWindowLimiter({ limit: cfg.limits.commandPerMinute, windowMs: 60_000 }),
@@ -65,6 +83,8 @@ async function main() {
       await bot.stop();
       economy.close();
       groups.close();
+      access.close();
+      stickers.close();
       await dashboard.close();
     } finally {
       process.exit(0);

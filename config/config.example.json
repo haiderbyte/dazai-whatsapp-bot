@@ -1,6 +1,10 @@
 {
   "botName": "دزاي",
-  "prefixes": [".", "!", "/"],
+  "prefixes": [
+    ".",
+    "!",
+    "/"
+  ],
   "owners": [],
   "phone": "",
   "session": {
@@ -30,7 +34,11 @@
     "shieldCost": 500,
     "shieldDurationMs": 86400000,
     "minTransfer": 10,
-    "xpPerLevel": 500
+    "xpPerLevel": 500,
+    "dailyCooldownMs": 86400000,
+    "mineCooldownMs": 1800000,
+    "gemValue": 100,
+    "sellRate": 0.5
   },
   "groups": {
     "defaults": {

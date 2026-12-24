@@ -1,3 +1,8 @@
+/**
+ * ملف: src/lib/outbound.js
+ * الوظيفة: طابور الإرسال الموحّد للبوت: يباعد الرسائل قليلًا، يعيد المحاولة،
+ *         ويرسل النص/الأزرار/القوائم/الصور/الصوت/الملصقات ويحذف الرسائل.
+ */
 import { buildButtonsContent, buildListContent, buttonsToText, listToText } from './buttons.js';
 import { sanitizeText } from './safety.js';
 
@@ -85,6 +90,11 @@ export class Outbound {
 
   async sendAudio(jid, buffer, mimetype = 'audio/mpeg', opts = {}) {
     return this.send(jid, { audio: buffer, mimetype }, opts);
+  }
+
+  /** يرسل ملصقًا (webp) — يُستخدم في أوامر حفظ/إرسال الملصقات */
+  async sendSticker(jid, buffer, opts = {}) {
+    return this.send(jid, { sticker: buffer, mimetype: 'image/webp' }, opts);
   }
 
   async typing(jid) {

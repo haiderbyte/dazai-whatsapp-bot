@@ -1,3 +1,10 @@
+/**
+ * ملف: src/lib/permissions.js
+ * الوظيفة: فحوص الصلاحيات: المالك، مشرفو المجموعة، ومشرفو البوت.
+ * قاعدة مهمة: أوامر إدارة المجموعة للمالك فقط افتراضيًا (ownerOnlyGroupAdmin)
+ * ويمكن للمالك فتحها للمشرفين من أمر «.اعدادات».
+ */
+
 import { jidUser } from './text.js';
 
 /** يقارن معرفين بشكل متسامح مع اختلاف اللاحقة (@s.whatsapp.net / @lid) ورقم الجهاز */
@@ -9,6 +16,7 @@ export function sameUser(a, b) {
   return Boolean(ua && ub && ua === ub);
 }
 
+/** هل المرسل مالك البوت؟ (يقارن الأرقام فقط) */
 export function isOwner(owners, senderJid) {
   if (!Array.isArray(owners) || owners.length === 0) return false;
   const user = jidUser(senderJid).replace(/\D/g, '');
@@ -30,8 +38,13 @@ export function isBotAdmin(metadata, botJid) {
   return isGroupAdmin(metadata, botJid);
 }
 
-/** هل يملك المرسل صلاحية أمر إداري؟ المالك دائمًا، وإلا لازم يكون مشرفًا */
-export function canRunAdminCommand({ metadata, senderJid, owners }) {
+/**
+ * هل يملك المرسل صلاحية أمر إداري؟
+ * المالك دائمًا. وإذا كان ownerOnlyGroupAdmin مفعّلًا (الافتراضي) فلا أحد غيره،
+ * وإلا يسمح أيضًا لمشرفي المجموعة.
+ */
+export function canRunAdminCommand({ metadata, senderJid, owners, ownerOnlyGroupAdmin = true }) {
   if (isOwner(owners, senderJid)) return true;
+  if (ownerOnlyGroupAdmin) return false;
   return isGroupAdmin(metadata, senderJid);
 }
