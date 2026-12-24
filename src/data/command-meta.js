@@ -52,6 +52,8 @@ export const COMMAND_EMOJIS = {
   wiki: '🔎',
   transcribe: '🎙️',
   edit: '🎨',
+  draw: '🖍️',
+  tts: '🔊',
   // أدوات
   time: '⏰',
   calc: '🧮',
@@ -60,6 +62,7 @@ export const COMMAND_EMOJIS = {
   stats: '📊',
   info: 'ℹ️',
   waLink: '🔗',
+  download: '📥',
   // إدارة مجموعة
   welcome: '👋',
   antilink: '🚫',

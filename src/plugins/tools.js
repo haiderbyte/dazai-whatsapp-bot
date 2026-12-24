@@ -1,10 +1,11 @@
 /**
  * ملف: src/plugins/tools.js
  * الوظيفة: أوامر الأدوات: الوقت والتاريخ (ميلادي/هجري)، الحاسبة الآمنة،
- *         مورس (تشفير/فك)، عكس النص، إحصاء النص، معلومات البوت، رابط واتساب.
+ *         مورس (تشفير/فك)، عكس النص، إحصاء النص، معلومات البوت، رابط واتساب،
+ *         وتنزيل الوسائط من يوتيوب/فيسبوك عبر مزوّدات متعددة.
  */
 
-import { DIVIDER, DEVELOPER, BRAND } from '../lib/frames.js';
+import { DIVIDER, DEVELOPER, BRAND, errFrame } from '../lib/frames.js';
 import { safeCalc } from '../lib/calc.js';
 import {
   reverseText,
@@ -143,6 +144,7 @@ export const toolsCommands = [
         `⏱️ التشغيل: ${up}`,
         `🟢 الاتصال: ${ctx.runtime?.connected ? 'متصل ✅' : 'غير متصل ❌'}`,
         `🧠 الذكاء: ${ctx.cfg.ai?.enabled ? 'مفعّل ✅' : 'متوقف ❌'}`,
+        `🧩 المزوّدات الاحتياطية: ${ctx.cfg.providers?.enabled !== false ? 'مفعّلة ✅' : 'متوقفة ❌'}`,
         `💾 الذاكرة: ${memMb} ميجا`,
         `⚙️ Node: ${process.version}`
       ];
@@ -168,6 +170,62 @@ export const toolsCommands = [
       return ctx.reply(
         `╭༺═━━━⌬〔 ✦ 🔗 رابط واتساب ✦ 〕⌬━━━═༻╮\n┃ • الرقم: +${phone}\n┃ • الرابط: ${url}\n╰༺═━━━⌬〔 ↗ ${BRAND} ↙ 〕⌬━━━═༻╯`
       );
+    }
+  },
+  {
+    id: 'download',
+    name: 'تحميل',
+    aliases: ['نزل', 'dl', 'download'],
+    category: 'tools',
+    description: 'تنزيل فيديو/صوت من روابط يوتيوب وفيسبوك عبر مزوّدات متعددة',
+    usage: '.تحميل <رابط> | .تحميل صوت <رابط يوتيوب>',
+    async run(ctx) {
+      const raw = String(ctx.rest || '').trim();
+      if (!raw) {
+        return ctx.reply(`اكتب رابط يوتيوب أو فيسبوك، مثال: ${ctx.cfg.prefixes[0]}تحميل صوت https://youtu.be/xxxx`);
+      }
+      const first = normalizeArabic(ctx.args[0] || '');
+      let media = null;
+      let linkPart = raw;
+      if (['صوت', 'اغنيه', 'audio', 'mp3'].includes(first)) {
+        media = 'audio';
+        linkPart = ctx.args.slice(1).join(' ').trim();
+      } else if (['فيديو', 'video', 'mp4'].includes(first)) {
+        media = 'video';
+        linkPart = ctx.args.slice(1).join(' ').trim();
+      }
+      const match = linkPart.match(/https?:\/\/\S+/i);
+      const link = match ? match[0] : '';
+      if (!link) {
+        return ctx.reply(`اكتب رابطًا صحيحًا بعد الأمر، مثال: ${ctx.cfg.prefixes[0]}تحميل https://fb.watch/xxxx`);
+      }
+      const isYouTube = /(?:youtube\.com|youtu\.be)/i.test(link);
+      const isFacebook = /(?:facebook\.com|fb\.watch|fb\.com)/i.test(link);
+      if (!isYouTube && !isFacebook) {
+        return ctx.reply('الروابط المدعومة حاليًا: يوتيوب وفيسبوك فقط.');
+      }
+      const kind = isFacebook ? 'facebook' : media === 'audio' ? 'youtube-audio' : 'youtube-video';
+      await ctx.outbound.typing(ctx.jid);
+      try {
+        const out = await ctx.ai.download({ url: link, kind });
+        if (kind === 'youtube-audio') {
+          await ctx.outbound.send(
+            ctx.jid,
+            { audio: { url: out.url }, mimetype: 'audio/mpeg' },
+            { quoted: ctx.msg }
+          );
+        } else {
+          await ctx.outbound.send(
+            ctx.jid,
+            { video: { url: out.url }, mimetype: 'video/mp4', caption: '📥 تحميل جاهز' },
+            { quoted: ctx.msg }
+          );
+        }
+        return null;
+      } catch (err) {
+        ctx.logger?.warn?.({ err: err?.message }, 'فشل التحميل');
+        return ctx.reply(errFrame('تعذّر تنزيل هذا الرابط حاليًا، جرّب رابطًا آخر أو بعد شوي.', 'تحميل'));
+      }
     }
   }
 ];

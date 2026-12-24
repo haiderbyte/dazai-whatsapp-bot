@@ -20,8 +20,57 @@
     "timeoutMs": 45000,
     "historyTurns": 6
   },
+  "providers": {
+    "enabled": true,
+    "timeoutMs": 15000,
+    "maxAttempts": 3,
+    "chat": [
+      "starlight-gemini",
+      "delirius-gptweb",
+      "tanakadomp-deepseek",
+      "vihangayt-chatgpt",
+      "akuari-gpt",
+      "lolhuman-openai",
+      "luminai"
+    ],
+    "translate": [
+      "google-free",
+      "lolhuman-translate"
+    ],
+    "image": [
+      "eliasar-text2img"
+    ],
+    "tts": [
+      "google-tts"
+    ],
+    "download": [
+      "delirius-ytmp3",
+      "stellar-ytmp3",
+      "neoxr-ytmp3",
+      "delirius-ytmp4",
+      "siputzx-ytmp4",
+      "stellar-ytmp4",
+      "neoxr-ytmp4",
+      "dorratz-facebook",
+      "delirius-facebook",
+      "agatz-facebook",
+      "neoxr-facebook"
+    ],
+    "search": [
+      "delirius-google"
+    ],
+    "keys": {
+      "lolhuman": "",
+      "stellar": "",
+      "neoxr": "",
+      "skizo": "",
+      "exonity": "",
+      "fgmods": ""
+    }
+  },
   "image": {
     "cloudflareModel": "@cf/runwayml/stable-diffusion-v1-5-img2img",
+    "cloudflareTextModel": "@cf/stabilityai/stable-diffusion-xl-base-1.0",
     "strength": 0.7,
     "openaiModel": "gpt-image-1"
   },
