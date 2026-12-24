@@ -23,6 +23,30 @@ test('سجل الأوامر يُبنى بلا تكرار', () => {
   }
 });
 
+test('تطابق الأوامر مع المرادفات والهمزات والأسماء المركبة', () => {
+  const reg = buildRegistry();
+  assert.equal(reg.findByName('اوامر').id, 'menu');
+  assert.equal(reg.findByName('الأوامر').id, 'menu');
+  assert.equal(reg.resolveCommandText('اوامر').command.id, 'menu');
+  assert.equal(reg.resolveCommandText('اعاده تشغيل').command.id, 'restart');
+  assert.equal(reg.resolveCommandText('منع الروابط تشغيل').command.id, 'antilink');
+  assert.equal(reg.resolveCommandText('منع الروابط تشغيل').rest, 'تشغيل');
+  assert.equal(reg.resolveCommandText('اسم_عشوائي').command.id, 'randomName');
+  assert.equal(reg.resolveCommandText('كتم رقم 967700000001').command.id, 'muteNum');
+  assert.equal(reg.resolveCommandText('تسريع').command.id, 'ping');
+  assert.equal(reg.resolveCommandText('منع الحذف').command.id, 'revealDeleted');
+  assert.equal(reg.resolveCommandText('مخفي').command.id, 'hideTag');
+  assert.equal(reg.resolveCommandText('منشن').command.id, 'tagAll');
+  assert.equal(reg.resolveCommandText('الحالات').command.id, 'statuses');
+  assert.equal(reg.resolveCommandText('تفاعل الحالات').command.id, 'statusReact');
+  assert.equal(reg.resolveCommandText('متصل').command.id, 'connected');
+  assert.equal(reg.resolveCommandText('ذكرني 10 دقائق شيء').command.id, 'remind');
+  assert.equal(reg.resolveCommandText('البادئة').command.id, 'prefix');
+  assert.equal(reg.resolveCommandText('رسايل').command.id, 'messages');
+  assert.equal(reg.resolveCommandText('سرفر').command.id, 'server');
+  assert.equal(reg.resolveCommandText('اعدادات').command.id, 'settings');
+});
+
 test('قوائم الأزرار لا تتجاوز حدود واتساب وتحترم الصلاحيات', () => {
   const reg = buildRegistry();
   const sections = mainMenuSections({ isGroup: true, isAdmin: true, isOwner: false });
@@ -70,6 +94,15 @@ test('قائمة الأوامر الكاملة: كل الأوامر بإيموج
   assert.ok(ownerChunks.every((ch) => ch.length <= 2800));
   assert.ok(ownerText.includes('المطور'));
   assert.ok(ownerText.includes('الألعاب والترفيه'));
+  assert.ok(ownerText.includes('╭━━┃ 👑 ✦ *DAZAI ASSISTANT* ✦'));
+  assert.ok(ownerText.includes('╭───'));
+  assert.ok(ownerText.includes('〖 *'));
+  assert.ok(ownerText.includes('✦ `.'));
+  assert.ok(ownerText.includes('➪'));
+  assert.ok(ownerText.includes('التوقيت:'));
+  assert.ok(ownerText.includes('وقت الاستجابة:'));
+  assert.ok(ownerText.includes('سرعة الاستجابة:'));
+  assert.ok(ownerChunks.length >= 1);
 
   const memberText = buildFullMenu(reg, { isOwner: false, isGroup: true, isAdmin: false }).join('\n');
   assert.ok(!memberText.includes('.المطور'));

@@ -6,7 +6,7 @@
 
 import { frame, errFrame, BRAND, DIVIDER, DEVELOPER } from '../lib/frames.js';
 import { formatNumber } from '../lib/text.js';
-import { formatUptime } from '../lib/tools.js';
+import { formatUptime, formatTimeInfo } from '../lib/tools.js';
 import { CATEGORY_EMOJIS, CATEGORY_ORDER, emojiForCommand } from '../data/command-meta.js';
 
 /** أسماء الأقسام بالعربية */
@@ -124,7 +124,21 @@ export function categorySections(registry, category, { isOwner = false, isGroup 
  * وشرح مختصر لكل أمر، مع احترام صلاحيات الطالب (أوامر المالك/الإدارة/المجموعات).
  * يرجع مصفوفة نصوص جاهزة للإرسال (تُقسَّم لأن حد الرسالة محدود).
  */
-export function buildFullMenu(registry, { isOwner = false, isGroup = false, isAdmin = false, prefix = '.', maxLen = 2800 } = {}) {
+export function buildFullMenu(
+  registry,
+  {
+    isOwner = false,
+    isGroup = false,
+    isAdmin = false,
+    prefix = '.',
+    maxLen = 2800,
+    now = Date.now(),
+    timezone = 'Asia/Aden',
+    responseMs = 0,
+    uptimeMs = 0,
+    statusFor = null
+  } = {}
+) {
   const canAdmin = isOwner || (isGroup && isAdmin);
   const visible = registry.list.filter((c) => {
     if (c.hidden) return false;
@@ -134,18 +148,56 @@ export function buildFullMenu(registry, { isOwner = false, isGroup = false, isAd
     return true;
   });
 
-  const lines = [];
+  const sectionEmojis = {
+    general: '⚡',
+    economy: '💰',
+    shop: '🛒',
+    fun: '🎮',
+    ai: '🧠',
+    tools: '🛠️',
+    stickers: '🎨',
+    admin: '🛡️',
+    owner: '👑'
+  };
+
+  let timeStr = '';
+  try {
+    timeStr = formatTimeInfo(new Date(now), timezone).time;
+  } catch {
+    timeStr = new Date(now).toTimeString().slice(0, 5);
+  }
+  const ms = Math.max(0, Number(responseMs) || 0);
+  const instantUptime = formatUptime(uptimeMs > 0 ? Date.now() - uptimeMs : now);
+  const speedLabel = ms <= 250 ? 'فائقة ⚡' : ms <= 800 ? 'جيدة 🚀' : 'عادية';
+
+  const lines = [
+    '╭━━┃ 👑 ✦ *DAZAI ASSISTANT* ✦',
+    '┃',
+    '┃ 👋 أهلاً بك في Dazai',
+    `┃ 🕒 التوقيت: ${timeStr}`,
+    `┃ ⏱️ وقت التشغيل: ${instantUptime}`,
+    `┃ ⚡ وقت الاستجابة: ${formatNumber(ms)} مللي ثانية`,
+    `┃ 🚀 سرعة الاستجابة: ${speedLabel}`,
+    `┃ 📋 عدد الأوامر: ${formatNumber(visible.length)}`,
+    '╰━━━━━━━━━━━━━━━━━━╮'
+  ];
+
   for (const category of CATEGORY_ORDER) {
     const cmds = visible.filter((c) => c.category === category);
     if (!cmds.length) continue;
-    lines.push(DIVIDER);
-    lines.push(`${CATEGORY_EMOJIS[category] || '✨'} *${CATEGORY_LABELS[category] || category}*`);
+    const emoji = sectionEmojis[category] || CATEGORY_EMOJIS[category] || '✦';
+    const label = CATEGORY_LABELS[category] || category;
+    lines.push(`╭─── ${emoji} 〖 *${label}* 〗 ───╮`);
     for (const c of cmds) {
-      const emoji = emojiForCommand(c);
       const name = String(c.name).replace(/_/g, ' ');
-      lines.push(`${emoji} ${prefix}${name} — ${String(c.description || '').slice(0, 60)}`);
+      const status = typeof statusFor === 'function' ? statusFor(c) : null;
+      const dot = status === true ? ' 🟢' : status === false ? ' 🔴' : '';
+      lines.push(`┃ ✦ \`${prefix}${name}\`${dot}`);
+      lines.push(`┃ ➪ ${String(c.description || '').slice(0, 80)}`);
     }
+    lines.push(`╰─── ${emoji} ───╯`);
   }
+  lines.push('╭━━┃ 👑 ✦ المطوّر: محمد • haiderbyte ✦');
 
   const chunks = [];
   let cur = [];
@@ -175,18 +227,41 @@ export const generalCommands = [
     async run(ctx) {
       const sectionKey = ctx.rest ? SECTION_MAP[ctx.rest.trim().split(/\s+/)[0]] : null;
 
-      // بلا وسائط: قائمة الأوامر الكاملة (من الألف إلى الياء) مقسمة بأقسام
+      // بلا وسائط: قائمة الأوامر الكاملة (كل الأوامر) بالتصميم المطلوب
       if (!sectionKey) {
+        const groupSettings = ctx.isGroup && ctx.groups ? ctx.groups.get(ctx.jid) : null;
+        const accessState = ctx.access?.get?.() || null;
+        const statusFor = (c) => {
+          switch (c.id) {
+            case 'welcome':
+              return Boolean(groupSettings?.welcome);
+            case 'antilink':
+              return Boolean(groupSettings?.antilink);
+            case 'revealDeleted':
+              return Boolean(groupSettings?.revealDeleted);
+            case 'muteGroups':
+              return Boolean(accessState?.muteGroups);
+            case 'statusReact':
+              return Boolean(ctx.cfg.statusReact);
+            case 'readMode':
+              return Boolean(ctx.cfg.readReceipts);
+            default:
+              return null;
+          }
+        };
         const chunks = buildFullMenu(ctx.registry, {
           isOwner: ctx.isOwner,
           isGroup: ctx.isGroup,
           isAdmin: ctx.isAdmin,
-          prefix: ctx.cfg.prefixes[0] || '.'
+          prefix: ctx.cfg.prefixes[0] || '.',
+          now: ctx.now(),
+          timezone: ctx.cfg.timezone || 'Asia/Aden',
+          responseMs: Date.now() - ctx.receivedAt,
+          uptimeMs: ctx.runtime?.startedAt ? Date.now() - ctx.runtime.startedAt : 0,
+          statusFor
         });
-        const title = `${ctx.cfg.botName} — كل الأوامر`;
-        const footer = `المطوّر: ${DEVELOPER.name} • ${DEVELOPER.handle}`;
         for (const chunk of chunks) {
-          await ctx.reply(frame(title, [chunk, footer]));
+          await ctx.reply(chunk);
         }
         return null;
       }
@@ -217,7 +292,7 @@ export const generalCommands = [
   {
     id: 'help',
     name: 'مساعدة',
-    aliases: ['مساعده', 'شرح', 'help'],
+    aliases: ['مساعده', 'شرح', 'ساعدني', 'help'],
     category: 'general',
     description: 'شرح سريع للأقسام والأوامر',
     usage: '.مساعدة',
@@ -248,9 +323,26 @@ export const generalCommands = [
     }
   },
   {
+    id: 'connected',
+    name: 'متصل',
+    aliases: ['اتصال', 'حالة_الاتصال', 'online', 'status'],
+    category: 'general',
+    description: 'حالة اتصال البوت ووقت تشغيله',
+    usage: '.متصل',
+    async run(ctx) {
+      const up = formatUptime(ctx.runtime?.startedAt);
+      return ctx.panel('📡 حالة الاتصال', [
+        `الحالة: ${ctx.runtime?.connected ? 'متصل ✅' : 'غير متصل ❌'}`,
+        `البوت: ${ctx.cfg.botName}`,
+        `مدة التشغيل: ${up}`,
+        `الذكاء: ${ctx.cfg.ai?.enabled ? 'مفعّل ✅' : 'متوقف ❌'}`
+      ]);
+    }
+  },
+  {
     id: 'ping',
     name: 'سرعة',
-    aliases: ['بينج', 'ping'],
+    aliases: ['بينج', 'تسريع', 'تسريع_البوت', 'سرعه', 'ping'],
     category: 'general',
     description: 'اختبار سرعة استجابة البوت ووقت تشغيله',
     usage: '.سرعة',
