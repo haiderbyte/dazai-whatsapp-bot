@@ -1,3 +1,9 @@
+/**
+ * ملف: src/config.js
+ * الوظيفة: تحميل الإعدادات من config/config.json مع دمج النموذج، قراءة
+ *         متغيرات البيئة (.env)، التحقق من القيم وإصلاح الخطرة، الحفظ
+ *         الذرّي مع نسخة احتياطية، وإخفاء الأسرار قبل العرض/الكتابة.
+ */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -78,22 +84,30 @@ export function validateConfig(cfg) {
   cfg.ai.historyTurns = toInt(cfg.ai.historyTurns, 6, 0, 20);
 
   cfg.economy = cfg.economy || {};
-  for (const k of [
-    'workCooldownMs',
-    'crimeCooldownMs',
-    'stealCooldownMs',
-    'giftCooldownMs',
-    'transferCooldownMs',
-    'shieldCost',
-    'shieldDurationMs',
-    'minTransfer',
-    'xpPerLevel'
-  ]) {
-    cfg.economy[k] = toInt(cfg.economy[k], 0, 0, 30 * 24 * 3600 * 1000);
+  // قيم افتراضية لكل مفتاح اقتصاد حتى لا يصبح الصفر افتراضيًا عند غياب المفتاح
+  const ecoIntDefaults = {
+    workCooldownMs: 1800000,
+    crimeCooldownMs: 1200000,
+    stealCooldownMs: 1800000,
+    giftCooldownMs: 28800000,
+    transferCooldownMs: 60000,
+    shieldCost: 500,
+    shieldDurationMs: 86400000,
+    minTransfer: 10,
+    xpPerLevel: 500,
+    dailyCooldownMs: 86400000,
+    mineCooldownMs: 1800000,
+    gemValue: 100
+  };
+  for (const [k, fallback] of Object.entries(ecoIntDefaults)) {
+    cfg.economy[k] = toInt(cfg.economy[k], fallback, 0, 30 * 24 * 3600 * 1000);
   }
   cfg.economy.shieldCost = Math.max(0, cfg.economy.shieldCost);
   cfg.economy.minTransfer = Math.max(1, cfg.economy.minTransfer);
   cfg.economy.xpPerLevel = Math.max(50, cfg.economy.xpPerLevel);
+  cfg.economy.gemValue = Math.max(1, cfg.economy.gemValue);
+  const sellRate = Number(cfg.economy.sellRate);
+  cfg.economy.sellRate = Number.isFinite(sellRate) ? Math.min(1, Math.max(0, sellRate)) : 0.5;
 
   cfg.groups = cfg.groups || {};
   cfg.groups.defaults = cfg.groups.defaults || {};
@@ -163,6 +177,17 @@ export function loadConfig({ root = ROOT } = {}) {
   if (process.env.BOT_OWNERS) cfg.owners = process.env.BOT_OWNERS.split(',').map((s) => s.trim());
 
   validateConfig(cfg);
+
+  // إرفاق نسخة البوت واسم المطوّر من package.json للعرض في «.معلومات» و«.المطور»
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    cfg.version = String(pkg.version || '1.0.0');
+    cfg.author = pkg.author && typeof pkg.author === 'string' ? pkg.author : 'محمد (haiderbyte)';
+  } catch {
+    cfg.version = '1.0.0';
+    cfg.author = 'محمد (haiderbyte)';
+  }
+
   return { config: cfg, configPath, root };
 }
 
