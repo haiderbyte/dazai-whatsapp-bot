@@ -1,7 +1,8 @@
 /**
  * ملف: src/plugins/ai.js
- * الوظيفة: أوامر الذكاء الاصطناعي: دردشة، تلخيص، ترجمة، بحث ويكيبيديا،
- *         تفريغ صوتي، وتعديل الصور «فوتوشوب». كل الردود بإطارات البوت.
+ * الوظيفة: أوامر الذكاء الاصطناعي: دردشة، تلخيص، ترجمة، بحث (ويكيبيديا ثم
+ *         بحث ويب احتياطي)، تفريغ صوتي، تعديل الصور «فوتوشوب»، توليد صور
+ *         «رسم»، وتحويل النص إلى صوت «صوت». كل الردود بإطارات البوت.
  * ملاحظة أمان: مخرجات الذكاء تُعرض كنص فقط ولا تُنفَّذ كأوامر.
  */
 
@@ -11,8 +12,7 @@ import { extractMessageText } from '../lib/safety.js';
 import {
   AIError,
   buildChatSystemPrompt,
-  buildSummarizePrompt,
-  buildTranslatePrompt
+  buildSummarizePrompt
 } from '../lib/ai.js';
 
 /** يترجم رموز أخطاء خدمة الذكاء إلى رسائل عربية واضحة */
@@ -33,6 +33,16 @@ function humanError(err) {
       return 'ما لقيت نتائج لهذا البحث.';
     case 'empty':
       return 'ما طلع رد من خدمة الذكاء.';
+    case 'providers_disabled':
+      return 'المزوّدات الاحتياطية متوقفة في الإعدادات.';
+    case 'tts_not_configured':
+      return 'توليد الصوت غير مفعّل حاليًا.';
+    case 'tts_failed':
+      return 'تعذّر توليد الصوت، جرب بعد شوي.';
+    case 'download_failed':
+      return 'تعذّر تنزيل الرابط، جرب رابطًا آخر أو بعد شوي.';
+    case 'bad_input':
+      return err?.message || 'المدخل غير صالح.';
     default:
       return 'خدمة الذكاء ردت بخطأ، جرب لاحقًا.';
   }
@@ -57,6 +67,18 @@ function getReplySource(ctx) {
     if (t) return t;
   }
   return '';
+}
+
+/** يقرأ وسيطًا اختياريًا من أول الأمر (لغة/نوع) ويعيد النص الباقي */
+function splitOptionArg(ctx, isOption) {
+  const first = String(ctx.args?.[0] || '').trim();
+  if (first && isOption(first)) {
+    const rest = ctx.args.slice(1).join(' ').trim();
+    const quotedText = ctx.quoted ? extractMessageText(ctx.quoted) : '';
+    const option = first.toLowerCase();
+    if (rest || quotedText) return { option, text: rest || quotedText };
+  }
+  return { option: null, text: '' };
 }
 
 export const aiCommands = [
@@ -121,16 +143,17 @@ export const aiCommands = [
     name: 'ترجمه',
     aliases: ['ترجم', 'ترجمة', 'translate'],
     category: 'ai',
-    description: 'ترجمة نص (عربي ↔ إنجليزي)',
-    usage: '.ترجمه النص',
+    description: 'ترجمة نص (عربي ↔ إنجليزي، أو إلى لغة تحددها مثل .ترجمه en)',
+    usage: '.ترجمه النص | .ترجمه en النص',
     async run(ctx) {
       if (!ctx.ai.enabled) return ctx.reply(errFrame(humanError(new AIError('ai_disabled'))));
-      const source = getReplySource(ctx);
+      const { option, text } = splitOptionArg(ctx, (w) => /^[a-z]{2}$/i.test(w));
+      const source = option ? text : getReplySource(ctx);
       if (!source) return ctx.reply('اكتب النص المطلوب ترجمته، أو رد على رسالة.');
       if (!aiLimit(ctx)) return;
       await ctx.outbound.typing(ctx.jid);
       try {
-        const out = await ctx.ai.chat(buildTranslatePrompt(source), {});
+        const out = await ctx.ai.translate(source, option ? { to: option } : {});
         return ctx.reply(frame('🌐 الترجمة', [truncate(out, ctx.cfg.limits.maxMessageLength)]));
       } catch (err) {
         ctx.logger.warn({ err: err?.message }, 'فشل الترجمة');
@@ -143,7 +166,7 @@ export const aiCommands = [
     name: 'بحث',
     aliases: ['ويكيبيديا', 'ابحث', 'wiki'],
     category: 'ai',
-    description: 'بحث سريع من ويكيبيديا',
+    description: 'بحث سريع من ويكيبيديا (وبحث ويب احتياطي عند عدم وجود نتيجة)',
     usage: '.بحث موضوع',
     async run(ctx) {
       if (!ctx.rest) return ctx.reply(`اكتب وش تبي تبحث عنه، مثال: ${ctx.cfg.prefixes[0]}بحث صنعاء القديمة`);
@@ -151,6 +174,18 @@ export const aiCommands = [
         const r = await ctx.ai.wikiSearch(ctx.rest);
         return ctx.reply(frame('🔎 نتيجة البحث', [truncate(r.extract, 1400), `المصدر: ${r.url}`]));
       } catch (err) {
+        // احتياطي: بحث ويب عبر مزوّدات GataBot العامة
+        try {
+          const out = await ctx.ai.searchWeb(ctx.rest);
+          const lines = out.results.slice(0, 4).map((r) => {
+            const title = truncate(r.title || r.url || '', 90);
+            const desc = r.description ? `\n${truncate(r.description, 150)}` : '';
+            return `• ${title}${desc}\n${r.url || ''}`.trim();
+          });
+          if (lines.length) return ctx.reply(frame('🔎 نتيجة البحث', [truncate(lines.join('\n\n'), 1800)]));
+        } catch {
+          // نعرض خطأ البحث الأساسي
+        }
         return ctx.reply(errFrame(humanError(err)));
       }
     }
@@ -214,6 +249,60 @@ export const aiCommands = [
         return null;
       } catch (err) {
         ctx.logger.warn({ err: err?.message }, 'فشل تعديل الصورة');
+        return ctx.reply(errFrame(humanError(err)));
+      }
+    }
+  },
+  {
+    id: 'draw',
+    name: 'رسم',
+    aliases: ['رسمه', 'توليد_صوره', 'صوره_بالذكاء', 'dalle', 'draw'],
+    category: 'ai',
+    description: 'ولّد صورة جديدة من وصف نصي (Cloudflare/OpenAI أو مزوّدات GataBot العامة)',
+    usage: '.رسم قطة فضائية فوق صنعاء',
+    async run(ctx) {
+      if (!ctx.rest) return ctx.reply(`اكتب وصف الصورة بعد الأمر، مثال: ${ctx.cfg.prefixes[0]}رسم قطة فضائية فوق صنعاء`);
+      if (!aiLimit(ctx)) return;
+      await ctx.outbound.typing(ctx.jid);
+      try {
+        const out = await ctx.ai.generateImage(ctx.rest);
+        await ctx.outbound.sendImage(
+          ctx.jid,
+          out.buffer,
+          `🎨 ${truncate(ctx.rest, 200)}`,
+          out.mime || 'image/png',
+          { quoted: ctx.msg }
+        );
+        return null;
+      } catch (err) {
+        ctx.logger.warn({ err: err?.message }, 'فشل توليد الصورة');
+        return ctx.reply(errFrame(humanError(err)));
+      }
+    }
+  },
+  {
+    id: 'tts',
+    name: 'صوت',
+    aliases: ['نطق', 'كلم_بصوت', 'صوت_للنص', 'tts', 'speak'],
+    category: 'ai',
+    description: 'يحوّل النص إلى رسالة صوتية (عربي/إنجليزي…)',
+    usage: '.صوت مرحبا بالجميع | .صوت en hello',
+    async run(ctx) {
+      const { option, text } = splitOptionArg(ctx, (w) => /^[a-z]{2}$/i.test(w));
+      const source = option ? text : getReplySource(ctx);
+      if (!source) return ctx.reply(`اكتب النص بعد الأمر، مثال: ${ctx.cfg.prefixes[0]}صوت مرحبا بالجميع`);
+      if (!aiLimit(ctx)) return;
+      await ctx.outbound.typing(ctx.jid);
+      try {
+        const out = await ctx.ai.tts(source, option ? { lang: option } : {});
+        await ctx.outbound.send(
+          ctx.jid,
+          { audio: out.buffer, mimetype: out.mime || 'audio/mpeg', ptt: true },
+          { quoted: ctx.msg }
+        );
+        return null;
+      } catch (err) {
+        ctx.logger.warn({ err: err?.message }, 'فشل توليد الصوت');
         return ctx.reply(errFrame(humanError(err)));
       }
     }

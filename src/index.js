@@ -27,7 +27,8 @@ async function main() {
   const groups = new GroupSettingsStore({ dataDir, config: cfg });
   const access = new AccessStore({ dataDir });
   const stickers = new StickerStore({ dataDir });
-  const ai = new AIClient({ ...cfg.ai, image: cfg.image });
+  // مزوّدات GataBot-MD العامة تُمرَّر للعميل كبديل احتياطي بعد الـ Worker
+  const ai = new AIClient({ ...cfg.ai, image: cfg.image, providers: cfg.providers });
 
   const runtime = {
     startedAt: Date.now(),
@@ -68,7 +69,7 @@ async function main() {
   const dashboard = startDashboard({ cfg, configPath, services, logger });
 
   logger.info(
-    { bot: cfg.botName, prefixes: cfg.prefixes, ai: cfg.ai.enabled, aiUrl: cfg.ai.baseUrl },
+    { bot: cfg.botName, prefixes: cfg.prefixes, ai: cfg.ai.enabled, aiUrl: cfg.ai.baseUrl, providers: cfg.providers?.enabled },
     'بدء تشغيل بوت واتساب دزاي'
   );
 
