@@ -1,3 +1,11 @@
+/**
+ * ملف: src/plugins/ai.js
+ * الوظيفة: أوامر الذكاء الاصطناعي: دردشة، تلخيص، ترجمة، بحث ويكيبيديا،
+ *         تفريغ صوتي، وتعديل الصور «فوتوشوب». كل الردود بإطارات البوت.
+ * ملاحظة أمان: مخرجات الذكاء تُعرض كنص فقط ولا تُنفَّذ كأوامر.
+ */
+
+import { frame, errFrame } from '../lib/frames.js';
 import { normalizeArabic, truncate } from '../lib/text.js';
 import { extractMessageText } from '../lib/safety.js';
 import {
@@ -7,6 +15,7 @@ import {
   buildTranslatePrompt
 } from '../lib/ai.js';
 
+/** يترجم رموز أخطاء خدمة الذكاء إلى رسائل عربية واضحة */
 function humanError(err) {
   const code = err instanceof AIError ? err.code : err?.code || 'unknown';
   switch (code) {
@@ -29,6 +38,7 @@ function humanError(err) {
   }
 }
 
+/** يفحص حد استخدام الذكاء ويخبر العضو عند تجاوزه */
 function aiLimit(ctx) {
   const res = ctx.aiLimiter.check(ctx.sender);
   if (!res.allowed) {
@@ -39,6 +49,7 @@ function aiLimit(ctx) {
   return true;
 }
 
+/** يجلب نص المصدر من الأمر أو من الرسالة المردود عليها */
 function getReplySource(ctx) {
   if (ctx.rest) return ctx.rest;
   if (ctx.quoted) {
@@ -52,12 +63,12 @@ export const aiCommands = [
   {
     id: 'ask',
     name: 'ذكاء',
-    aliases: ['اسال', 'اسال_الذكاء', 'chat'],
+    aliases: ['اسال', 'اسال_الذكاء', 'chat', 'ai'],
     category: 'ai',
     description: 'اسأل الذكاء الاصطناعي أي سؤال',
     usage: '.ذكاء اكتب سؤالك',
     async run(ctx) {
-      if (!ctx.ai.enabled) return ctx.reply(humanError(new AIError('ai_disabled')));
+      if (!ctx.ai.enabled) return ctx.reply(errFrame(humanError(new AIError('ai_disabled'))));
       if (!ctx.rest) return ctx.reply(`اكتب سؤالك بعد الأمر، مثال: ${ctx.cfg.prefixes[0]}ذكاء وش أفضل وقت للمذاكرة؟`);
       if (!aiLimit(ctx)) return;
       await ctx.outbound.typing(ctx.jid);
@@ -76,61 +87,61 @@ export const aiCommands = [
           );
           ctx.runtime.aiHistory.set(ctx.historyKey, next);
         }
-        return ctx.reply(truncate(answer, ctx.cfg.limits.maxMessageLength));
+        return ctx.reply(frame('🤖 رد الذكاء', [truncate(answer, ctx.cfg.limits.maxMessageLength)]));
       } catch (err) {
         ctx.logger.warn({ err: err?.message }, 'فشل أمر الذكاء');
-        return ctx.reply(humanError(err));
+        return ctx.reply(errFrame(humanError(err)));
       }
     }
   },
   {
     id: 'summarize',
     name: 'تلخيص',
-    aliases: ['لخص', 'خلاصه'],
+    aliases: ['لخص', 'خلاصه', 'summarize'],
     category: 'ai',
     description: 'لخّص نصًا (رد على رسالة أو اكتب بعد الأمر)',
     usage: '.تلخيص (رد على رسالة)',
     async run(ctx) {
-      if (!ctx.ai.enabled) return ctx.reply(humanError(new AIError('ai_disabled')));
+      if (!ctx.ai.enabled) return ctx.reply(errFrame(humanError(new AIError('ai_disabled'))));
       const source = getReplySource(ctx);
       if (!source) return ctx.reply('اكتب النص المطلوب تلخيصه، أو رد على رسالة بها نص.');
       if (!aiLimit(ctx)) return;
       await ctx.outbound.typing(ctx.jid);
       try {
         const out = await ctx.ai.chat(buildSummarizePrompt(source), {});
-        return ctx.reply(truncate(out, ctx.cfg.limits.maxMessageLength));
+        return ctx.reply(frame('📝 الملخص', [truncate(out, ctx.cfg.limits.maxMessageLength)]));
       } catch (err) {
         ctx.logger.warn({ err: err?.message }, 'فشل التلخيص');
-        return ctx.reply(humanError(err));
+        return ctx.reply(errFrame(humanError(err)));
       }
     }
   },
   {
     id: 'translate',
     name: 'ترجمه',
-    aliases: ['ترجم', 'ترجمة'],
+    aliases: ['ترجم', 'ترجمة', 'translate'],
     category: 'ai',
     description: 'ترجمة نص (عربي ↔ إنجليزي)',
     usage: '.ترجمه النص',
     async run(ctx) {
-      if (!ctx.ai.enabled) return ctx.reply(humanError(new AIError('ai_disabled')));
+      if (!ctx.ai.enabled) return ctx.reply(errFrame(humanError(new AIError('ai_disabled'))));
       const source = getReplySource(ctx);
       if (!source) return ctx.reply('اكتب النص المطلوب ترجمته، أو رد على رسالة.');
       if (!aiLimit(ctx)) return;
       await ctx.outbound.typing(ctx.jid);
       try {
         const out = await ctx.ai.chat(buildTranslatePrompt(source), {});
-        return ctx.reply(truncate(out, ctx.cfg.limits.maxMessageLength));
+        return ctx.reply(frame('🌐 الترجمة', [truncate(out, ctx.cfg.limits.maxMessageLength)]));
       } catch (err) {
         ctx.logger.warn({ err: err?.message }, 'فشل الترجمة');
-        return ctx.reply(humanError(err));
+        return ctx.reply(errFrame(humanError(err)));
       }
     }
   },
   {
     id: 'wiki',
     name: 'بحث',
-    aliases: ['ويكيبيديا', 'ابحث'],
+    aliases: ['ويكيبيديا', 'ابحث', 'wiki'],
     category: 'ai',
     description: 'بحث سريع من ويكيبيديا',
     usage: '.بحث موضوع',
@@ -138,21 +149,21 @@ export const aiCommands = [
       if (!ctx.rest) return ctx.reply(`اكتب وش تبي تبحث عنه، مثال: ${ctx.cfg.prefixes[0]}بحث صنعاء القديمة`);
       try {
         const r = await ctx.ai.wikiSearch(ctx.rest);
-        return ctx.reply(`${truncate(r.extract, 1500)}\n\nالمصدر: ${r.url}`);
+        return ctx.reply(frame('🔎 نتيجة البحث', [truncate(r.extract, 1400), `المصدر: ${r.url}`]));
       } catch (err) {
-        return ctx.reply(humanError(err));
+        return ctx.reply(errFrame(humanError(err)));
       }
     }
   },
   {
     id: 'transcribe',
     name: 'تفريغ',
-    aliases: ['صوت_لنص', 'فرغ'],
+    aliases: ['صوت_لنص', 'فرغ', 'transcribe'],
     category: 'ai',
     description: 'حوّل رسالة صوتية إلى نص (رد على رسالة صوتية بالأمر)',
     usage: '.تفريغ (رد على رسالة صوتية)',
     async run(ctx) {
-      if (!ctx.ai.enabled) return ctx.reply(humanError(new AIError('ai_disabled')));
+      if (!ctx.ai.enabled) return ctx.reply(errFrame(humanError(new AIError('ai_disabled'))));
       const hasQuotedAudio = Boolean(ctx.quoted?.audioMessage);
       const hasCurrentAudio = Boolean(ctx.msg?.message?.audioMessage);
       if (!hasQuotedAudio && !hasCurrentAudio) {
@@ -165,17 +176,17 @@ export const aiCommands = [
         if (!media) return ctx.reply('تعذّر تنزيل الصوت.');
         if (media.tooBig) return ctx.reply('الملف الصوتي كبير جدًا.');
         const text = await ctx.ai.transcribe(media.buffer);
-        return ctx.reply(`📝 *النص:*\n${truncate(text, ctx.cfg.limits.maxMessageLength)}`);
+        return ctx.reply(frame('📝 النص', [truncate(text, ctx.cfg.limits.maxMessageLength)]));
       } catch (err) {
         ctx.logger.warn({ err: err?.message }, 'فشل التفريغ');
-        return ctx.reply(humanError(err));
+        return ctx.reply(errFrame(humanError(err)));
       }
     }
   },
   {
     id: 'edit',
     name: 'فوتوشوب',
-    aliases: ['تعديل', 'عدل_صوره'],
+    aliases: ['تعديل', 'عدل_صوره', 'edit'],
     category: 'ai',
     description: 'عدّل صورة بوصف نصي (رد على صورة بالأمر مع الوصف)',
     usage: '.فوتوشوب اجعلها مبتسمة',
@@ -203,12 +214,13 @@ export const aiCommands = [
         return null;
       } catch (err) {
         ctx.logger.warn({ err: err?.message }, 'فشل تعديل الصورة');
-        return ctx.reply(humanError(err));
+        return ctx.reply(errFrame(humanError(err)));
       }
     }
   }
 ];
 
+/** يقرأ كلمات التشغيل/الإيقاف العربية والإنجليزية */
 export function normalizeToggle(word) {
   const w = normalizeArabic(word || '');
   if (['تشغيل', 'شغل', 'فعل', 'on', 'true', '1'].includes(w)) return true;
