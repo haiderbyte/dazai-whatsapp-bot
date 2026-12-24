@@ -8,8 +8,8 @@ import * as baileys from './lib/baileys.js';
 import { parseCommand, normalizeArabic, extractTargetJid, jidUser } from './lib/text.js';
 import { matchPlainIntent } from './lib/plain-intents.js';
 import { extractMessageText, containsLink, sanitizeText, LruCache } from './lib/safety.js';
-import { isOwner as isOwnerFn, isGroupAdmin, isBotAdmin, sameUser } from './lib/permissions.js';
-import { frame, errFrame, BRAND } from './lib/frames.js';
+import { matchOwner, senderIdentifiers, isGroupAdmin, isBotAdmin, sameUser } from './lib/permissions.js';
+import { frame, errFrame } from './lib/frames.js';
 
 const { getContentType, downloadMediaMessage } = baileys;
 
@@ -167,7 +167,18 @@ export class MessageHandler {
     const senderAdmin = isGroup ? isGroupAdmin(metadata, sender) : false;
     const botJid = this.sock?.user?.id || '';
     const botAdmin = isGroup ? isBotAdmin(metadata, botJid) : false;
-    const owner = isOwnerFn(this.cfg.owners, sender);
+    // كشف المالك: نجمع كل معرّفات المرسل (JID، senderPn، participantAlt، LID…)
+    // لأن واتساب متعدد الأجهزة قد يرسل LID بدل رقم الهاتف
+    const senderIds = senderIdentifiers({ jid, participant: sender, message: msg, contentInfo });
+    const ownerCheck = matchOwner(this.cfg.owners, senderIds);
+    const owner = ownerCheck.isOwner;
+    if (owner) {
+      this.logger?.debug?.({ sender, matched: ownerCheck.matched }, 'المرسل مالك البوت ✅');
+    } else if (this.cfg.owners?.length) {
+      this.logger?.debug?.({ sender, senderIds }, 'المرسل ليس في قائمة المالكين');
+    } else {
+      this.logger?.warn('قائمة المالكين فارغة — اضبط BOT_OWNERS في .env أو owners في config.json');
+    }
 
     // فحص قوائم التحكم بالوصول (المحظورون/قائمة السماح) — يتحكم بها المالك فقط
     if (this.services.access) {
@@ -261,6 +272,26 @@ export class MessageHandler {
           rest: value,
           args: value.split(/\s+/).filter(Boolean)
         };
+      } else if (interactionId.startsWith('ai:')) {
+        // أزرار متابعة رد الذكاء: تلخيص/ترجمة/صوت لآخر جواب
+        const action = interactionId.slice(3);
+        const lastAnswer = this._lastAiAnswer(`${jid}:${sender}`);
+        const followUps = {
+          summarize: 'تلخيص',
+          translate: 'ترجمه',
+          voice: 'صوت',
+          again: 'ذكاء'
+        };
+        const target = followUps[action];
+        if (target) {
+          parsed = {
+            isCommand: true,
+            rawName: target,
+            name: normalizeArabic(target),
+            rest: action === 'again' ? '' : lastAnswer,
+            args: action === 'again' || !lastAnswer ? [] : [lastAnswer]
+          };
+        }
       } else if (interactionId.startsWith('ans:')) {
         // زر إجابة في الألعاب (كويز/لغز/تحدي/تخمين) → أمر «جواب»
         const value = interactionId.slice(4);
@@ -350,7 +381,9 @@ export class MessageHandler {
       quoted,
       quotedParticipant,
       quotedId,
-      mentions
+      mentions,
+      senderIds,
+      ownerCheck
     });
 
     // فحوص الصلاحيات
@@ -359,6 +392,17 @@ export class MessageHandler {
       return;
     }
     if (command.ownerOnly && !owner) {
+      // تسجيل واضح للتشخيص: مَن حاول، وبأي معرّفات، وما المالكون المضبوطون
+      this.logger?.warn?.(
+        {
+          cmd: command.id,
+          sender,
+          senderIds,
+          owners: ownerCheck.owners,
+          reason: ownerCheck.reason
+        },
+        'رفض أمر مالك: المرسل غير مطابق لقائمة المالكين'
+      );
       await ctx.reply(errFrame('هذا الأمر لمالك البوت فقط.', 'صلاحيات'));
       return;
     }
@@ -397,7 +441,9 @@ export class MessageHandler {
     quoted,
     quotedParticipant,
     quotedId,
-    mentions
+    mentions,
+    senderIds = [],
+    ownerCheck = null
   }) {
     const cfg = this.cfg;
     const self = this;
@@ -450,6 +496,9 @@ export class MessageHandler {
       access: this.services.access,
       stickers: this.services.stickers,
       saveConfig: this.services.saveConfig,
+      senderIds,
+      ownerCheck,
+      botJid: this.sock?.user?.id || '',
       aiLimiter: this.services.limiters.ai,
       reply: (body, opts = {}) =>
         this.services.outbound.sendText(jid, body, {
@@ -459,30 +508,34 @@ export class MessageHandler {
       replyButtons: (spec, opts = {}) =>
         this.services.outbound.sendButtons(jid, spec, { quoted: msg, mentions: opts.mentions }),
       replyList: (spec) => this.services.outbound.sendList(jid, spec, { quoted: msg }),
+      // replyMenuList: قائمة تفاعلية ببديل نصي كامل (قائمة الأوامر الكاملة)
+      replyMenuList: (spec, fallbackText) =>
+        this.services.outbound.sendListSafe(jid, spec, fallbackText, { quoted: msg }),
       downloadMedia: (which = 'quoted') => self._downloadMedia({ which, msg, jid, quoted, quotedParticipant, quotedId }),
       sendSticker: (buffer, opts = {}) => this.services.outbound.sendSticker(jid, buffer, { quoted: msg, ...opts }),
       // panel: رد مُؤطَّر بأزرار تفاعلية سريعة (أو نص إذا طال عن حد الأزرار)
       panel: (title, lines, opts = {}) => {
-        const body = frame(title, lines, { raw: opts.raw, footer: opts.footer });
+        // الإطار بلا تذييل باسم المطوّر: التذييل (إن وجد) سطر قصير خاص بالرد
+        const body = frame(title, lines, { raw: opts.raw });
         const buttons = opts.buttons || defaultButtons;
         if (body.length > 1024) {
           return this.services.outbound.sendText(jid, body, { quoted: msg, mentions: opts.mentions });
         }
         return this.services.outbound.sendButtons(
           jid,
-          { body, footer: BRAND, buttons },
+          { body, buttons, ...(opts.footer ? { footer: opts.footer } : {}) },
           { quoted: msg, mentions: opts.mentions }
         );
       },
       // panelList: رد مُؤطَّر بقائمة تفاعلية (أقسام وخيارات)
       panelList: (title, lines, sections, opts = {}) => {
-        const body = frame(title, lines, { raw: opts.raw, footer: opts.footer });
+        const body = frame(title, lines, { raw: opts.raw });
         return this.services.outbound.sendList(
           jid,
           {
             title: opts.listTitle || cfg.botName,
             body: body.slice(0, 1024),
-            footer: BRAND,
+            ...(opts.footer ? { footer: opts.footer } : {}),
             buttonText: opts.buttonText || 'اختر',
             sections
           },
@@ -490,6 +543,18 @@ export class MessageHandler {
         );
       }
     };
+  }
+
+  /** آخر جواب من الذكاء الاصطناعي في هذه المحادثة (لأزرار المتابعة) */
+  _lastAiAnswer(historyKey) {
+    const runtime = this.services.runtime;
+    const stored = runtime?.lastAi?.get?.(historyKey);
+    if (stored) return String(stored).slice(0, 1800);
+    const history = runtime?.aiHistory?.get?.(historyKey) || [];
+    for (let i = history.length - 1; i >= 0; i -= 1) {
+      if (history[i]?.role === 'assistant') return String(history[i].content || '').slice(0, 1800);
+    }
+    return '';
   }
 
   /** التعامل مع تحديثات الحالات (status@broadcast): عدّها وتفاعل اختياري */
