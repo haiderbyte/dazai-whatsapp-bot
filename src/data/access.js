@@ -45,14 +45,18 @@ export class AccessStore {
     this.store = new AtomicJsonStore(path.join(dataDir, 'access.json'), {
       whitelist: [],
       blacklist: [],
+      muted: [],
       whitelistEnabled: false,
-      ownerOnlyGroupAdmin: true
+      ownerOnlyGroupAdmin: true,
+      muteGroups: false
     });
     const d = this.store.data;
     if (!Array.isArray(d.whitelist)) d.whitelist = [];
     if (!Array.isArray(d.blacklist)) d.blacklist = [];
+    if (!Array.isArray(d.muted)) d.muted = [];
     d.whitelistEnabled = Boolean(d.whitelistEnabled);
     d.ownerOnlyGroupAdmin = d.ownerOnlyGroupAdmin !== false;
+    d.muteGroups = Boolean(d.muteGroups);
   }
 
   /** الإعدادات الحالية (نسخة) */
@@ -61,8 +65,10 @@ export class AccessStore {
     return {
       whitelist: [...d.whitelist],
       blacklist: [...d.blacklist],
+      muted: [...d.muted],
       whitelistEnabled: d.whitelistEnabled,
-      ownerOnlyGroupAdmin: d.ownerOnlyGroupAdmin
+      ownerOnlyGroupAdmin: d.ownerOnlyGroupAdmin,
+      muteGroups: d.muteGroups
     };
   }
 
@@ -110,6 +116,32 @@ export class AccessStore {
     return { ok: d.blacklist.length < before, entry: e };
   }
 
+  /** يضيف جهة إلى قائمة الكتم (يتجاهلها البوت بلا رد) */
+  addMuted(entry) {
+    const e = normalizeAccessEntry(entry);
+    if (!e) return { ok: false, error: 'رقم أو جهة غير صالحة' };
+    const d = this.store.data;
+    if (!d.muted.includes(e)) d.muted.push(e);
+    this.store.markDirty();
+    return { ok: true, entry: e };
+  }
+
+  /** يزيل جهة من قائمة الكتم */
+  removeMuted(entry) {
+    const e = normalizeAccessEntry(entry);
+    if (!e) return { ok: false, error: 'رقم أو جهة غير صالحة' };
+    const d = this.store.data;
+    const before = d.muted.length;
+    d.muted = d.muted.filter((x) => x !== e);
+    this.store.markDirty();
+    return { ok: d.muted.length < before, entry: e };
+  }
+
+  /** هل العضو/الجهة مكتوم؟ */
+  isMuted({ jid, sender } = {}) {
+    return this.store.data.muted.some((e) => entryMatches(e, { jid, sender }));
+  }
+
   /** هل العضو/الجهة محظور؟ */
   isBlacklisted({ jid, sender } = {}) {
     return this.store.data.blacklist.some((e) => entryMatches(e, { jid, sender }));
@@ -146,6 +178,11 @@ export class AccessStore {
       d.ownerOnlyGroupAdmin = Boolean(value);
       this.store.markDirty();
       return { ok: true, key, value: d.ownerOnlyGroupAdmin };
+    }
+    if (key === 'muteGroups') {
+      d.muteGroups = Boolean(value);
+      this.store.markDirty();
+      return { ok: true, key, value: d.muteGroups };
     }
     return { ok: false, error: 'إعداد غير معروف' };
   }

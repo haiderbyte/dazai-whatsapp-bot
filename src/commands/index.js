@@ -35,6 +35,7 @@ export function buildRegistry(extraCommands = []) {
   ];
   const byName = new Map();
   const byId = new Map();
+  const entries = [];
   for (const cmd of list) {
     if (!cmd?.id || !cmd?.name || typeof cmd.run !== 'function') {
       throw new Error('أمر غير صالح في السجل');
@@ -49,8 +50,10 @@ export function buildRegistry(extraCommands = []) {
         throw new Error(`اسم أمر مكرر: ${n}`);
       }
       byName.set(key, cmd);
+      entries.push({ key, cmd });
     }
   }
+  entries.sort((a, b) => b.key.length - a.key.length);
   return {
     list,
     findByName(name) {
@@ -58,6 +61,34 @@ export function buildRegistry(extraCommands = []) {
     },
     findById(id) {
       return byId.get(id) || null;
+    },
+    /**
+     * يطابق بداية نص (بعد البادئة) مع أطول اسم/مرادف أمر، ويرجع الأمر
+     * والوسائط الباقية. يدعم الأسماء المؤلفة من كلمتين مثل «منع الروابط»
+     * و«اعاده تشغيل» و«اسم عشوائي» والتطبيع الكامل للهمزات والمسافات.
+     */
+    resolveCommandText(raw) {
+      const text = String(raw ?? '').trim();
+      if (!text) return null;
+      const tokens = text.split(/\s+/).filter(Boolean);
+      if (!tokens.length) return null;
+      let best = null;
+      const maxWords = Math.min(tokens.length, 6);
+      for (let i = 1; i <= maxWords; i += 1) {
+        const key = normalizeArabic(tokens.slice(0, i).join(' '));
+        const hit = entries.find((e) => e.key === key);
+        if (hit && (!best || hit.key.length > best.key.length)) {
+          best = { key: hit.key, cmd: hit.cmd, consumed: i };
+        }
+      }
+      if (!best) return null;
+      const rest = tokens.slice(best.consumed).join(' ');
+      return {
+        command: best.cmd,
+        name: best.key,
+        rest,
+        args: rest ? rest.split(/\s+/).filter(Boolean).slice(0, 20) : []
+      };
     }
   };
 }

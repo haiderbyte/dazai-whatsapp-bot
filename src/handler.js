@@ -6,6 +6,7 @@
  */
 import * as baileys from './lib/baileys.js';
 import { parseCommand, normalizeArabic, extractTargetJid, jidUser } from './lib/text.js';
+import { matchPlainIntent } from './lib/plain-intents.js';
 import { extractMessageText, containsLink, sanitizeText, LruCache } from './lib/safety.js';
 import { isOwner as isOwnerFn, isGroupAdmin, isBotAdmin, sameUser } from './lib/permissions.js';
 import { frame, errFrame, BRAND } from './lib/frames.js';
@@ -120,7 +121,11 @@ export class MessageHandler {
     const key = msg.key;
     if (key.fromMe) return;
     const jid = key.remoteJid;
-    if (!jid || jid === 'status@broadcast' || jid.endsWith('@broadcast')) return;
+    if (jid === 'status@broadcast') {
+      await this._handleStatus(msg);
+      return;
+    }
+    if (!jid || jid.endsWith('@broadcast')) return;
     if (!msg.message) return;
 
     // حذف الرسائل (revoke) يصل كـ protocolMessage
@@ -168,6 +173,19 @@ export class MessageHandler {
     if (this.services.access) {
       const allowed = this.services.access.isAllowed({ jid, sender, isOwner: owner });
       if (!allowed) return; // صامت: لا نرد على المحظورين
+      if (!owner) {
+        if (this.services.access.isMuted?.({ jid, sender })) return;
+        if (isGroup && this.services.access.get().muteGroups) return;
+      }
+    }
+
+    // تعليم الرسائل كمقروءة تلقائيًا إن فعّل المالك وضع القراءة
+    if (this.cfg.readReceipts && typeof this.sock?.readMessages === 'function') {
+      try {
+        await this.sock.readMessages([key]);
+      } catch {
+        // القراءة اختيارية ولا تعطل المعالجة
+      }
     }
 
     // فحص مكافحة الروابط (لغير المشرفين في المجموعات)
@@ -258,11 +276,46 @@ export class MessageHandler {
     if (!parsed.isCommand) {
       parsed = parseCommand(text, this.cfg.prefixes);
     }
-    if (!parsed.isCommand) return;
 
-    const command = parsed.isCommand && interactionId?.startsWith('cmd:')
-      ? this.services.registry.findById(interactionId.slice(4))
-      : this.services.registry.findByName(parsed.name);
+    let command = null;
+    if (parsed.isCommand) {
+      if (interactionId?.startsWith('cmd:')) {
+        command = this.services.registry.findById(interactionId.slice(4));
+      } else if (parsed.prefix) {
+        const afterPrefix = text.trim().slice(parsed.prefix.length).trim();
+        const resolved = this.services.registry.resolveCommandText?.(afterPrefix);
+        if (resolved) {
+          command = resolved.command;
+          parsed = {
+            ...parsed,
+            rawName: command.name,
+            name: normalizeArabic(command.name),
+            rest: resolved.rest,
+            args: resolved.args
+          };
+        } else {
+          command = this.services.registry.findByName(parsed.name);
+        }
+      } else {
+        command = this.services.registry.findByName(parsed.name);
+      }
+    }
+
+    // فهم جملة عربية عادية بدون بادئة أمر (مطابقة محلية بلا ذكاء اصطناعي)
+    if (!command) {
+      const intent = matchPlainIntent(text, this.services.registry, { metadata });
+      if (!intent) return;
+      command = intent.command;
+      if (intent.targetJid && !mentions.includes(intent.targetJid)) mentions.push(intent.targetJid);
+      parsed = {
+        isCommand: true,
+        plain: true,
+        rawName: command.name,
+        name: normalizeArabic(command.name),
+        rest: intent.rest || '',
+        args: intent.args || []
+      };
+    }
     if (!command) return;
 
     // حد معدل الأوامر
@@ -437,6 +490,22 @@ export class MessageHandler {
         );
       }
     };
+  }
+
+  /** التعامل مع تحديثات الحالات (status@broadcast): عدّها وتفاعل اختياري */
+  async _handleStatus(msg) {
+    const stats = this.services.runtime?.stats;
+    if (stats) stats.statusesSeen = (stats.statusesSeen || 0) + 1;
+    if (!this.cfg.statusReact) return;
+    const jid = msg?.key?.remoteJid;
+    if (!jid || !this.sock?.sendMessage) return;
+    try {
+      await this.sock.sendMessage(jid, {
+        react: { text: String(this.cfg.statusEmoji || '🔥').slice(0, 8), key: msg.key }
+      });
+    } catch (err) {
+      this.logger?.debug?.({ err: err?.message }, 'تعذّر التفاعل مع الحالة');
+    }
   }
 
   async _safeSend(jid, text, quoted) {

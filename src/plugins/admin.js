@@ -118,7 +118,7 @@ export const adminCommands = [
   {
     id: 'revealDeleted',
     name: 'كشف_المحذوف',
-    aliases: ['كشف_المحذوفات', 'كشف المحذوف', 'المحذوفات'],
+    aliases: ['كشف_المحذوفات', 'كشف المحذوف', 'منع_الحذف', 'منع الحذف', 'منع_الحذف_رسائل', 'المحذوفات', 'anti_delete'],
     category: 'admin',
     description: 'إظهار الرسائل المحذوفة في المجموعة',
     usage: '.كشف_المحذوف تشغيل | ايقاف',
@@ -303,7 +303,7 @@ export const adminCommands = [
   {
     id: 'tagAll',
     name: 'تاك_الكل',
-    aliases: ['منشن_الكل', 'الكل', 'tagall'],
+    aliases: ['منشن_الكل', 'الكل', 'منشن', 'تاك_للكل', 'tagall'],
     category: 'admin',
     description: 'منشن كل أعضاء المجموعة مع رسالة',
     usage: '.تاك_الكل اجتماع الليلة 8',
@@ -319,7 +319,7 @@ export const adminCommands = [
   {
     id: 'hideTag',
     name: 'همسه',
-    aliases: ['منشن_مخفي', 'hidetag'],
+    aliases: ['منشن_مخفي', 'مخفي', 'اخفاء', 'hidetag'],
     category: 'admin',
     description: 'إرسال رسالة مع منشن مخفي لكل الأعضاء',
     usage: '.همسه تنبيه خفي',

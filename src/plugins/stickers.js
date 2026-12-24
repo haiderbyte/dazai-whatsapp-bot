@@ -49,7 +49,7 @@ export const stickerCommands = [
   {
     id: 'sticker',
     name: 'ملصق',
-    aliases: ['ستيكر', 'sticker'],
+    aliases: ['ستيكر', 'ارسل_ملصق', 'ملصق_جاهز', 'sticker'],
     category: 'stickers',
     description: 'إرسال ملصق محفوظ بالاسم',
     usage: '.ملصق اسم',

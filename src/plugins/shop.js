@@ -51,7 +51,7 @@ export const shopCommands = [
   {
     id: 'daily',
     name: 'يومي',
-    aliases: ['daily', 'يوميه', 'يومية'],
+    aliases: ['daily', 'يوميه', 'يومية', 'يومياتي'],
     category: 'shop',
     description: 'جائزتك اليومية: جولد وخبرة وجواهر',
     usage: '.يومي',
@@ -279,7 +279,7 @@ export const shopCommands = [
   {
     id: 'inventory',
     name: 'حقيبه',
-    aliases: ['حقيبة', 'مخزون', 'inventory', 'bag'],
+    aliases: ['حقيبة', 'حقيبتي', 'مخزون', 'مخزوني', 'inventory', 'bag'],
     category: 'shop',
     description: 'عرض أصناف حقيبتك',
     usage: '.حقيبه',

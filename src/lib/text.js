@@ -20,7 +20,9 @@ export function normalizeArabic(input) {
   s = normalizeDigits(s);
   s = s.replace(DIACRITICS, '');
   s = s.replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي');
-  s = s.toLowerCase().trim();
+  // توحيد المسافات والشرطات السفلية: «منع_الروابط» = «منع الروابط»
+  s = s.replace(/_/g, ' ');
+  s = s.replace(/\s+/g, ' ').toLowerCase().trim();
   return s;
 }
 

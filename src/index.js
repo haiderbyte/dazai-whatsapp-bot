@@ -27,7 +27,7 @@ async function main() {
   const groups = new GroupSettingsStore({ dataDir, config: cfg });
   const access = new AccessStore({ dataDir });
   const stickers = new StickerStore({ dataDir });
-  // مزوّدات GataBot-MD العامة تُمرَّر للعميل كبديل احتياطي بعد الـ Worker
+  // المزوّدات الاحتياطية تُمرَّر للعميل (ترجمة Google العامة وصوت Google TTS)
   const ai = new AIClient({ ...cfg.ai, image: cfg.image, providers: cfg.providers });
 
   const runtime = {
@@ -39,9 +39,10 @@ async function main() {
     handler: null,
     groupCache: null,
     reconnectCount: 0,
-    stats: { messagesHandled: 0 },
+    stats: { messagesHandled: 0, statusesSeen: 0 },
     aiHistory: new Map(),
     gameState: new Map(),
+    reminders: new Map(),
     // إعادة تشغيل لطيفة: ينهي العملية ليعيد المشرف (pm2/systemd) تشغيلها
     restart: () => setTimeout(() => process.exit(0), 200).unref?.()
   };

@@ -36,7 +36,7 @@ export const economyCommands = [
   {
     id: 'profile',
     name: 'ملفي',
-    aliases: ['حسابي', 'بروفايل', 'profile'],
+    aliases: ['حسابي', 'بروفايلي', 'بروفايل', 'ملفي_الشخصي', 'profile'],
     category: 'economy',
     description: 'ملفك: المستوى، النقاط، الذهب، الجواهر والحماية',
     usage: '.ملفي',
@@ -74,7 +74,7 @@ export const economyCommands = [
   {
     id: 'work',
     name: 'عمل',
-    aliases: ['اشتغل', 'شغل', 'work'],
+    aliases: ['اشتغل', 'شغل', 'اشتغال', 'ابدا_العمل', 'work'],
     category: 'economy',
     description: 'اكسب جولد ونقاط خبرة كل فترة',
     usage: '.عمل',
@@ -128,7 +128,7 @@ export const economyCommands = [
   {
     id: 'steal',
     name: 'سرقه',
-    aliases: ['اسرق', 'سرقة', 'steal'],
+    aliases: ['اسرق', 'سرق', 'اسرقلي', 'سرقة', 'steal'],
     category: 'economy',
     description: 'حاول تسرق جولد من عضو (رد على رسالته أو أشر عليه)',
     usage: '.سرقه @عضو',
@@ -169,7 +169,7 @@ export const economyCommands = [
   {
     id: 'gift',
     name: 'هديه',
-    aliases: ['هدية', 'gift'],
+    aliases: ['هدية', 'اهداء', 'اهداني', 'هبة', 'gift'],
     category: 'economy',
     description: 'هدية عشوائية من البوت (كل 8 ساعات)',
     usage: '.هديه',
@@ -217,7 +217,7 @@ export const economyCommands = [
   {
     id: 'gold',
     name: 'رصيد',
-    aliases: ['جولد', 'فلوس', 'gold'],
+    aliases: ['جولد', 'فلوس', 'رصيدي', 'فلوسي', 'جولدي', 'gold'],
     category: 'economy',
     description: 'عرض رصيدك من الجولد والجواهر',
     usage: '.رصيد',
@@ -237,7 +237,7 @@ export const economyCommands = [
   {
     id: 'xp',
     name: 'نقاط',
-    aliases: ['خبره', 'خبرة', 'xp'],
+    aliases: ['خبره', 'خبرة', 'نقاطي', 'خبرتي', 'مستواي', 'xp'],
     category: 'economy',
     description: 'عرض نقاط الخبرة والمستوى',
     usage: '.نقاط',
@@ -250,7 +250,7 @@ export const economyCommands = [
   {
     id: 'transfer',
     name: 'تحويل',
-    aliases: ['حول', 'اعطي', 'transfer'],
+    aliases: ['حول', 'اعطي', 'حوللي', 'transfer'],
     category: 'economy',
     description: 'حوّل جولد لعضو آخر',
     usage: '.تحويل @عضو 100',
@@ -286,7 +286,7 @@ export const economyCommands = [
   {
     id: 'top',
     name: 'ترتيب',
-    aliases: ['متصدرين', 'المتصدرين', 'لوحه', 'top'],
+    aliases: ['متصدرين', 'المتصدرين', 'الترتيب', 'لوحه', 'top'],
     category: 'economy',
     description: 'أفضل 10 أعضاء في المجموعة',
     usage: '.ترتيب',

@@ -10,6 +10,7 @@ import { normalizeArabic, jidUser } from '../lib/text.js';
 import { formatUptime, normalizePhone } from '../lib/tools.js';
 import { normalizeAccessEntry } from '../data/access.js';
 import { isOwner } from '../lib/permissions.js';
+import { normalizeToggle } from './ai.js';
 
 /** حدود واجهة GitHub العامة لآخر كوميت في المستودع */
 const LATEST_COMMIT_API = 'https://api.github.com/repos/haiderbyte/dazai-whatsapp-bot/commits?per_page=1';
@@ -124,7 +125,7 @@ export const ownerCommands = [
   {
     id: 'settings',
     name: 'اعدادات',
-    aliases: ['الإعدادات', 'الاعدادات', 'settings'],
+    aliases: ['الإعدادات', 'الاعدادات', 'إعدادات', 'ضبط', 'setting', 'settings'],
     category: 'owner',
     description: 'عرض/تغيير إعدادات البوت والحماية (للمالك فقط)',
     usage: '.اعدادات | .اعدادات قائمة_السماح تشغيل | .اعدادات تحكم_المجموعات للمشرفين | .اعدادات الذكاء ايقاف',
@@ -173,8 +174,30 @@ export const ownerCommands = [
         return ctx.panel('⚙️ الإعدادات', [`خدمة الذكاء: ${onOff(turnOn)}`]);
       }
 
+      if (phrase.startsWith(normalizeArabic('كتم المجموعات'))) {
+        const turnOn = onWords.includes(last);
+        const turnOff = offWords.includes(last);
+        if (!turnOn && !turnOff) return ctx.reply('الصيغة: .اعدادات كتم_المجموعات تشغيل | ايقاف');
+        access.setOption('muteGroups', turnOn);
+        return ctx.panel('⚙️ الإعدادات', [`كتم المجموعات: ${onOff(turnOn)}`]);
+      }
+      if (phrase.startsWith(normalizeArabic('تفاعل الحالات'))) {
+        const turnOn = onWords.includes(last);
+        const turnOff = offWords.includes(last);
+        if (!turnOn && !turnOff) return ctx.reply('الصيغة: .اعدادات تفاعل_الحالات تشغيل | ايقاف');
+        ctx.cfg.statusReact = turnOn;
+        if (typeof ctx.saveConfig === 'function') {
+          try {
+            ctx.saveConfig();
+          } catch {
+            // الحفظ غير حرج
+          }
+        }
+        return ctx.panel('⚙️ الإعدادات', [`تفاعل الحالات: ${onOff(turnOn)}`]);
+      }
+
       if (phrase && !['عرض', 'show'].includes(phrase)) {
-        return ctx.reply('الإعدادات المتاحة: قائمة_السماح | تحكم_المجموعات | الذكاء');
+        return ctx.reply('الإعدادات المتاحة: قائمة_السماح | تحكم_المجموعات | الذكاء | كتم_المجموعات | تفاعل_الحالات');
       }
 
       // عرض لوحة الإعدادات مع أزرار تبديل سريعة
@@ -184,9 +207,13 @@ export const ownerCommands = [
           kv('قائمة السماح', onOff(cur.whitelistEnabled)),
           kv('أوامر المجموعات', cur.ownerOnlyGroupAdmin ? 'للمالك فقط 👑' : 'للمالك والمشرفين 🛡️'),
           kv('خدمة الذكاء', onOff(ctx.cfg.ai?.enabled)),
-          kv('المحظورون', `${cur.blacklist.length}`),
-          kv('المسموحون', `${cur.whitelist.length}`),
           kv('البادئات', (ctx.cfg.prefixes || ['.']).join(' ')),
+          kv('كتم المجموعات', onOff(cur.muteGroups)),
+          kv('تفاعل الحالات', onOff(ctx.cfg.statusReact)),
+          kv('قراءة الرسائل', onOff(ctx.cfg.readReceipts)),
+          kv('المحظورون', `${cur.blacklist.length}`),
+          kv('المكتومون', `${cur.muted.length}`),
+          kv('المسموحون', `${cur.whitelist.length}`),
           kv('رقم البوت', ctx.cfg.phone ? `+${String(ctx.cfg.phone).replace(/\D/g, '')}` : 'غير محدد (BOT_PHONE)')
         ],
         [
@@ -204,6 +231,14 @@ export const ownerCommands = [
               {
                 id: `set:الذكاء ${ctx.cfg.ai?.enabled ? 'ايقاف' : 'تشغيل'}`,
                 title: ctx.cfg.ai?.enabled ? 'إيقاف الذكاء' : 'تشغيل الذكاء'
+              },
+              {
+                id: `set:كتم_المجموعات ${cur.muteGroups ? 'ايقاف' : 'تشغيل'}`,
+                title: cur.muteGroups ? 'إلغاء كتم المجموعات' : 'كتم المجموعات'
+              },
+              {
+                id: `set:تفاعل_الحالات ${ctx.cfg.statusReact ? 'ايقاف' : 'تشغيل'}`,
+                title: ctx.cfg.statusReact ? 'إيقاف تفاعل الحالات' : 'تشغيل تفاعل الحالات'
               }
             ]
           }
@@ -316,6 +351,163 @@ export const ownerCommands = [
       return ctx.panel(`✅ المسموحون (${list.length})`, lines, {
         buttons: [{ id: 'cmd:settings', text: 'الإعدادات' }]
       });
+    }
+  },
+  {
+    id: 'prefix',
+    name: 'البادئة',
+    aliases: ['بادئه', 'البادئه', 'بادئة', 'بادئة_الاوامر', 'prefix'],
+    category: 'owner',
+    description: 'عرض/تغيير بادئة الأوامر (مثل . أو ! أو /)',
+    usage: '.البادئة . ! /',
+    ownerOnly: true,
+    async run(ctx) {
+      const tokens = String(ctx.rest || '')
+        .split(/\s+/)
+        .map((t) => t.trim())
+        .filter((t) => t.length >= 1 && t.length <= 3)
+        .slice(0, 6);
+      if (!tokens.length) {
+        return ctx.panel('⚙️ البادئة', [
+          `البادئات الحالية: ${(ctx.cfg.prefixes || ['.']).join(' ')}`,
+          'لتغييرها: .البادئة . ! / (حتى 6 رموز، كل رمز 1-3 أحرف)'
+        ]);
+      }
+      ctx.cfg.prefixes = tokens;
+      if (typeof ctx.saveConfig === 'function') {
+        try {
+          ctx.saveConfig();
+        } catch {
+          // الحفظ غير حرج
+        }
+      }
+      return ctx.panel('✅ البادئة', [`البادئات الآن: ${ctx.cfg.prefixes.join(' ')}`]);
+    }
+  },
+  {
+    id: 'muteGroups',
+    name: 'كتم_المجموعات',
+    aliases: ['كتم المجموعات', 'كتم_القروبات', 'mute_groups'],
+    category: 'owner',
+    description: 'كتم البوت في كل المجموعات (تشغيل/إيقاف)',
+    usage: '.كتم_المجموعات تشغيل | ايقاف',
+    ownerOnly: true,
+    async run(ctx) {
+      const cur = ctx.access ? ctx.access.get().muteGroups : false;
+      const first = ctx.rest || ctx.args?.[0] || '';
+      if (!first) {
+        return ctx.panel('🔇 كتم المجموعات', [
+          `الحالة: ${cur ? '🟢 مكتومة (البوت يتجاهل رسائل المجموعات)' : '🔴 غير مكتومة'}`,
+          `للتبديل: .كتم_المجموعات ${cur ? 'ايقاف' : 'تشغيل'}`
+        ]);
+      }
+      const toggle = normalizeToggle(first);
+      if (toggle === null) return ctx.reply('الصيغة: .كتم_المجموعات تشغيل | ايقاف');
+      if (ctx.access) ctx.access.setOption('muteGroups', toggle);
+      return ctx.panel('🔇 كتم المجموعات', [`الحالة: ${toggle ? '🟢 مكتومة' : '🔴 غير مكتومة'}`]);
+    }
+  },
+  {
+    id: 'muteNum',
+    name: 'كتم_رقم',
+    aliases: ['كتم رقم', 'كتم_عضو', 'mute_num', 'mute'],
+    category: 'owner',
+    description: 'كتم رقم/عضو يتجاهله البوت بلا رد (للمالك فقط)',
+    usage: '.كتم_رقم 9677xxxxxxxx | .كتم_رقم @عضو',
+    ownerOnly: true,
+    async run(ctx) {
+      if (!ctx.access) return ctx.reply('مخزن الصلاحيات غير متاح.');
+      const target = resolveAccessTarget(ctx);
+      if (!target) return ctx.reply('حدد الجهة: .كتم_رقم 9677xxxxxxxx أو رد/أشر على عضو');
+      const entry = normalizeAccessEntry(target);
+      if (!entry) return ctx.reply('رقم أو جهة غير صالحة.');
+      if (isOwner(ctx.cfg.owners, entry)) return ctx.reply('ما يمكن كتم رقم المالك.');
+      const res = ctx.access.addMuted(entry);
+      return ctx.panel('🔇 كتم رقم', [`تم الكتم: ${res.entry}`, `المكتومون الآن: ${ctx.access.get().muted.length}`]);
+    }
+  },
+  {
+    id: 'unmute',
+    name: 'الغاء_كتم_رقم',
+    aliases: ['الغاء كتم رقم', 'فك_الكتم', 'الغاء_كتم', 'unmute'],
+    category: 'owner',
+    description: 'إزالة جهة من قائمة الكتم (للمالك فقط)',
+    usage: '.الغاء_كتم_رقم 9677xxxxxxxx | .الغاء_كتم_رقم @عضو',
+    ownerOnly: true,
+    async run(ctx) {
+      const target = resolveAccessTarget(ctx);
+      const entry = normalizeAccessEntry(target);
+      if (!entry) return ctx.reply('حدد الجهة المطلوب فك كتمها.');
+      const res = ctx.access.removeMuted(entry);
+      return ctx.panel('🔊 فك الكتم', [res.ok ? `أُزيل من الكتم: ${res.entry}` : `لم يكن مكتومًا: ${res.entry}`]);
+    }
+  },
+  {
+    id: 'statusReact',
+    name: 'تفاعل_الحالات',
+    aliases: ['تفاعل الحالات', 'تفاعل_الحاله', 'status_react'],
+    category: 'owner',
+    description: 'تفاعل تلقائي مع حالات واتساب (تشغيل/إيقاف أو تغيير الإيموجي)',
+    usage: '.تفاعل_الحالات تشغيل | ايقاف | 🔥',
+    ownerOnly: true,
+    async run(ctx) {
+      const first = String(ctx.rest || '').trim();
+      if (!first) {
+        return ctx.panel('👁️ تفاعل الحالات', [
+          `الحالة: ${ctx.cfg.statusReact ? '🟢 مفعّل' : '🔴 متوقف'}`,
+          `الإيموجي: ${ctx.cfg.statusEmoji || '🔥'}`,
+          'للتبديل: .تفاعل_الحالات تشغيل | ايقاف | 🔥'
+        ]);
+      }
+      const toggle = normalizeToggle(first);
+      if (toggle !== null) {
+        ctx.cfg.statusReact = toggle;
+      } else if (first.length <= 8) {
+        ctx.cfg.statusEmoji = first;
+        ctx.cfg.statusReact = true;
+      } else {
+        return ctx.reply('الصيغة: .تفاعل_الحالات تشغيل | ايقاف | <إيموجي>');
+      }
+      if (typeof ctx.saveConfig === 'function') {
+        try {
+          ctx.saveConfig();
+        } catch {
+          // الحفظ غير حرج
+        }
+      }
+      return ctx.panel('👁️ تفاعل الحالات', [
+        `الحالة: ${ctx.cfg.statusReact ? '🟢 مفعّل' : '🔴 متوقف'}`,
+        `الإيموجي: ${ctx.cfg.statusEmoji || '🔥'}`
+      ]);
+    }
+  },
+  {
+    id: 'readMode',
+    name: 'قراءة',
+    aliases: ['قراءه', 'القراءة', 'قراءة_الرسائل', 'read', 'read_mode'],
+    category: 'owner',
+    description: 'تعليم الرسائل كمقروءة تلقائيًا (تشغيل/إيقاف)',
+    usage: '.قراءة تشغيل | ايقاف',
+    ownerOnly: true,
+    async run(ctx) {
+      const first = ctx.rest || ctx.args?.[0] || '';
+      if (!first) {
+        return ctx.panel('📖 قراءة الرسائل', [
+          `الحالة: ${ctx.cfg.readReceipts ? '🟢 مفعّل' : '🔴 متوقف'}`,
+          `للتبديل: .قراءة ${ctx.cfg.readReceipts ? 'ايقاف' : 'تشغيل'}`
+        ]);
+      }
+      const toggle = normalizeToggle(first);
+      if (toggle === null) return ctx.reply('الصيغة: .قراءة تشغيل | ايقاف');
+      ctx.cfg.readReceipts = toggle;
+      if (typeof ctx.saveConfig === 'function') {
+        try {
+          ctx.saveConfig();
+        } catch {
+          // الحفظ غير حرج
+        }
+      }
+      return ctx.panel('📖 قراءة الرسائل', [`الحالة: ${toggle ? '🟢 مفعّل' : '🔴 متوقف'}`]);
     }
   }
 ];

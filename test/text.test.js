@@ -22,6 +22,15 @@ test('تطبيع العربية للأوامر', () => {
   assert.equal(normalizeArabic('مُتَصَدِّرِين'), 'متصدرين');
 });
 
+test('تطبيع الهمزات والتاء المربوطة والمسافات والشرطات السفلية', () => {
+  assert.equal(normalizeArabic('الأوامر'), 'الاوامر');
+  assert.equal(normalizeArabic('اوامر'), 'اوامر');
+  assert.equal(normalizeArabic('إعدادات'), normalizeArabic('اعدادات'));
+  assert.equal(normalizeArabic('منع_الروابط'), normalizeArabic('منع الروابط'));
+  assert.equal(normalizeArabic('اعاده_تشغيل'), normalizeArabic('اعادة تشغيل'));
+  assert.equal(normalizeArabic('  سرقة   فلان  '), 'سرقه فلان');
+});
+
 test('تحليل الأوامر بالبادئات', () => {
   const c = parseCommand('.عمل', ['.', '!']);
   assert.equal(c.isCommand, true);
