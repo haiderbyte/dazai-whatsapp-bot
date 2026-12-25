@@ -161,9 +161,11 @@ export function validateConfig(cfg) {
   d.welcome = Boolean(d.welcome);
   d.antilink = Boolean(d.antilink);
   d.revealDeleted = Boolean(d.revealDeleted);
+  d.goodbye = Boolean(d.goodbye);
   if (!['delete', 'warn', 'kick'].includes(d.antilinkAction)) d.antilinkAction = 'delete';
   d.warnsToKick = toInt(d.warnsToKick, 3, 1, 10);
   d.welcomeText = String(d.welcomeText || 'أهلًا {name} في المجموعة 👋').slice(0, 300);
+  d.goodbyeText = String(d.goodbyeText || 'مع السلامة {name} 👋').slice(0, 300);
 
   cfg.limits = cfg.limits || {};
   cfg.limits.commandPerMinute = toInt(cfg.limits.commandPerMinute, 20, 1, 120);
