@@ -79,13 +79,13 @@ button:disabled{opacity:.5;cursor:default}
 <body>
 <div class="wrap">
   <div id="login" class="card hidden">
-    <h2>لوحة تحكم دزاي</h2>
+    <h2>لوحة تحكم دزاري</h2>
     <p class="sub">أدخل رمز الحماية الذي ظهر في الطرفية</p>
     <input id="tokenInput" type="password" placeholder="الرمز">
     <button onclick="login()">دخول</button>
   </div>
   <div id="app" class="hidden">
-    <h1>لوحة تحكم دزاي</h1>
+    <h1>لوحة تحكم دزاري</h1>
     <div class="sub">تتحكم في إعدادات البوت وهو شغّال</div>
 
     <div class="card">
@@ -239,10 +239,10 @@ export function startDashboard({ cfg, configPath, services, logger }) {
         'content-type': 'text/html; charset=utf-8',
         'cache-control': 'no-store',
         'x-frame-options': 'DENY',
-        'x-content-type-options': 'nosniff',
-        'referrer-policy': 'no-referrer',
         'content-security-policy':
-          "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'"
+          "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'",
+        'x-content-type-options': 'nosniff',
+        'referrer-policy': 'no-referrer'
       });
       res.end(PAGE);
       return;
@@ -322,3 +322,4 @@ export function startDashboard({ cfg, configPath, services, logger }) {
       })
   };
 }
+
