@@ -67,3 +67,12 @@ test('المزوّدات الاحتياطية: تبقى الترجمة والص�
   assert.equal(cfg.statusReact, false);
   assert.equal(cfg.readReceipts, false);
 });
+
+test('إعداد صورة القائمة: افتراضي assets/menu.jpg وقيمته الفارغة تعطّله', () => {
+  const def = validateConfig({ ai: { baseUrl: 'https://example.com' } });
+  assert.equal(def.menuImage, 'assets/menu.jpg');
+  const custom = validateConfig({ ai: { baseUrl: 'https://example.com' }, menuImage: '  img/header.png  ' });
+  assert.equal(custom.menuImage, 'img/header.png');
+  const off = validateConfig({ ai: { baseUrl: 'https://example.com' }, menuImage: '' });
+  assert.equal(off.menuImage, '');
+});

@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defaultProvidersConfig, CATALOGS } from './lib/providers.js';
 import { canonicalPhone } from './lib/permissions.js';
+import { DEFAULT_MENU_IMAGE } from './lib/menu-image.js';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -89,6 +90,12 @@ export function validateConfig(cfg) {
   if (cfg.prefixes.length === 0) cfg.prefixes = ['.'];
 
   cfg.botName = String(cfg.botName || 'دزاي').slice(0, 40);
+
+  // صورة رأس القائمة الرئيسية (مسار نسبي لجذر المشروع، أو فارغ لإيقاف الصورة)
+  cfg.menuImage =
+    cfg.menuImage === undefined || cfg.menuImage === null
+      ? DEFAULT_MENU_IMAGE
+      : String(cfg.menuImage).trim().slice(0, 300);
 
   // المالكون: نقبل أي صيغة (+967…، 967…، 00967…، أرقام عربية) ونخزّن الأرقام فقط
   if (!Array.isArray(cfg.owners)) cfg.owners = [];
@@ -207,6 +214,7 @@ export function loadConfig({ root = ROOT } = {}) {
   if (process.env.SESSION_DB) cfg.session.dbPath = process.env.SESSION_DB;
   if (process.env.BOT_PHONE) cfg.phone = process.env.BOT_PHONE;
   if (process.env.BOT_OWNERS) cfg.owners = process.env.BOT_OWNERS.split(',').map((s) => s.trim());
+  if (process.env.MENU_IMAGE !== undefined) cfg.menuImage = process.env.MENU_IMAGE;
 
   cfg.providers = isPlainObject(cfg.providers) ? cfg.providers : {};
   if (process.env.PROVIDERS_ENABLED === '0' || process.env.PROVIDERS_ENABLED === 'false') {

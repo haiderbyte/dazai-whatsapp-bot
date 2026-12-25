@@ -37,7 +37,7 @@ export const aboutCommands = [
         kv('GitHub', DEVELOPER.github),
         DIVIDER,
         kv('البوت', ctx.cfg.botName),
-        kv('النسخة', ctx.cfg.version || '1.5.0'),
+        kv('النسخة', ctx.cfg.version || '1.6.0'),
         kv('مدة التشغيل', formatUptime(ctx.runtime?.startedAt)),
         DIVIDER,
         `${ORN.star} 👑 مالكو البوت: ${

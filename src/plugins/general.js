@@ -19,10 +19,11 @@ import {
   sectionBar,
   sectionEnd
 } from '../lib/frames.js';
-import { formatNumber, jidUser, normalizeArabic } from '../lib/text.js';
+import { formatNumber, jidUser, normalizeArabic, truncate } from '../lib/text.js';
 import { formatUptime, formatTimeInfo } from '../lib/tools.js';
 import { canonicalPhone, maskPhone } from '../lib/permissions.js';
 import { CATEGORY_EMOJIS, CATEGORY_ORDER, emojiForCommand } from '../data/command-meta.js';
+import { loadMenuImage } from '../lib/menu-image.js';
 
 /** أسماء الأقسام بالعربية (تُستخدم في القوائم والوثائق) */
 export const CATEGORY_LABELS = {
@@ -88,6 +89,19 @@ export const MENU_CATEGORIES = ['ai', 'economy', 'fun', 'shop', 'admin', 'sticke
 
 /** عدد صفوف صفحة واحدة في قائمة قسم (واتساب يسمح بـ10 صفوف للقائمة) */
 export const CATEGORY_PAGE_SIZE = 8;
+
+/** إيموجي أقسام القائمة (الرأس النصي وتعليق الصورة) */
+export const SECTION_EMOJIS = {
+  general: '⚡',
+  economy: '💰',
+  shop: '🛒',
+  fun: '🎮',
+  ai: '🧠',
+  tools: '🛠️',
+  stickers: '🎨',
+  admin: '🛡️',
+  owner: '👑'
+};
 
 /** الأوامر السريعة في القائمة الرئيسية */
 const QUICK_ROWS = [
@@ -226,6 +240,73 @@ export function buildMenuHeader(registry, opts = {}) {
 }
 
 /**
+ * نص مختصر لقائمة الأوامر يُرسل كتعليق على صورة رأس القائمة (رسالة واحدة:
+ * الصورة + النص)، ضمن حد واتساب للتعليق (~1024 حرفًا). يشمل رأس DAZAI
+ * ASSISTANT مع التوقيت والسرعة، وسطرًا لكل قسم ظاهر للمستخدم بأشهر أوامره.
+ */
+export function buildMenuCaption(
+  registry,
+  {
+    isOwner = false,
+    isGroup = false,
+    isAdmin = false,
+    prefix = '.',
+    botName = 'دزاي',
+    now = Date.now(),
+    timezone = 'Asia/Aden',
+    responseMs = 0,
+    uptimeMs = 0,
+    maxLen = 1000,
+    commandsPerSection = 3
+  } = {}
+) {
+  const visible = visibleCommands(registry, { isOwner, isGroup, isAdmin });
+  const { timeStr, ms, speedLabel } = menuStats(registry, {
+    isOwner,
+    isGroup,
+    isAdmin,
+    now,
+    timezone,
+    responseMs,
+    uptimeMs
+  });
+
+  const header = [
+    '╭━━┃ 👑 ✦ *DAZAI ASSISTANT* ✦',
+    `┃ 👋 أهلاً بك في ${botName}`,
+    `┃ 🕒 التوقيت: ${timeStr}`,
+    `┃ ⚡ الاستجابة: ${formatNumber(ms)} مللي ثانية (${speedLabel})`,
+    `┃ 📋 الأوامر: ${formatNumber(visible.length)}`,
+    '╰━━━━━━━━━━━━━━━━━━╮'
+  ];
+
+  const cats = [];
+  for (const category of CATEGORY_ORDER) {
+    const cmds = visible.filter((c) => c.category === category);
+    if (!cmds.length) continue;
+    const emoji = SECTION_EMOJIS[category] || CATEGORY_EMOJIS[category] || ORN.star;
+    const label = CATEGORY_LABELS[category] || category;
+    const names = cmds
+      .slice(0, commandsPerSection)
+      .map((c) => `${prefix}${String(c.name).replace(/_/g, ' ')}`)
+      .join(' ');
+    const more = cmds.length > commandsPerSection ? ` +${formatNumber(cmds.length - commandsPerSection)}` : '';
+    cats.push(`${emoji} *${label}*: ${names}${more}`);
+  }
+
+  const tail = `${ORN.bar} ${ORN.diamond} القائمة التفاعلية بالأسفل ↓`;
+  let lines = [...header, ...cats, tail];
+  let text = lines.join('\n');
+  // لو تجاوز الحد نحذف أسطر الأقسام من الآخر مع إبقاء الرأس وسطر القائمة
+  while (text.length > maxLen && cats.length) {
+    cats.pop();
+    lines = [...header, ...cats, tail];
+    text = lines.join('\n');
+  }
+  return truncate(text, maxLen);
+}
+
+/**
  * يبني قائمة الأوامر الكاملة (نص) مقسمة بأقسام، مع إيموجي وشرح مختصر لكل أمر،
  * مع احترام صلاحيات الطالب. ترجع مصفوفة نصوص جاهزة للإرسال.
  */
@@ -253,18 +334,6 @@ export function buildFullMenu(
     return true;
   });
 
-  const sectionEmojis = {
-    general: '⚡',
-    economy: '💰',
-    shop: '🛒',
-    fun: '🎮',
-    ai: '🧠',
-    tools: '🛠️',
-    stickers: '🎨',
-    admin: '🛡️',
-    owner: '👑'
-  };
-
   const { timeStr, ms, instantUptime, speedLabel } = menuStats(registry, {
     isOwner,
     isGroup,
@@ -290,7 +359,7 @@ export function buildFullMenu(
   for (const category of CATEGORY_ORDER) {
     const cmds = visible.filter((c) => c.category === category);
     if (!cmds.length) continue;
-    const emoji = sectionEmojis[category] || CATEGORY_EMOJIS[category] || ORN.star;
+    const emoji = SECTION_EMOJIS[category] || CATEGORY_EMOJIS[category] || ORN.star;
     const label = CATEGORY_LABELS[category] || category;
     lines.push(`╭─── ${emoji} 〖 *${label}* 〗 ───╮`);
     for (const c of cmds) {
@@ -344,7 +413,7 @@ export const generalCommands = [
     name: 'قائمة',
     aliases: ['اوامر', 'أوامر', 'الأوامر', 'الاوامر', 'قائمه_الأوامر', 'القائمه', 'منيو', 'ابدأ', 'menu', 'commands'],
     category: 'general',
-    description: 'قائمة الأوامر التفاعلية بأقسام وأزرار (أو النص الكامل)',
+    description: 'قائمة الأوامر: صورة دزاي مع النص المختصر ثم أزرار تفاعلية (أو النص الكامل)',
     usage: '.قائمة | .قائمة ألعاب | .قائمة نص',
     async run(ctx) {
       const groupSettings = ctx.isGroup && ctx.groups ? ctx.groups.get(ctx.jid) : null;
@@ -370,20 +439,37 @@ export const generalCommands = [
       const prefix = ctx.cfg.prefixes[0] || '.';
       const perms = { isOwner: ctx.isOwner, isGroup: ctx.isGroup, isAdmin: ctx.isAdmin };
       const parsed = parseMenuArg(ctx.rest);
+      const stats = {
+        ...perms,
+        botName: ctx.cfg.botName,
+        prefix,
+        now: ctx.now(),
+        timezone: ctx.cfg.timezone || 'Asia/Aden',
+        responseMs: Date.now() - ctx.receivedAt,
+        uptimeMs: ctx.runtime?.startedAt ? Date.now() - ctx.runtime.startedAt : 0
+      };
 
-      const fullText = () =>
-        buildFullMenu(ctx.registry, {
-          ...perms,
-          prefix,
-          now: ctx.now(),
-          timezone: ctx.cfg.timezone || 'Asia/Aden',
-          responseMs: Date.now() - ctx.receivedAt,
-          uptimeMs: ctx.runtime?.startedAt ? Date.now() - ctx.runtime.startedAt : 0,
-          statusFor
-        });
+      const fullText = () => buildFullMenu(ctx.registry, { ...stats, statusFor });
 
-      // نص كامل صريحًا: .قائمة نص
+      // صورة دزاي + نص القائمة المختصر كتعليق عليها في رسالة واحدة (حد التعليق ~1024).
+      // لو الصورة غير متاحة أو فشل إرسالها نرسل النص المختصر وحده، ثم القائمة بعدها.
+      const sendMenuCover = async () => {
+        const caption = buildMenuCaption(ctx.registry, stats);
+        const image = loadMenuImage(ctx.cfg);
+        if (image) {
+          try {
+            await ctx.outbound.sendImage(ctx.jid, image.buffer, caption, image.mimetype, { quoted: ctx.msg });
+            return;
+          } catch (err) {
+            ctx.logger?.warn?.({ err: err?.message }, 'فشل إرسال صورة القائمة، نرسل النص المختصر');
+          }
+        }
+        await ctx.reply(caption);
+      };
+
+      // نص كامل صريحًا: .قائمة نص — الصورة مع النص المختصر أولًا ثم النص الكامل
       if (parsed.mode === 'text') {
+        await sendMenuCover();
         for (const chunk of fullText()) await ctx.reply(chunk);
         return null;
       }
@@ -411,17 +497,10 @@ export const generalCommands = [
         );
       }
 
-      // القائمة الرئيسية: أقسام بأزرار + نص كامل كبديل
+      // القائمة الرئيسية: الصورة + النص المختصر كتعليق أولًا، ثم القائمة التفاعلية بأزرار
       const sections = mainMenuSections(perms);
-      const header = buildMenuHeader(ctx.registry, {
-        ...perms,
-        botName: ctx.cfg.botName,
-        prefix,
-        now: ctx.now(),
-        timezone: ctx.cfg.timezone || 'Asia/Aden',
-        responseMs: Date.now() - ctx.receivedAt,
-        uptimeMs: ctx.runtime?.startedAt ? Date.now() - ctx.runtime.startedAt : 0
-      });
+      const header = buildMenuHeader(ctx.registry, stats);
+      await sendMenuCover();
       return ctx.replyMenuList(
         {
           title: 'DAZAI ASSISTANT',
@@ -503,7 +582,7 @@ export const generalCommands = [
       return ctx.panel('⚡ سرعة الاستجابة', [
         `${ORN.star} الاستجابة: ${formatNumber(ms)} مللي ثانية`,
         `${ORN.star} مدة التشغيل: ${up}`,
-        `${ORN.star} النسخة: ${ctx.cfg.version || '1.5.0'}`
+        `${ORN.star} النسخة: ${ctx.cfg.version || '1.6.0'}`
       ]);
     }
   },
@@ -559,13 +638,14 @@ export const generalCommands = [
     usage: '.جديد',
     async run(ctx) {
       const lines = [
-        `${ORN.star} النسخة: ${ctx.cfg.version || '1.5.0'}`,
+        `${ORN.star} النسخة: ${ctx.cfg.version || '1.6.0'}`,
         DIVIDER,
+        `${ORN.star} صورة دزاي مع نص القائمة المختصر كتعليق عليها في أول ${ctx.cfg.prefixes[0]}قائمة (وتقدر تغيّرها بـ menuImage)`,
+        `${ORN.star} القائمة التفاعلية بأزرار تجي بعد الصورة مباشرة`,
         `${ORN.star} قائمة تفاعلية: الأقسام بأزرار، وكل أمر يُنفَّذ بضغطة`,
         `${ORN.star} أزرار متابعة بعد الردود: ملفي، الذكاء، المتجر…`,
         `${ORN.star} زخرفة موحّدة لكل الردود (╭─╮┃╰─╯ ✦ ❖ ┇)`,
-        `${ORN.star} كشف المالك بكل صيغ الرقم ومعرّفات LID`,
-        `${ORN.star} أوامر جديدة: ${ctx.cfg.prefixes[0]}رقمي، ${ctx.cfg.prefixes[0]}إعادة، ${ctx.cfg.prefixes[0]}قول، ${ctx.cfg.prefixes[0]}جديد، ${ctx.cfg.prefixes[0]}شخصيه`
+        `${ORN.star} كشف المالك بكل صيغ الرقم ومعرّفات LID`
       ];
       return ctx.panel('🆕 ما الجديد', lines, {
         buttons: [

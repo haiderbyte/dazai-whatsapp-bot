@@ -4,7 +4,7 @@
 
 - **المطوّر:** محمد — [haiderbyte](https://github.com/haiderbyte)
 - **المستودع:** https://github.com/haiderbyte/dazai-whatsapp-bot
-- **النسخة:** 1.4.0 · **الترخيص:** MIT © 2026 haiderbyte
+- **النسخة:** 1.6.0 · **الترخيص:** MIT © 2026 haiderbyte
 
 > ⚠️ Baileys غير رسمية وغير تابعة لواتساب. استخدم رقمًا مخصصًا للبوت والتزم بحدود الإرسال. راجع [SECURITY.md](SECURITY.md).
 
@@ -12,6 +12,7 @@
 
 - **تفاعلي بالكامل:** كل الأوامر ترد بإطارات مزخرفة (`╭༺═━━━⌬〔 ✦ عنوان ✦ 〕⌬━━━═༻╮`) مع أزرار سريعة وقوائم قابلة للضغط (native flow + list) وبديل نصي تلقائي عند رفض العميل. اختيار أمر من القائمة يشغّله مباشرة.
 - **قائمة كل الأوامر:** `.الأوامر` أو `.قائمة` تعرض كل أوامر البوت من الألف إلى الياء، مقسمة بأقسام، وبجانب كل أمر إيموجي وشرح مختصر (والجدول أيضًا في [COMMANDS.ar.md](COMMANDS.ar.md)).
+- **قائمة بصورة:** `.قائمة` / `.الأوامر` تبدأ برسالة واحدة فيها صورة دزاي (`assets/menu.jpg`) وتعليقها نص القائمة المختصر بأقسام وإيموجي (ضمن حد واتساب للتعليق)، وبعدها القائمة التفاعلية بالأزرار. لو رفض جهازك القائمة التفاعلية يجيك النص الكامل، ولو الصورة غير متاحة يجيك النص المختصر بدلها ثم القائمة.
 - **عربي أولًا:** بادئات `.` `!` `/`، وتطبيع للتشكيل والهمزات والتاء المربوطة.
 - **ألعاب نظيفة:** حجر/ورقة/مقص، كويز، ألغاز، تحدّي حسابي، تخمين رقم، صراحة/جرأة، نكت، حظ، نرد، عملة، قرعة، اسم عشوائي — بلا محتوى مسيء أو NSFW.
 - **اقتصاد ومتجر:** جولد وجواهر وخبرة، عمل/جريمة/سرقة/هدية/حماية، يومي، تعدين، متجر، شراء/بيع/استعمال، حقيبة، ترتيب.
@@ -84,6 +85,15 @@ sudo systemctl enable --now dazai-bot
 
 التحكم من `config/config.json` قسم `providers`: `enabled` (تشغيل/إيقاف)، `timeoutMs` (مهلة كل مزوّد، افتراضي 15000)، `maxAttempts`، وقوائم `chat`/`translate`/`image`/`tts`/`download`/`search`. أو من `.env`: `PROVIDERS_ENABLED=0` لتعطيل المزوّدات الاحتياطية مؤقتًا. أي معرّف قديم غير موجود في الفهرس يُحذف تلقائيًا عند التحقق من الإعدادات.
 
+### صورة القائمة
+
+`.قائمة` و`.الأوامر` يرسلان أولًا صورة دزاي مع النص المختصر كتعليق عليها، ثم القائمة التفاعلية. لتغيير الصورة أو تعطيلها:
+
+- من `config/config.json`: `"menuImage": "assets/menu.jpg"` (المسار نسبي لجذر المشروع، أو `""` لإرسال القائمة بلا صورة).
+- أو من `.env`: `MENU_IMAGE=assets/menu.jpg` (اتركه فارغًا لتعطيل الصورة).
+
+المدعوم: JPG وPNG وWEBP (حتى 4 ميجابايت).
+
 ## كل الأوامر
 
 البادئة `.` (وتعمل `!` و`/`). `.الأوامر` أو `.قائمة` لقائمة كاملة داخل واتساب، والجدول الكامل في [COMMANDS.ar.md](COMMANDS.ar.md).
@@ -117,10 +127,11 @@ sudo systemctl enable --now dazai-bot
 ```
 src/index.js        التشغيل والخدمات       src/handler.js      خط معالجة الرسائل
 src/config.js       الإعدادات              src/bot.js          اتصال Baileys
-src/lib/            frames, text, buttons, outbound, ratelimit, safety, permissions, ai, providers, pairing, calc, tools, store
+src/lib/            frames, text, buttons, outbound, menu-image, ratelimit, safety, permissions, ai, providers, pairing, calc, tools, store
 src/data/           economy, groups, access, stickers, games, shop, command-meta
-src/plugins/        general, fun, economy, shop, ai, tools, admin, stickers, owner
+src/plugins/        general, fun, economy, shop, ai, tools, admin, stickers, owner, about, quotes
 src/commands/       سجل الأوامر           src/dashboard.js    لوحة التحكم
+assets/             menu.jpg صورة رأس القائمة
 test/               اختبارات node:test     CREDITS.md          الاعتمادات والمزوّدات وموثوقيتها
 ```
 

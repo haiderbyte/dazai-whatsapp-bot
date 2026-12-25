@@ -12,6 +12,8 @@ import {
   buildCategoryText,
   buildFullMenu,
   buildMenuHeader,
+  buildMenuCaption,
+  generalCommands,
   parseMenuArg,
   visibleCommands,
   CATEGORY_LABELS,
@@ -136,4 +138,111 @@ test('القائمة النصية الكاملة تحتفظ برأس DAZAI وا�
   assert.ok(text.includes('〖'));
   assert.ok(text.includes('➪'));
   for (const chunk of chunks) assert.ok(chunk.length <= 2800);
+});
+
+test('نص القائمة المختصر (تعليق الصورة) ضمن 1000 حرف وفيه الأقسام والإيموجي', () => {
+  const reg = buildRegistry();
+  const caption = buildMenuCaption(reg, { isOwner: true, isGroup: true, isAdmin: true, responseMs: 80 });
+  assert.ok(caption.length <= 1000, `التعليق طويل: ${caption.length}`);
+  assert.ok(caption.includes('DAZAI ASSISTANT'));
+  assert.ok(caption.includes('الاقتصاد'));
+  assert.ok(caption.includes('الذكاء'));
+  assert.ok(caption.includes('.قائمة') || caption.includes('.ذكاء') || caption.includes('✦'));
+  assert.ok(/[👑💰🧠🎮🛒🛠️🎨🛡️⚡]/u.test(caption));
+  assert.ok(caption.trim().length > 0);
+
+  // عضو عادي لا يظهر له قسم المالك ولا المجموعات
+  const memberCaption = buildMenuCaption(reg, { isOwner: false, isGroup: false, isAdmin: false });
+  assert.ok(!memberCaption.includes('التحكم'));
+  assert.ok(!memberCaption.includes('المجموعات'));
+  assert.ok(memberCaption.length <= 1000);
+});
+
+function makeMenuCtx({ rest = '', menuImage = 'assets/menu.jpg', failImage = false, isOwner = true } = {}) {
+  const reg = buildRegistry();
+  const calls = [];
+  const ctx = {
+    cfg: { prefixes: ['.'], botName: 'دزاي', timezone: 'Asia/Aden', menuImage, version: '1.6.0' },
+    registry: reg,
+    rest,
+    isOwner,
+    isGroup: isOwner,
+    isAdmin: isOwner,
+    now: () => Date.now(),
+    receivedAt: Date.now() - 40,
+    runtime: { startedAt: Date.now() - 5000 },
+    jid: 'test@s.whatsapp.net',
+    msg: { key: { id: 'm1' } },
+    logger: { warn() {} },
+    reply: async (text) => {
+      calls.push({ type: 'text', text });
+    },
+    replyMenuList: async (spec, fallback) => {
+      calls.push({ type: 'list', spec, fallback });
+    },
+    outbound: {
+      sendImage: async (jid, buffer, caption, mimetype) => {
+        if (failImage) throw new Error('image_failed');
+        calls.push({ type: 'image', buffer, caption, mimetype });
+      }
+    }
+  };
+  return { ctx, calls, reg };
+}
+
+test('.قائمة يرسل الصورة مع النص المختصر كتعليق ثم القائمة التفاعلية بعدها ولا شيء في النهاية', async () => {
+  const menuCmd = generalCommands.find((c) => c.id === 'menu');
+  const { ctx, calls } = makeMenuCtx();
+  await menuCmd.run(ctx);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].type, 'image');
+  assert.equal(calls[0].mimetype, 'image/jpeg');
+  assert.ok(Buffer.isBuffer(calls[0].buffer) && calls[0].buffer.length > 100);
+  assert.equal(calls[0].buffer[0], 0xff);
+  assert.equal(calls[0].buffer[1], 0xd8);
+  assert.ok(calls[0].caption.includes('DAZAI ASSISTANT'));
+  assert.ok(calls[0].caption.length <= 1000);
+  assert.equal(calls[1].type, 'list');
+  assert.equal(calls[1].spec.title, 'DAZAI ASSISTANT');
+  for (const c of calls) assert.notEqual(c.type, 'text');
+});
+
+test('لو فشلت صورة القائمة نرسل النص المختصر ثم القائمة، بلا صورة لحالها', async () => {
+  const menuCmd = generalCommands.find((c) => c.id === 'menu');
+  const { ctx, calls } = makeMenuCtx({ failImage: true });
+  await menuCmd.run(ctx);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].type, 'text');
+  assert.ok(calls[0].text.includes('DAZAI ASSISTANT'));
+  assert.equal(calls[1].type, 'list');
+});
+
+test('صورة القائمة يمكن تعطيلها من الإعداد (menuImage فارغ) فيروح النص المختصر ثم القائمة', async () => {
+  const menuCmd = generalCommands.find((c) => c.id === 'menu');
+  const { ctx, calls } = makeMenuCtx({ menuImage: '' });
+  await menuCmd.run(ctx);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].type, 'text');
+  assert.equal(calls[1].type, 'list');
+});
+
+test('قائمة القسم لا ترسل صورة الرأس؛ القائمة التفاعلية فقط', async () => {
+  const menuCmd = generalCommands.find((c) => c.id === 'menu');
+  const { ctx, calls } = makeMenuCtx({ rest: 'ألعاب' });
+  await menuCmd.run(ctx);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].type, 'list');
+});
+
+test('.قائمة نص يرسل الصورة مع التعليق ثم النص الكامل', async () => {
+  const menuCmd = generalCommands.find((c) => c.id === 'menu');
+  const { ctx, calls } = makeMenuCtx({ rest: 'نص' });
+  await menuCmd.run(ctx);
+  assert.ok(calls.length >= 3);
+  assert.equal(calls[0].type, 'image');
+  assert.ok(calls[0].caption.includes('DAZAI ASSISTANT'));
+  for (const c of calls.slice(1)) {
+    assert.equal(c.type, 'text');
+    assert.ok(c.text.length <= 2800);
+  }
 });
