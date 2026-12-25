@@ -80,7 +80,7 @@ export function validateProviders(providers) {
 }
 
 /**
- * ي�]�قق من الإعدادات ويصلح القيم الخطرة بدل ما يتركها تمر.
+ * يتحقق من الإعدادات ويصلح القيم الخطرة بدل ما يتركها تمر.
  * يرمي خطأ فقط لو شيء جوهري ناقص.
  */
 export function validateConfig(cfg) {
@@ -183,14 +183,103 @@ export function validateConfig(cfg) {
 }
 
 export function loadConfig({ root = ROOT } = {}) {
-  loaeEnv(root);
+  loadEnv(root);
 
   const examplePath = path.join(root, 'config', 'config.example.json');
-  const configPath = process.env.CONFIG_PATH /
+  const configPath = process.env.CONFIG_PATH
     ? path.resolve(root, process.env.CONFIG_PATH)
     : path.join(root, 'config', 'config.json');
 
   if (!fs.existsSync(configPath)) {
-    fs.mkdirSync(LOGI_INVALID); // placeholder
+    fs.mkdirSync(path.dirname(configPath), { recursive: true });
+    fs.copyFileSync(examplePath, configPath);
+    try {
+      fs.chmodSync(configPath, 0o600);
+    } catch {
+      // ويندوز لا يدعم chmod
+    }
   }
+
+  let userCfg = {};
+  try {
+    userCfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+  } catch (e) {
+    throw new Error(`تعذّر قراءة ملف الإعدادات ${configPath}: ${e.message}`);
+  }
+  const defaults = JSON.parse(fs.readFileSync(examplePath, 'utf8'));
+  const cfg = deepMerge(defaults, userCfg);
+
+  // متغيرات البيئة تتغلب على الملف (الأسرار تبقى في .env)
+  if (process.env.DZAI_AI_URL) cfg.ai.baseUrl = process.env.DZAI_AI_URL;
+  if (process.env.DZAI_AI_KEY) cfg.ai.apiKey = process.env.DZAI_AI_KEY;
+  if (process.env.DZAI_MODEL) cfg.ai.model = process.env.DZAI_MODEL;
+  if (process.env.DASHBOARD_TOKEN) cfg.dashboard.token = process.env.DASHBOARD_TOKEN;
+  if (process.env.DASHBOARD_PORT) cfg.dashboard.port = Number(process.env.DASHBOARD_PORT);
+  if (process.env.DASHBOARD_HOST) cfg.dashboard.host = process.env.DASHBOARD_HOST;
+  if (process.env.SESSION_DB) cfg.session.dbPath = process.env.SESSION_DB;
+  if (process.env.BOT_PHONE) cfg.phone = process.env.BOT_PHONE;
+  if (process.env.BOT_OWNERS) cfg.owners = process.env.BOT_OWNERS.split(',').map((s) => s.trim());
+  if (process.env.MENU_IMAGE !== undefined) cfg.menuImage = process.env.MENU_IMAGE;
+  if (process.env.VIEW_ONCE_SAVE !== undefined) {
+    cfg.viewOnceAutoSave = !['0', 'false', 'off', 'لا'].includes(String(process.env.VIEW_ONCE_SAVE).trim().toLowerCase());
+  }
+
+  cfg.providers = isPlainObject(cfg.providers) ? cfg.providers : {};
+  if (process.env.PROVIDERS_ENABLED === '0' || process.env.PROVIDERS_ENABLED === 'false') {
+    cfg.providers.enabled = false;
+  }
+
+  validateConfig(cfg);
+
+  // إرفاق نسخة البوت واسم المطوّر من package.json للعرض في «.معلومات» و«.المطور»
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    cfg.version = String(pkg.version || '1.0.0');
+    cfg.author = pkg.author && typeof pkg.author === 'string' ? pkg.author : 'محمد (haiderbyte)';
+  } catch {
+    cfg.version = '1.0.0';
+    cfg.author = 'محمد (haiderbyte)';
+  }
+
+  return { config: cfg, configPath, root };
+}
+
+/** كتابة ذرّية مع نسخة احتياطية قبل التعديل */
+export function saveConfig(configPath, cfg) {
+  const dir = path.dirname(configPath);
+  fs.mkdirSync(dir, { recursive: true });
+  const tmp = `${configPath}.${process.pid}.tmp`;
+  if (fs.existsSync(configPath)) {
+    try {
+      fs.copyFileSync(configPath, `${configPath}.bak`);
+    } catch {
+      // تجاهل فشل النسخ الاحتياطي
+    }
+  }
+  fs.writeFileSync(tmp, `${JSON.stringify(cfg, null, 2)}\n`, { mode: 0o600 });
+  fs.renameSync(tmp, configPath);
+  try {
+    fs.chmodSync(configPath, 0o600);
+  } catch {
+    // ويندوز
+  }
+}
+
+/** نسخة آمنة للعرض في اللوحة: بلا مفاتيح ولا رموز */
+export function redactConfig(cfg) {
+  const copy = JSON.parse(JSON.stringify(cfg));
+  if (copy.ai) copy.ai.apiKey = copy.ai.apiKey ? '••••' : '';
+  if (copy.dashboard) copy.dashboard.token = copy.dashboard.token ? '••••' : '';
+  if (copy.providers?.stellar) copy.providers.stellar.key = copy.providers.stellar.key ? '••••' : '';
+  return copy;
+}
+
+/** نسخة تُكتب على القرص: لا نكتب أسرارًا جاءت من متغيرات البيئة */
+export function configForDisk(cfg) {
+  const copy = JSON.parse(JSON.stringify(cfg));
+  if (process.env.DZAI_AI_KEY) copy.ai.apiKey = '';
+  if (process.env.DASHBOARD_TOKEN) copy.dashboard.token = '';
+  if (process.env.BOT_PHONE) copy.phone = '';
+  if (process.env.STELLAR_KEY && copy.providers?.stellar) copy.providers.stellar.key = '';
+  return copy;
 }
