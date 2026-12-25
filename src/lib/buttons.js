@@ -97,6 +97,31 @@ export function buildListContent({ title, body, footer, buttonText = 'القائ
   return { list: payload };
 }
 
+/**
+ * رسالة تفاعلية واحدة: صورة (أو عنوان) + نص + أزرار سريعة (quick_reply).
+ * تُرسل كـ interactiveMessage — الصورة والنص والأزرار في رسالة واحدة.
+ */
+export function buildInteractiveButtonsContent({ image, imageUrl, title, body, footer, buttons = [] }) {
+  const list = buttons
+    .slice(0, LIMITS.buttonsMax)
+    .filter((b) => b && (b.text || b.title))
+    .map((b, i) => ({
+      type: 'quick_reply',
+      id: cleanId(b.id, `btn_${i}`),
+      text: truncate(decorateLabel(b.text ?? b.title, b.emoji), LIMITS.buttonText)
+    }));
+  if (list.length === 0) throw new Error('الأزرار فارغة');
+  const interactive = {
+    body: truncate(String(body || title || 'اختر'), LIMITS.body),
+    nativeFlow: { buttons: list }
+  };
+  if (image) interactive.header = { image };
+  else if (imageUrl) interactive.header = { image: { url: imageUrl } };
+  else if (title) interactive.header = { title: truncate(String(title), LIMITS.header) };
+  if (footer) interactive.footer = truncate(String(footer), LIMITS.footer);
+  return { interactive };
+}
+
 /** بديل نصي لو رفض العميل أو فشل الإرسال التفاعلي (بأزرار) */
 export function buttonsToText({ title, body, footer, buttons = [] }) {
   const lines = [];
