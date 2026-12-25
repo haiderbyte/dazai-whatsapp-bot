@@ -2,7 +2,7 @@
  * ملف: src/plugins/tools.js
  * الوظيفة: أوامر الأدوات: الوقت والتاريخ (ميلادي/هجري)، الحاسبة الآمنة،
  *         مورس (تشفير/فك)، عكس النص، إحصاء النص، معلومات البوت، رابط واتساب،
- *         وتنزيل الوسائط من يوتيوب/فيسبوك عبر مزوّدات متعددة.
+ *         وتنزيل الوسائط من تيك توك وإنستغرام وبينترست ويوتيوب وفيسبوك.
  */
 
 import { DIVIDER, DEVELOPER, BRAND, errFrame } from '../lib/frames.js';
@@ -17,6 +17,7 @@ import {
   normalizePhone
 } from '../lib/tools.js';
 import { normalizeArabic, formatNumber, truncate } from '../lib/text.js';
+import { detectPlatform, runPlatformDownload, STELLAR_CMD_PLATFORMS } from './downloads.js';
 
 /**
  * يحلل نص التذكير: «10 دقائق اسبح» أو «ساعتين راجع» أو «يوم عند الطبيب».
@@ -225,12 +226,12 @@ export const toolsCommands = [
     name: 'تحميل',
     aliases: ['نزل', 'dl', 'download'],
     category: 'tools',
-    description: 'تنزيل فيديو/صوت من يوتيوب وفيسبوك (غير متاح حاليًا: لا مزوّد تحميل شغّال)',
+    description: 'تنزيل فيديو/صور من تيك توك وإنستغرام وبينترست ويوتيوب وفيسبوك (يكتشف المنصّة من الرابط)',
     usage: '.تحميل <رابط> | .تحميل صوت <رابط يوتيوب>',
     async run(ctx) {
       const raw = String(ctx.rest || '').trim();
       if (!raw) {
-        return ctx.reply(`اكتب رابط يوتيوب أو فيسبوك، مثال: ${ctx.cfg.prefixes[0]}تحميل صوت https://youtu.be/xxxx`);
+        return ctx.reply(`اكتب رابطًا بعد الأمر، مثال: ${ctx.cfg.prefixes[0]}تحميل https://vt.tiktok.com/xxxx`);
       }
       const first = normalizeArabic(ctx.args[0] || '');
       let media = null;
@@ -247,10 +248,15 @@ export const toolsCommands = [
       if (!link) {
         return ctx.reply(`اكتب رابطًا صحيحًا بعد الأمر، مثال: ${ctx.cfg.prefixes[0]}تحميل https://fb.watch/xxxx`);
       }
-      const isYouTube = /(?:youtube\.com|youtu\.be)/i.test(link);
-      const isFacebook = /(?:facebook\.com|fb\.watch|fb\.com)/i.test(link);
+      // تيك توك وإنستغرام وبينترست تروح لمزوّد Stellar (src/plugins/downloads.js)
+      const platform = detectPlatform(link);
+      if (platform && STELLAR_CMD_PLATFORMS.includes(platform)) {
+        return runPlatformDownload(ctx, link, { platformHint: platform });
+      }
+      const isYouTube = platform === 'youtube' || /(?:youtube\.com|youtu\.be)/i.test(link);
+      const isFacebook = platform === 'facebook' || /(?:facebook\.com|fb\.watch|fb\.com)/i.test(link);
       if (!isYouTube && !isFacebook) {
-        return ctx.reply('الروابط المدعومة حاليًا: يوتيوب وفيسبوك فقط.');
+        return ctx.reply('الروابط المدعومة: تيك توك، إنستغرام، بينترست، يوتيوب، وفيسبوك.');
       }
       const kind = isFacebook ? 'facebook' : media === 'audio' ? 'youtube-audio' : 'youtube-video';
       await ctx.outbound.typing(ctx.jid);
