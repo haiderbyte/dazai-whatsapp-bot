@@ -1,6 +1,7 @@
 {
   "botName": "دزاي",
   "menuImage": "assets/menu.jpg",
+  "menuImageUrl": "",
   "personality": "",
   "prefixes": [
     ".",

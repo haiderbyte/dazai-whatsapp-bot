@@ -26,6 +26,7 @@ export const COMMAND_EMOJIS = {
   coin: '🪙',
   choose: '🎯',
   randomName: '🪪',
+  slot: '🎰',
   // اقتصاد
   profile: '👤',
   work: '💼',
@@ -68,6 +69,11 @@ export const COMMAND_EMOJIS = {
   server: '🖥️',
   statuses: '👁️',
   remind: '⏰',
+  encode: '🔐',
+  password: '🔑',
+  tiktok: '🎵',
+  instagram: '📸',
+  pinterest: '📌',
   // إدارة مجموعة
   welcome: '👋',
   antilink: '🚫',
@@ -85,6 +91,10 @@ export const COMMAND_EMOJIS = {
   warn: '⚠️',
   warns: '📋',
   resetwarns: '🧹',
+  groupName: '🏷️',
+  groupDesc: '📝',
+  resetLink: '🔄',
+  staff: '👥',
   // ملصقات
   saveSticker: '💾',
   sticker: '🖼️',

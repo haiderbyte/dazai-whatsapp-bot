@@ -17,6 +17,7 @@ import { AIClient } from './lib/ai.js';
 import { SlidingWindowLimiter, Cooldowns } from './lib/ratelimit.js';
 import { createBot } from './bot.js';
 import { startDashboard } from './dashboard.js';
+import { prefetchMenuImage, resolveMenuImageUrl } from './lib/menu-image.js';
 
 async function main() {
   const { config: cfg, configPath, root } = loadConfig();
@@ -73,6 +74,18 @@ async function main() {
     { bot: cfg.botName, prefixes: cfg.prefixes, ai: cfg.ai.enabled, aiUrl: cfg.ai.baseUrl, providers: cfg.providers?.enabled },
     'بدء تشغيل بوت واتساب دزاي'
   );
+
+  // صورة القائمة من رابط خارجي (MENU_IMAGE_URL / menuImageUrl): ننزّلها
+  // للذاكرة المحلية أول ما يشتغل البوت ونجدّدها كل 6 ساعات؛ وإذا فشلت
+  // نرجع تلقائيًا للملف المحلي assets/menu.jpg.
+  if (resolveMenuImageUrl(cfg)) {
+    prefetchMenuImage(cfg, root).catch(() => null);
+    const menuImgTimer = setInterval(
+      () => prefetchMenuImage(cfg, root, { force: true }).catch(() => null),
+      6 * 60 * 60 * 1000
+    );
+    menuImgTimer.unref?.();
+  }
 
   await bot.connect();
 

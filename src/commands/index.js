@@ -6,6 +6,8 @@
  *
  * ملاحظة 1.5.0: «.المطور» و«.شخصيه» انتقلا إلى src/plugins/about.js
  * (ليكون «.المطور» متاحًا للجميع)، و«.قول» في src/plugins/quotes.js.
+ * ملاحظة 1.7.0: أوامر Stellar في src/plugins/downloads.js.
+ * ملاحظة 1.8.0: الإضافات في src/plugins/extras.js.
  */
 
 import { normalizeArabic } from '../lib/text.js';
@@ -21,6 +23,7 @@ import { stickerCommands } from '../plugins/stickers.js';
 import { ownerCommands } from '../plugins/owner.js';
 import { aboutCommands } from '../plugins/about.js';
 import { quoteCommands } from '../plugins/quotes.js';
+import { extrasCommands } from '../plugins/extras.js';
 
 /**
  * يبني السجل من كل الأوامر (مع إمكانية تمرير أوامر إضافية للاختبارات).
@@ -41,6 +44,7 @@ export function buildRegistry(extraCommands = []) {
     ...ownerCommands.filter((c) => c.id !== 'developer'),
     ...aboutCommands,
     ...quoteCommands,
+    ...extrasCommands,
     ...extraCommands
   ];
   const byName = new Map();
