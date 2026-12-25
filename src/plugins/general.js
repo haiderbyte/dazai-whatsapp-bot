@@ -1,8 +1,8 @@
 /**
  * ملف: src/plugins/general.js
  * الوظيفة: الأوامر العامة: قائمة الأوامر (تفاعلية بأزرار وقوائم + نص كامل)،
- *         المساعدة، السرعة، الاتصال، إعادة آخر رسالة، رقمي (تشخيص المعرّف)،
- *         و«الجديد» (ملخّص الإصدار الحالي).
+ *         المساعدة، السرعة، الاتصال، إعادة آخر رسالة، رقمي (تشبيص المعرّف)،
+ *         و«الجديد» (ملدفص الإصدار الحالي).
  *
  * شكل القائمة: رأس DAZAI ASSISTANT + أقسام بأطر + كل أمر بسطر ✦ وتحته ➪ شرح.
  */
@@ -23,7 +23,12 @@ import { formatNumber, jidUser, normalizeArabic, truncate } from '../lib/text.js
 import { formatUptime, formatTimeInfo } from '../lib/tools.js';
 import { canonicalPhone, maskPhone } from '../lib/permissions.js';
 import { CATEGORY_EMOJIS, CATEGORY_ORDER, emojiForCommand } from '../data/command-meta.js';
-import { loadMenuImage } from '../lib/menu-image.js';
+import {
+  FALLBACK_MENU_IMAGE_URL,
+  loadMenuImage,
+  resolveMenuImagePath,
+  resolveMenuImageUrl
+} from '../lib/menu-image.js';
 
 /** أسماء الأقسام بالعربية (تُستخدم في القوائم والوثائق) */
 export const CATEGORY_LABELS = {
@@ -306,6 +311,22 @@ export function buildMenuCaption(
   return truncate(text, maxLen);
 }
 
+/** كابشن مختصر للصورة لو فشل الإرسال التفاعلية (ركانإ واحدة بلا آسرار) */
+export function buildMenuFallbackCaption(registry, opts = {}) {
+  const { prefix = '.', botName = 'دزاي', now = Date.now(), timezone = 'Asia/Aden', responseMs = 0 } = opts;
+  const visible = visibleCommands(registry, opts);
+  const { timeStr, ms, speedLabel } = menuStats(registry, { ...opts, now, timezone, responseMs });
+  return [
+    '╭━━┃ 👑 ✦ *DAZAI ASSISTANT* ✦',
+    `┃ 👋 أهلا؋ بك في ${botName}`,
+    `┃ 🕒 التوق؊ت: ${timeStr}`,
+    `┃ ⚡ الاستجابة: ${formatNumber(ms)} مللي ثانية (${speedLabel})`,
+    `┃ 📋 الأوامر: ${formatNumber(visible.length)}`,
+    '╰━━━━━━━━━━━━━━━━━━╮',
+    `${ORN.bar} ${ORN.diamond} اكتب ${prefix}قائمة لإفتحح الأزرار`
+  ].join('\n');
+}
+
 /**
  * يبني قائمة الأوامر الكاملة (نص) مقسمة بأقسام، مع إيموجي وشرح مختصر لكل أمر،
  * مع احترام صلاحيات الطالب. ترجع مصفوفة نصوص جاهزة للإرسال.
@@ -404,7 +425,7 @@ export function parseMenuArg(rest) {
   return { mode: 'category', category, page };
 }
 
-/** إيموجي مميز لأمر (يُستخدم في القوائم) */
+/** إيقوجي مميز لأمر (يُستخدم في القوائم) */
 export { emojiForCommand };
 
 export const generalCommands = [
@@ -413,7 +434,7 @@ export const generalCommands = [
     name: 'قائمة',
     aliases: ['اوامر', 'أوامر', 'الأوامر', 'الاوامر', 'قائمه_الأوامر', 'القائمه', 'منيو', 'ابدأ', 'menu', 'commands'],
     category: 'general',
-    description: 'قائمة الأوامر: صورة دزاي مع النص المختصر ثم أزرار تفاعلية (أو النص الكامل)',
+    description: 'قائمة الأوامر: صورة دزاي والأزرار في رسالة واحدة (أو النص الكامل)',
     usage: '.قائمة | .قائمة ألعاب | .قائمة نص',
     async run(ctx) {
       const groupSettings = ctx.isGroup && ctx.groups ? ctx.groups.get(ctx.jid) : null;
@@ -451,25 +472,8 @@ export const generalCommands = [
 
       const fullText = () => buildFullMenu(ctx.registry, { ...stats, statusFor });
 
-      // صورة دزاي + نص القائمة المختصر كتعليق عليها في رسالة واحدة (حد التعليق ~1024).
-      // لو الصورة غير متاحة أو فشل إرسالها نرسل النص المختصر وحده، ثم القائمة بعدها.
-      const sendMenuCover = async () => {
-        const caption = buildMenuCaption(ctx.registry, stats);
-        const image = loadMenuImage(ctx.cfg);
-        if (image) {
-          try {
-            await ctx.outbound.sendImage(ctx.jid, image.buffer, caption, image.mimetype, { quoted: ctx.msg });
-            return;
-          } catch (err) {
-            ctx.logger?.warn?.({ err: err?.message }, 'فشل إرسال صورة القائمة، نرسل النص المختصر');
-          }
-        }
-        await ctx.reply(caption);
-      };
-
-      // نص كامل صريحًا: .قائمة نص — الصورة مع النص المختصر أولًا ثم النص الكامل
+      // نص كامل صريحًا: .قائمة نص — النص الكامل فقط، الرأس مرة واحدة
       if (parsed.mode === 'text') {
-        await sendMenuCover();
         for (const chunk of fullText()) await ctx.reply(chunk);
         return null;
       }
@@ -497,19 +501,35 @@ export const generalCommands = [
         );
       }
 
-      // القائمة الرئيسية: الصورة + النص المختصر كتعليق أولًا، ثم القائمة التفاعلية بأزرار
+      // القائمة الرئيسية: رسالة واحدة — صورة + نص مختصر + أزرار
       const sections = mainMenuSections(perms);
-      const header = buildMenuHeader(ctx.registry, stats);
-      await sendMenuCover();
-      return ctx.replyMenuList(
+      const buttons = sections
+        .flatMap((sec) => sec.rows || [])
+        .map((row) => ({ id: row.id, text: row.title }))
+        .slice(0, 10);
+      const caption = buildMenuCaption(ctx.registry, stats);
+      const image = loadMenuImage(ctx.cfg);
+      const hostedUrl = resolveMenuImageUrl(ctx.cfg);
+      let imageBuffer = null;
+      let imageUrl = null;
+      if (image) {
+        if (image.source === 'url' && hostedUrl) imageUrl = hostedUrl;
+        else imageBuffer = image.buffer;
+      } else if (resolveMenuImagePath(ctx.cfg)) {
+        imageUrl = hostedUrl || FALLBACK_MENU_IMAGE_URL;
+      }
+      return ctx.outbound.sendMenuInteractive(
+        ctx.jid,
         {
-          title: 'DAZAI ASSISTANT',
-          body: header.slice(0, 1024),
-          buttonText: 'الأقسام',
+          imageBuffer,
+          imageMimetype: image?.mimetype || 'image/jpeg',
+          imageUrl,
+          body: caption,
           footer: ctx.cfg.botName,
-          sections
+          buttons,
+          fallbackCaption: buildMenuFallbackCaption(ctx.registry, stats)
         },
-        fullText()
+        { quoted: ctx.msg }
       );
     }
   },
@@ -591,7 +611,7 @@ export const generalCommands = [
     name: 'إعادة',
     aliases: ['اعد', 'أعد', 'كرر', 'عيد', 'again', 'repeat'],
     category: 'general',
-    description: 'يعيد آخر رسالة أرسلها البوت في هذه المحادثة',
+    description: 'يعيد آخر رسالة أرسلها البوت في هذه اللحادثة',
     usage: '.إعادة',
     async run(ctx) {
       const last = ctx.outbound?.getLastText?.(ctx.jid);
@@ -644,7 +664,7 @@ export const generalCommands = [
         `${ORN.star} القائمة التفاعلية بأزرار تجي بعد الصورة مباشرة`,
         `${ORN.star} قائمة تفاعلية: الأقسام بأزرار، وكل أمر يُنفَّذ بضغطة`,
         `${ORN.star} أزرار متابعة بعد الردود: ملفي، الذكاء، المتجر…`,
-        `${ORN.star} زخرفة موحّدة لكل الردود (╭─╮┃╰─╯ ✦ ❖ ┇)`,
+        `${ORN.star} زلررفة محّدة لكل الردود (╭─╮┃╰─╯ ✦ ❖ ┇)`,
         `${ORN.star} كشف المالك بكل صيغ الرقم ومعرّفات LID`
       ];
       return ctx.panel('🆕 ما الجديد', lines, {
