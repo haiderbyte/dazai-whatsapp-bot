@@ -149,7 +149,7 @@ export function header(title, subtitle) {
  * @param {string[]} infoLines أسطر المعلومات (التوقيت، عدد الأوامر…)
  */
 export function banner(botName, infoLines = []) {
-  const name = String(botName || 'دزاي').trim();
+  const name = String(botName || 'دزاري').trim();
   const top = `${ORN.topLeft}${ORN.heavy.repeat(2)}${ORN.bar} 👑 ${ORN.star} *DAZAI ASSISTANT* ${ORN.star}`;
   const body = infoLines
     .flatMap((l) => String(l ?? '').split('\n'))

@@ -7,11 +7,11 @@
 
 import { normalizeArabic, jidUser } from './text.js';
 
-/** يزيل علامات الترقيم الطرفية و«يا بوت/يا دزاي» من بداية الجملة */
+/** يزيل علامات الترقيم الطرفية و«يا بوت/يا دزاري/يا دزاي» من بداية الجملة */
 function cleanPlainText(text) {
   let s = normalizeArabic(text);
   s = s.replace(/[؟?!.,،؛;:]+$/g, '').trim();
-  s = s.replace(/^(?:يا\s+)?(?:بوت|دزاي|مساعد)[\s،,]+/i, '');
+  s = s.replace(/^(?:يا\s+)?(?:بوت|دزاري|دزاي|مساعد)[\s،,]+/i, '');
   return s.trim();
 }
 
