@@ -72,6 +72,9 @@ export function validateProviders(providers) {
       .filter((id) => id && Boolean(catalog[id]))
       .slice(0, 20);
   }
+  // مفتاح Stellar Labs لمزوّدات التحميل (يُفضّل ضبطه في .env باسم STELLAR_KEY)
+  const stellar = isPlainObject(p.stellar) ? p.stellar : {};
+  p.stellar = { key: String(stellar.key || '').trim().slice(0, 300) };
   delete p.keys;
   return p;
 }
@@ -262,6 +265,7 @@ export function redactConfig(cfg) {
   const copy = JSON.parse(JSON.stringify(cfg));
   if (copy.ai) copy.ai.apiKey = copy.ai.apiKey ? '••••' : '';
   if (copy.dashboard) copy.dashboard.token = copy.dashboard.token ? '••••' : '';
+  if (copy.providers?.stellar) copy.providers.stellar.key = copy.providers.stellar.key ? '••••' : '';
   return copy;
 }
 
@@ -271,5 +275,6 @@ export function configForDisk(cfg) {
   if (process.env.DZAI_AI_KEY) copy.ai.apiKey = '';
   if (process.env.DASHBOARD_TOKEN) copy.dashboard.token = '';
   if (process.env.BOT_PHONE) copy.phone = '';
+  if (process.env.STELLAR_KEY && copy.providers?.stellar) copy.providers.stellar.key = '';
   return copy;
 }
