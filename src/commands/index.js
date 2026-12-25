@@ -10,7 +10,6 @@
  * ملاحظة 1.8.0: الإضافات في src/plugins/extras.js.
  * ملاحظة 1.9.0: الصور و«العرض مرة واحدة» في src/plugins/images.js،
  *               والإضافات المستوحاة من مستودعين عربيين في src/plugins/plus.js.
- * ملاحظة 1.9.1: أوامر المالك/المطوّر في src/plugins/dev-commands.js.
  */
 
 import { normalizeArabic } from '../lib/text.js';

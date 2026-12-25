@@ -46,7 +46,7 @@ test('تشغيل .اوامر المطور يعرض كل الأوامر بإيم�
   const cmd = reg.findById('devCommands');
   const calls = [];
   const ctx = {
-    cfg: { prefixes: ['.'], botName: 'دزاري' },
+    cfg: { prefixes: ['.'], botName: 'دزاي' },
     isOwner: true,
     registry: reg,
     args: [],
