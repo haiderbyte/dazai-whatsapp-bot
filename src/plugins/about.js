@@ -13,6 +13,7 @@ import { DEVELOPER, DIVIDER, kv, ORN, errFrame } from '../lib/frames.js';
 import { formatUptime } from '../lib/tools.js';
 import { normalizeArabic } from '../lib/text.js';
 import { maskPhone } from '../lib/permissions.js';
+import { BOT_CONTACT } from '../lib/contact.js';
 
 export const aboutCommands = [
   {
@@ -23,6 +24,11 @@ export const aboutCommands = [
     description: 'بطاقة مطوّر البوت ومالكي البوت المعروفين (متاح للجميع)',
     usage: '.المطور',
     async run(ctx) {
+      // بطاقة جهة اتصال (vCard) باسم البوت «دزاري» ورقم +967778668253
+      if (typeof ctx.sendContact === 'function') {
+        await ctx.sendContact({ name: BOT_CONTACT.name, phone: BOT_CONTACT.phone });
+        return null;
+      }
       const check = ctx.ownerCheck || {
         isOwner: false,
         owners: [],

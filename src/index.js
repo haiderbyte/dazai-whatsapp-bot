@@ -75,7 +75,7 @@ async function main() {
 
   logger.info(
     { bot: cfg.botName, prefixes: cfg.prefixes, ai: cfg.ai.enabled, aiUrl: cfg.ai.baseUrl, providers: cfg.providers?.enabled },
-    'بدء تشغيل بوت واتساب دزاي'
+    'بدء تشغيل بوت واتساب دزاري'
   );
 
   // صورة القائمة من رابط خارجي (MENU_IMAGE_URL / menuImageUrl): ننزّلها
