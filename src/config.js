@@ -53,7 +53,7 @@ export function isHttpUrl(u) {
 function toInt(v, fallback, min, max) {
   const n = Number(v);
   if (!Number.isFinite(n)) return fallback;
-  return Math.min(Math.max(min, Math.trunc(n)), max);
+  return Math.min(max, Math.max(min, Math.trunc(n)));
 }
 
 /** يتحقق من قسم مزوّدات الذكاء الاحتياطية ويطبّع قيمه */

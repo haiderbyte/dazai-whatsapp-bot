@@ -173,7 +173,7 @@ function makeMenuCtx({ rest = '', menuImage = 'assets/menu.jpg', failImage = fal
   const reg = buildRegistry();
   const calls = [];
   const ctx = {
-    cfg: { prefixes: ['.'], botName: 'دزاري', timezone: 'Asia/Aden', menuImage, version: '1.8.1' },
+    cfg: { prefixes: ['.'], botName: 'دزاي', timezone: 'Asia/Aden', menuImage, version: '1.8.1' },
     registry: reg,
     rest,
     isOwner,

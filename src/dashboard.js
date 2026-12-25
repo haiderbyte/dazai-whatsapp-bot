@@ -239,10 +239,10 @@ export function startDashboard({ cfg, configPath, services, logger }) {
         'content-type': 'text/html; charset=utf-8',
         'cache-control': 'no-store',
         'x-frame-options': 'DENY',
-        'content-security-policy':
-          "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'",
         'x-content-type-options': 'nosniff',
-        'referrer-policy': 'no-referrer'
+        'referrer-policy': 'no-referrer',
+        'content-security-policy':
+          "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'"
       });
       res.end(PAGE);
       return;
@@ -322,4 +322,3 @@ export function startDashboard({ cfg, configPath, services, logger }) {
       })
   };
 }
-
