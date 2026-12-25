@@ -26,6 +26,7 @@
   "statusReact": false,
   "statusEmoji": "🔥",
   "readReceipts": false,
+  "viewOnceAutoSave": false,
   "providers": {
     "enabled": true,
     "timeoutMs": 15000,
