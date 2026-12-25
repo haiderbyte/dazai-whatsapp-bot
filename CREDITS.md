@@ -11,7 +11,7 @@
 ## اعتمادات الإضافات (1.8.0 – 1.9.0)
 
 - [elrebelde21/LoliBot-MD](https://github.com/elrebelde21/LoliBot-MD): استُلهمت أفكار `.سلوت` و`.ترميز` (Base64) و`.كلمه_سر` وأوامر إدارة المجموعة في 1.8.0 — أعيدت كتابتها بالكامل عربيًا وبأسلوب وإطارات هذا المستودع، بلا أي محتوى NSFW.
-- [ERIN-MD/bot-alsoltan-new-md](https://github.com/ERIN-MD/bot-alsoltan-new-md): استُلهمت فكرة أوامر `.توقيت` (التوقيت حول العالم) و`.ثنائي` (تشفير وفك الأصفار والآحاد) في 1.9.0 — أعيدت كتابتها بـ `Intl` و`Buffer` بلا أي مكتبات إضافية.
+- [ERIN-MD/bot-alsoltan-new-md](https://github.com/ERIN-MD/bot-alsoltan-new-md): استُلهمت أفكار أوامر `.توقيت` (التوقيت حول العالم) و`.ثنائي` (تشفير وفك الأصفار والآحاد) في 1.9.0 — أعيدت كتابتها بـ `Intl` و`Buffer` بلا أي مكتبات إضافية.
 - [YUMEKO-ZEENIN/Bot.medo](https://github.com/YUMEKO-ZEENIN/Bot.medo): استُلهمت أفكار فتح «العرض مرة واحدة» (`_antiviewonce.js`) في 1.9.0، و`.اذان` (مواقيت الصلاة)، و`.طقس` (الطقس)، و`.صورته` (صورة العضو)، و`.جيتهوب` (بحث مستودعات GitHub) — كلها أُعيدت كتابتها عربية بإطارات البوت.
 
 ### نقاط النهاية المجانية الجديدة (1.9.0)
@@ -23,6 +23,14 @@
 | `.جيتهوب` | GitHub Search | `api.github.com/search/repositories` | بلا مفتاح | أعلى 5 مستودعات بالنجوم |
 
 `<city>` هنا اسم المدينة في المسار وليس نموذجًا نصيًا للرسالة.
+
+## اعتمادات الإضافات (1.10.0)
+
+أُخذت أفكار أوامر/مزايا غير موجودة في البوت من مستودعات بوتات واتساب أجنبية (Baileys) وأُعيدت كتابتها بالكامل بالعربية وبإطارات البوت وأوامره، بلا أي كود منسوخ:
+
+- [Zyntrix-sudo/baileys-whatsapp-bot](https://github.com/Zyntrix-sudo/baileys-whatsapp-bot): فكرة لعبة إكس-أو (`ttt`) → أُضيفت `.اكس` (لوحة 1-9 ضد البوت بمنطق فوز/صدّ).
+- [TobyG74/ChisatoBOT](https://github.com/TobyG74/ChisatoBOT): فكرة رسالة الوداع عند خروج عضو (`setleave` / welcome-leave) → أُضيفت `.وداع` مع إعداد `goodbye`/`goodbyeText` وربطها بحدث خروج الأعضاء.
+- [zelvarys/incognito-bot](https://github.com/zelvarys/incognito-bot): فكرة أمر البث للمالك (`broadcast`) → أُضيف `.بث` (للمالك فقط) لإرسال رسالة لكل المجموعات التي فيها البوت.
 
 ## المزوّدات الموصولة (src/lib/providers.js)
 
@@ -72,3 +80,4 @@
 ## الترخيص
 
 هذا المستودع مرخّص MIT © 2026 haiderbyte (محمد) — [LICENSE](LICENSE).
+
