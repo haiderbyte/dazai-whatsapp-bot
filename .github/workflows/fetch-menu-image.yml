@@ -1,0 +1,24 @@
+name: fetch-menu-image
+
+on: push
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download menu image
+        run: |
+          mkdir -p assets
+          curl -fsSL -o assets/menu.jpg "[[file-download-link-LSZK]]"
+      - name: Commit image and clean up
+        run: |
+          rm -f menu.part1.txt menu.part2.txt .github/workflows/fetch-menu-image.yml
+          git config user.name "haiderbyte"
+          git config user.email "haiderbyte@users.noreply.github.com"
+          git add -A
+          git commit -m "1.6.0: صورة القائمة assets/menu.jpg"
+          git push
