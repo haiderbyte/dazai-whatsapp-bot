@@ -16,6 +16,10 @@ export const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.
 /** المسار الافتراضي لصورة رأس القائمة */
 export const DEFAULT_MENU_IMAGE = 'assets/menu.jpg';
 
+/** رابط احتياطي لصورة القائمة من المستودع (لو الملف المحلي غير موجود على النسخة المنشورة) */
+export const FALLBACK_MENU_IMAGE_URL =
+  'https://cdn.jsdelivr.net/gh/haiderbyte/dazai-whatsapp-bot@main/assets/menu.jpg';
+
 /** أقصى حجم مقبول لصورة القائمة (4 ميجابايت) */
 export const MENU_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 
