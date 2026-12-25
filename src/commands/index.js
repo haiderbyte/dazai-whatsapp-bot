@@ -15,6 +15,7 @@ import { economyCommands } from '../plugins/economy.js';
 import { shopCommands } from '../plugins/shop.js';
 import { aiCommands } from '../plugins/ai.js';
 import { toolsCommands } from '../plugins/tools.js';
+import { downloadCommands } from '../plugins/downloads.js';
 import { adminCommands } from '../plugins/admin.js';
 import { stickerCommands } from '../plugins/stickers.js';
 import { ownerCommands } from '../plugins/owner.js';
@@ -33,6 +34,7 @@ export function buildRegistry(extraCommands = []) {
     ...shopCommands,
     ...aiCommands,
     ...toolsCommands,
+    ...downloadCommands,
     ...adminCommands,
     ...stickerCommands,
     // «المطور» القديم في owner.js استُبدل بنسخة about.js المتاحة للجميع

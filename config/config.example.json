@@ -37,8 +37,15 @@
     "tts": [
       "google-tts"
     ],
-    "download": [],
-    "search": []
+    "download": [
+      "stellar-tiktok",
+      "stellar-instagram",
+      "stellar-pinterest"
+    ],
+    "search": [],
+    "stellar": {
+      "key": ""
+    }
   },
   "image": {
     "cloudflareModel": "@cf/runwayml/stable-diffusion-v1-5-img2img",
