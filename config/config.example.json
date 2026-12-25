@@ -74,6 +74,8 @@
     "defaults": {
       "welcome": false,
       "welcomeText": "أهلًا {name} في المجموعة 👋",
+      "goodbye": false,
+      "goodbyeText": "مع السلامة {name} 👋",
       "antilink": false,
       "antilinkAction": "delete",
       "warnsToKick": 3,

@@ -31,6 +31,7 @@ export const COMMAND_EMOJIS = {
   choose: '🎯',
   randomName: '🪪',
   slot: '🎰',
+  ttt: '⭕',
   // اقتصاد
   profile: '👤',
   work: '💼',
@@ -117,6 +118,9 @@ export const COMMAND_EMOJIS = {
   pic: '🖼️',
   binary: '🧮',
   githubSearch: '🐙',
+  // إضافات 1.10.0
+  goodbye: '👋',
+  broadcast: '📣',
   // مالك
   developer: '👑',
   devCommands: '👑',

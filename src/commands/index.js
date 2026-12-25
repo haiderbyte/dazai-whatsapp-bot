@@ -29,6 +29,7 @@ import { extrasCommands } from '../plugins/extras.js';
 import { imageCommands } from '../plugins/images.js';
 import { plusCommands } from '../plugins/plus.js';
 import { devCommands } from '../plugins/dev-commands.js';
+import { worldCommands } from '../plugins/world.js';
 
 /**
  * يبني السجل من كل الأوامر (مع إمكانية تمرير أوامر إضافية للاختبارات).
@@ -53,6 +54,7 @@ export function buildRegistry(extraCommands = []) {
     ...imageCommands,
     ...plusCommands,
     ...devCommands,
+    ...worldCommands,
     ...extraCommands
   ];
   const byName = new Map();
