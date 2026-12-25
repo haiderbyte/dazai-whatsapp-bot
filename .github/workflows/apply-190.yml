@@ -16,6 +16,8 @@ jobs:
         run: |
           cat .github/p190_1.b64 .github/p190_2.b64 .github/p190_3.b64 .github/p190_4.b64 .github/p190_5.b64 .github/p190_6.b64 > .github/apply-190.b64
           node .github/apply-190.mjs
+      - name: Pin baileys 7.3.0
+        run: node -e "const fs=require('node:fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.dependencies.baileys='7.3.0';fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');"
       - name: Clean temp files
         run: rm -f .github/apply-190.b64 .github/apply-190.mjs .github/p190_*.b64 .github/workflows/apply-190.yml
       - run: npm install --no-audit --no-fund
