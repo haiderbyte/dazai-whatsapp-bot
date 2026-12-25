@@ -682,23 +682,25 @@ export class MessageHandler {
 
   async onParticipants({ id, participants = [], action }) {
     if (!id || !id.endsWith('@g.us')) return;
-    if (action !== 'add') return;
+    const isAdd = action === 'add';
+    const isRemove = action === 'remove';
+    if (!isAdd && !isRemove) return;
     const settings = this.services.groups.get(id);
-    if (!settings.welcome) return;
-    let meta = null;
+    if (isAdd ? !settings.welcome : !settings.goodbye) return;
+    const template = isAdd
+      ? settings.welcomeText || 'أهلًا {name}'
+      : settings.goodbyeText || 'مع السلامة {name} 👋';
     for (const p of participants) {
       const jid = typeof p === 'string' ? p : p.id;
       if (!jid) continue;
       const nameTag = `@${jidUser(jid)}`;
-      const text = String(settings.welcomeText || 'أهلًا {name}').replace(/\{name\}/g, nameTag);
+      const text = String(template).replace(/\{name\}/g, nameTag);
       try {
-        if (!meta) meta = await this._groupMetadata(id, { fresh: true });
         await this.services.outbound.sendText(id, text, { mentions: [jid] });
       } catch (err) {
-        this.logger?.warn?.({ err: err?.message }, 'فشل إرسال الترحيب');
+        this.logger?.warn?.({ err: err?.message }, isAdd ? 'فشل إرسال الترحيب' : 'فشل إرسال الوداع');
       }
     }
-    void meta;
   }
 
   /** يحفظ وسائط «العرض مرة واحدة» تلقائيًا في مخزن الصور (إعداد المالك) */
