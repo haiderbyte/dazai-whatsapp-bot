@@ -5,6 +5,8 @@
  * بعد فحص حيّ لنقاط النهاية في 24 ديسمبر 2026 لم يبقَ شغّالًا إلا:
  *   - الترجمة: Google Translate (النقطة العامة المجانية) — google-free
  *   - الصوت: Google Translate TTS — google-tts
+ * وأُضيف في 1.7.0 (25 ديسمبر 2026) مزوّد تحميل Stellar Labs (يحتاج مفتاح
+ * STELLAR_KEY): تيك توك وإنستغرام وبينترست عبر api.stellarwa.xyz.
  * أما مزوّدات الدردشة والصور والتحميل والبحث العامة التي كانت مستوحاة من
  * قائمة GataBot-MD فقد أُزيلت لأنها توقفت أو ترفض الطلبات، وتفاصيلها
  * وملاحظة الإزالة في CREDITS.md.
@@ -26,8 +28,9 @@ export const PROVIDER_DEFAULTS = Object.freeze({
   translate: ['google-free'],
   image: [],
   tts: ['google-tts'],
-  download: [],
-  search: []
+  download: ['stellar-tiktok', 'stellar-instagram', 'stellar-pinterest'],
+  search: [],
+  stellar: { key: '' }
 });
 
 /** نسخة مستقلة (عميقة) من الإعدادات الافتراضية */
@@ -130,6 +133,97 @@ export function splitText(text, maxLen = 180, maxChunks = 4) {
  * CHAT_PROVIDERS وIMAGE_PROVIDERS وDOWNLOAD_PROVIDERS وSEARCH_PROVIDERS
  * فارغة لأن كل مزوّداتها العامة توقفت في الفحص الحيّ (24 ديسمبر 2026).
  */
+/** قاعدة Stellar Labs لتحميل الوسائط من تيك توك وإنستغرام وبينترست */
+export const STELLAR_BASE = 'https://api.stellarwa.xyz';
+
+/** منصّات Stellar المدعومة */
+export const STELLAR_PLATFORMS = ['tiktok', 'instagram', 'pinterest'];
+
+/** يقرأ مفتاح Stellar من البيئة STELLAR_KEY أو من config.providers.stellar.key */
+export function stellarKey({ env = {}, cfg = {} } = {}) {
+  const k = env?.STELLAR_KEY ?? cfg?.stellar?.key ?? '';
+  return String(k).trim();
+}
+
+const IMAGE_EXT = /\.(?:jpe?g|png|webp|gif)(?:[?#]|$)/i;
+const VIDEO_EXT = /\.(?:mp4|mov|webm|mkv)(?:[?#]|$)/i;
+const AUDIO_EXT = /\.(?:mp3|m4a|ogg|wav)(?:[?#]|$)/i;
+
+/**
+ * يستخرج الوسائط من رد Stellar Labs بأي شكل شائع (data.media/url/video/
+ * audio/images[] أو مصفوفة روابط أو result متداخل…). يرجع
+ * { title, video, videos, images, audio } أو null إذا ما فيه وسائط.
+ */
+export function extractStellarMedia(json) {
+  const videos = [];
+  const images = [];
+  const audios = [];
+  let title = '';
+  const add = (arr, url) => {
+    if (url && !arr.includes(url)) arr.push(url);
+  };
+  const walk = (node, key = '', depth = 0) => {
+    if (node == null || depth > 6) return;
+    if (typeof node === 'string') {
+      const s = node.trim();
+      if (!/^https?:\/\//i.test(s)) return;
+      const k = key.toLowerCase();
+      if (AUDIO_EXT.test(s) || /audio|mp3|music|sound/.test(k)) return add(audios, s);
+      if (IMAGE_EXT.test(s) || (/image|photo|thumb|pic|img/.test(k) && !/video/.test(k))) return add(images, s);
+      if (VIDEO_EXT.test(s) || /video|mp4|hd|sd|play|stream/.test(k)) return add(videos, s);
+      return add(videos, s);
+    }
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item, key, depth + 1);
+      return;
+    }
+    if (typeof node === 'object') {
+      if (!title) {
+        for (const tk of ['title', 'desc', 'description', 'caption', 'name']) {
+          if (typeof node[tk] === 'string' && node[tk].trim()) {
+            title = node[tk].trim().slice(0, 200);
+            break;
+          }
+        }
+      }
+      for (const [k, v] of Object.entries(node)) walk(v, k, depth + 1);
+    }
+  };
+  walk(json);
+  if (!videos.length && !images.length && !audios.length) return null;
+  return {
+    title,
+    video: videos[0] || '',
+    videos: videos.slice(0, 5),
+    images: images.slice(0, 10),
+    audio: audios[0] || ''
+  };
+}
+
+function stellarBuild(platform) {
+  return ({ url }, { env, cfg } = {}) => {
+    const key = stellarKey({ env, cfg });
+    if (!key) throw new ProviderError('missing_key', 'STELLAR_KEY غير مضبوط');
+    return { url: `${STELLAR_BASE}/dl/${platform}?key=${enc(key)}&url=${enc(url)}` };
+  };
+}
+
+function stellarProvider(platform, label) {
+  return {
+    id: `stellar-${platform}`,
+    name: `Stellar Labs (${label})`,
+    kind: 'download',
+    media: platform,
+    platform,
+    needsKey: true,
+    base: STELLAR_BASE,
+    source: `${STELLAR_BASE}/dl/${platform}`,
+    reliability: 'يحتاج مفتاح STELLAR_KEY؛ خدمة عامة قد تتوقف أو تحدّ الطلبات',
+    build: stellarBuild(platform),
+    extract: (json) => extractStellarMedia(json)
+  };
+}
+
 export const CHAT_PROVIDERS = {};
 
 export const TRANSLATE_PROVIDERS = {
@@ -172,7 +266,11 @@ export const TTS_PROVIDERS = {
   }
 };
 
-export const DOWNLOAD_PROVIDERS = {};
+export const DOWNLOAD_PROVIDERS = {
+  'stellar-tiktok': stellarProvider('tiktok', 'تيك توك'),
+  'stellar-instagram': stellarProvider('instagram', 'إنستغرام'),
+  'stellar-pinterest': stellarProvider('pinterest', 'بينترست')
+};
 
 export const SEARCH_PROVIDERS = {};
 
@@ -218,7 +316,7 @@ export class ProviderHub {
   }
 
   async _call(provider, input, { timeoutMs } = {}) {
-    const req = provider.build(input) || {};
+    const req = provider.build(input, { env: this.env, cfg: this.cfg }) || {};
     if (!req.url) throw new ProviderError('bad_config', `${provider.id}: no url`);
     const headers = {
       accept: provider.responseType === 'buffer' ? '*/*' : 'application/json',
@@ -397,20 +495,42 @@ export class ProviderHub {
   }
 
   /**
-   * extraction رابط تحميل مباشر من مزوّدات التحميل (لا يوجد مزوّد شغّال حاليًا).
-   * kind: 'youtube-audio' | 'youtube-video' | 'facebook'
+   * رابط تحميل/وسائط من مزوّدات التحميل.
+   * kind: 'youtube-video' | 'youtube-audio' | 'facebook' أو منصّة من
+   * 'tiktok' | 'instagram' | 'pinterest'.
+   * يرجع { url, media, provider, providerName } لمزوّد يعطي رابطًا مباشرًا،
+   * أو { video, images, audio, title, platform, provider, providerName }
+   * لمزوّد Stellar.
    */
   async download({ url, kind = 'youtube-video' } = {}, { timeoutMs } = {}) {
     if (!url || !/^https?:\/\//i.test(String(url))) throw new ProviderError('bad_input', 'رابط غير صالح');
-    const media = kind === 'facebook' ? 'facebook' : /audio/i.test(String(kind)) ? 'audio' : 'video';
+    const k = String(kind || '').toLowerCase();
+    const media = ['tiktok', 'instagram', 'pinterest', 'facebook'].includes(k)
+      ? k
+      : /audio/i.test(k)
+        ? 'audio'
+        : 'video';
     const providers = this.list('download').filter((p) => p.media === media);
     if (!this.enabled || !providers.length) throw new ProviderError('no_provider', 'ما فيه مزوّد تحميل شغّال حاليًا');
     let lastErr = null;
     for (const provider of providers) {
       try {
-        const link = await this._call(provider, { url: String(url) }, { timeoutMs: Math.max(timeoutMs || 0, 20000) });
-        if (typeof link === 'string' && /^https?:\/\//i.test(link)) {
-          return { url: link, media, provider: provider.id, providerName: provider.name };
+        const out = await this._call(
+          provider,
+          { url: String(url), media },
+          { timeoutMs: Math.max(timeoutMs || 0, 20000) }
+        );
+        if (typeof out === 'string' && /^https?:\/\//i.test(out)) {
+          return { url: out, media, provider: provider.id, providerName: provider.name };
+        }
+        if (out && typeof out === 'object' && (out.video || out.images?.length || out.audio)) {
+          return {
+            ...out,
+            media,
+            platform: provider.platform || media,
+            provider: provider.id,
+            providerName: provider.name
+          };
         }
       } catch (err) {
         lastErr = err;
