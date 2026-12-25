@@ -85,3 +85,72 @@ export function mediaCaption(message) {
   const cap = key ? inner?.[key]?.caption : '';
   return typeof cap === 'string' ? cap.trim() : '';
 }
+
+/**
+ * يبني هدف تنزيل الوسائط للرسالة المردود عليها بمفتاحها الأصلي:
+ * id وparticipant وremoteJid من الرسالة المردود عليها نفسها (من contextInfo)،
+ * لا من رسالة الأمر. يُبقي الرسالة الأصلية بغلافها إن كانت «عرض مرة واحدة».
+ * يرجع null لو ما فيه وسائط أو غاب معرّف الرسالة الأصلية (لا نخمّن مفتاحًا).
+ */
+export function buildQuotedMediaTarget({
+  jid,
+  quotedMessage,
+  quotedId,
+  quotedParticipant = null,
+  fromMe = false
+} = {}) {
+  if (!quotedMessage || typeof quotedMessage !== 'object') return null;
+  const remoteJid = jid ? String(jid) : '';
+  const id = quotedId ? String(quotedId) : '';
+  if (!remoteJid || !id) return null;
+  const inner = unwrapViewOnce(quotedMessage);
+  const mediaKey = mediaKeyOf(inner);
+  const media = mediaKey ? inner?.[mediaKey] : null;
+  if (!mediaKey || !media) return null;
+  const key = {
+    remoteJid,
+    id,
+    ...(quotedParticipant ? { participant: String(quotedParticipant) } : {}),
+    fromMe: Boolean(fromMe)
+  };
+  return {
+    key,
+    message: quotedMessage,
+    inner,
+    mediaKey,
+    media,
+    viewOnce: isViewOnceWrapper(quotedMessage)
+  };
+}
+
+/**
+ * يبني هدف تنزيل لوسائط الرسالة الواردة نفسها (مثل الحفظ التلقائي لعرض مرة واحدة).
+ */
+export function buildOwnMediaTarget(msg) {
+  const message = msg?.message;
+  if (!message || typeof message !== 'object') return null;
+  if (!msg?.key?.id) return null;
+  const inner = unwrapViewOnce(message);
+  const mediaKey = mediaKeyOf(inner);
+  const media = mediaKey ? inner?.[mediaKey] : null;
+  if (!mediaKey || !media) return null;
+  return {
+    key: msg.key,
+    message,
+    inner,
+    mediaKey,
+    media,
+    viewOnce: isViewOnceWrapper(message)
+  };
+}
+
+/**
+ * هل الرسالة فقدت ما يكفي لتنزيل وسائطها؟ (بلا رابط ولا مسار مباشر ولا مفتاح وسائط)
+ * تُستخدم لرسالة «العرض مرة واحدة» التي انتهت صلاحيتها أو فُتحت سابقًا.
+ */
+export function mediaLooksExpired(target) {
+  const media = target?.media;
+  if (!media || typeof media !== 'object') return true;
+  const hasLocator = Boolean(media.url || media.directPath);
+  return !hasLocator && !media.mediaKey;
+}
