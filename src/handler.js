@@ -10,7 +10,8 @@ import { matchPlainIntent } from './lib/plain-intents.js';
 import { extractMessageText, containsLink, sanitizeText, LruCache } from './lib/safety.js';
 import { matchOwner, senderIdentifiers, isGroupAdmin, isBotAdmin, sameUser } from './lib/permissions.js';
 import { frame, errFrame } from './lib/frames.js';
-import { extractViewOnceMedia, unwrapViewOnce } from './lib/viewonce.js';
+import { extractViewOnceMedia, unwrapViewOnce, buildQuotedMediaTarget, buildOwnMediaTarget } from './lib/viewonce.js';
+import { downloadTargetMedia } from './lib/media-download.js';
 
 const { getContentType, downloadMediaMessage } = baileys;
 
@@ -64,9 +65,6 @@ function getContextInfo(message) {
   }
 }
 
-function isMediaMessageType(type) {
-  return typeof type === 'string' && /Message$/.test(type);
-}
 
 export class MessageHandler {
   constructor({ sock, cfg, logger, services }) {
@@ -148,6 +146,8 @@ export class MessageHandler {
     const viewOnceMedia = extractViewOnceMedia(msg.message);
     const quotedParticipant = contentInfo?.participant || null;
     const quotedId = contentInfo?.stanzaId || null;
+    // هل الرسالة المردود عليها من البوت نفسه؟ (لاختيار fromMe الصحيح في مفتاح التنزيل)
+    const quotedFromMe = quotedParticipant ? sameUser(quotedParticipant, this.sock?.user?.id || '') : false;
     const mentions = Array.isArray(contentInfo?.mentionedJid) ? contentInfo.mentionedJid : [];
 
     const text = extractMessageText(msg.message) || '';
@@ -391,8 +391,10 @@ export class MessageHandler {
       parsed,
       text,
       quoted,
+      quotedRaw,
       quotedParticipant,
       quotedId,
+      quotedFromMe,
       mentions,
       senderIds,
       ownerCheck
@@ -451,8 +453,10 @@ export class MessageHandler {
     parsed,
     text,
     quoted,
+    quotedRaw = null,
     quotedParticipant,
     quotedId,
+    quotedFromMe = false,
     mentions,
     senderIds = [],
     ownerCheck = null
@@ -491,6 +495,7 @@ export class MessageHandler {
       rest: parsed.rest || '',
       text,
       quoted,
+      quotedRaw,
       quotedParticipant,
       quotedId,
       mentions: others,
@@ -523,7 +528,17 @@ export class MessageHandler {
       // replyMenuList: قائمة تفاعلية ببديل نصي كامل (قائمة الأوامر الكاملة)
       replyMenuList: (spec, fallbackText) =>
         this.services.outbound.sendListSafe(jid, spec, fallbackText, { quoted: msg }),
-      downloadMedia: (which = 'quoted') => self._downloadMedia({ which, msg, jid, quoted, quotedParticipant, quotedId }),
+      downloadMedia: (which = 'quoted') =>
+        self._downloadMedia({
+          which,
+          msg,
+          jid,
+          quoted,
+          quotedRaw,
+          quotedParticipant,
+          quotedId,
+          quotedFromMe
+        }),
       images: this.services.images,
       sendSticker: (buffer, opts = {}) => this.services.outbound.sendSticker(jid, buffer, { quoted: msg, ...opts }),
       sendImage: (buffer, caption = '', mimetype = 'image/jpeg', opts = {}) =>
@@ -532,6 +547,9 @@ export class MessageHandler {
         this.services.outbound.sendVideo(jid, buffer, caption, mimetype, { quoted: msg, ...opts }),
       sendAudio: (buffer, mimetype = 'audio/ogg', opts = {}) =>
         this.services.outbound.sendAudio(jid, buffer, mimetype, { quoted: msg, ...opts }),
+      // sendContact: بطاقة جهة اتصال (vCard) — يستخدمها أمر «.المطور»
+      sendContact: (contact = {}, opts = {}) =>
+        this.services.outbound.sendContact(jid, contact, { quoted: msg, ...opts }),
       // panel: رد مُؤطَّر بأزرار تفاعلية سريعة (أو نص إذا طال عن حد الأزرار)
       panel: (title, lines, opts = {}) => {
         // الإطار بلا تذييل باسم المطوّر: التذييل (إن وجد) سطر قصير خاص بالرد
@@ -702,48 +720,32 @@ export class MessageHandler {
     return saved;
   }
 
-  async _downloadMedia({ which, msg, jid, quoted, quotedParticipant, quotedId }) {
-    let target;
+  async _downloadMedia({ which, msg, jid, quoted, quotedRaw, quotedParticipant, quotedId, quotedFromMe = false }) {
+    let target = null;
     if (which === 'quoted') {
-      if (!quoted) return null;
-      const inner = unwrapViewOnce(quoted);
-      const type = getContentType(inner);
-      if (!type || !isMediaMessageType(type)) return null;
-      target = {
-        key: {
-          remoteJid: jid,
-          id: quotedId || undefined,
-          participant: quotedParticipant || undefined,
-          fromMe: false
-        },
-        message: inner
-      };
+      // الرسالة المردود عليها: مفتاحها الأصلي من contextInfo (id وparticipant)،
+      // لا مفتاح رسالة الأمر، ونُبقي غلاف viewOnce كما وصل ليقرأه Baileys.
+      target = buildQuotedMediaTarget({
+        jid,
+        quotedMessage: quotedRaw || quoted,
+        quotedId,
+        quotedParticipant,
+        fromMe: quotedFromMe
+      });
     } else {
-      // رسالة «عرض مرة واحدة» المباشرة: نفكّ الغلاف قبل التنزيل
-      const inner = unwrapViewOnce(msg.message || {});
-      target = { ...msg, message: inner };
+      target = buildOwnMediaTarget(msg);
     }
-    const type = getContentType(target.message || {});
-    const media = type ? target.message[type] : null;
-    const declared = media?.fileLength ? Number(media.fileLength) : 0;
-    if (declared && declared > this.cfg.limits.maxMediaBytes) {
-      return { tooBig: true, buffer: null };
-    }
-    const timeout = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error('media_timeout')), 45000).unref?.()
-    );
-    try {
-      const buffer = await Promise.race([
-        downloadMediaMessage(target, 'buffer', {}, { logger: this.logger }),
-        timeout
-      ]);
-      if (!buffer) return null;
-      if (buffer.length > this.cfg.limits.maxMediaBytes) return { tooBig: true, buffer: null };
-      return { tooBig: false, buffer };
-    } catch (err) {
-      this.logger?.debug?.({ err: err?.message }, 'فشل تنزيل الوسائط');
-      return null;
-    }
+    if (!target) return null;
+    return downloadTargetMedia({
+      target,
+      download: (waMessage) => downloadMediaMessage(waMessage, 'buffer', {}, { logger: this.logger }),
+      updateMedia:
+        typeof this.sock?.updateMediaMessage === 'function'
+          ? (waMessage) => this.sock.updateMediaMessage(waMessage)
+          : null,
+      maxBytes: this.cfg.limits.maxMediaBytes,
+      logger: this.logger
+    });
   }
 }
 
