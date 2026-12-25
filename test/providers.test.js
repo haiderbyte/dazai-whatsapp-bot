@@ -1,8 +1,8 @@
 /**
  * ملف: test/providers.test.js
- * اختبارات المزوّدات الاحتياطية بعد تنظيفها (24 ديسمبر 2026):
- *         لا يبقى إلا ترجمة Google العامة وصوت Google TTS؛ الدردشة والصورة
- *         والتحميل والبحث بلا مزوّد عام، مع Worker محمد كمسار أساسي.
+ * اختبارات المزوّدات الاحتياطية: ترجمة Google العامة وصوت Google TTS،
+ *         ومزوّدات تحميل Stellar Labs (1.7.0)؛ الدردشة والصورة والبحث بلا
+ *         مزوّد عام، مع Worker محمد كمسار أساسي.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -38,12 +38,19 @@ function bufRes(buf, mime) {
   };
 }
 
-test('المزوّدات الباقية: ترجمة Google وصوت Google فقط', () => {
+test('المزوّدات الباقية: ترجمة Google وصوت Google + تحميل Stellar', () => {
   const ids = Object.keys(ALL_PROVIDERS).sort();
-  assert.deepEqual(ids, ['google-free', 'google-tts']);
+  assert.deepEqual(ids, ['google-free', 'google-tts', 'stellar-instagram', 'stellar-pinterest', 'stellar-tiktok']);
+  const stellarIds = ['stellar-tiktok', 'stellar-instagram', 'stellar-pinterest'];
   for (const [id, p] of Object.entries(ALL_PROVIDERS)) {
     assert.equal(p.id, id, `معرّف غير مطابق: ${id}`);
-    assert.match(p.source, /^https:\/\/github\.com\/GataNina-Li\/GataBot-MD\//, `مصدر ناقص: ${id}`);
+    if (stellarIds.includes(id)) {
+      assert.equal(p.source, `https://api.stellarwa.xyz/dl/${p.platform}`, `مصدر Stellar غير مطابق: ${id}`);
+      assert.equal(p.media, p.platform);
+      assert.equal(p.needsKey, true);
+    } else {
+      assert.match(p.source, /^https:\/\/github\.com\/GataNina-Li\/GataBot-MD\//, `مصدر ناقص: ${id}`);
+    }
     assert.ok(p.reliability && p.reliability.length > 5, `ملاحظة موثوقية ناقصة: ${id}`);
     assert.ok(p.base.startsWith('https://'), `قاعدة غير آمنة: ${id}`);
     assert.equal(typeof p.build, 'function');
@@ -53,7 +60,7 @@ test('المزوّدات الباقية: ترجمة Google وصوت Google فق�
   assert.deepEqual(def.tts, ['google-tts']);
   assert.deepEqual(def.chat, []);
   assert.deepEqual(def.image, []);
-  assert.deepEqual(def.download, []);
+  assert.deepEqual(def.download, ['stellar-tiktok', 'stellar-instagram', 'stellar-pinterest']);
   assert.deepEqual(def.search, []);
 });
 
