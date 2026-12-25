@@ -29,8 +29,8 @@ test('قائمة الأقسام الرئيسية بحد 10 صفوف وتحترم
   for (const key of ['ai', 'economy', 'fun', 'shop', 'admin', 'stickers', 'tools', 'owner']) {
     assert.ok(ids.includes(`menu:${key}`), `قسم ناقص في القائمة: ${key}`);
   }
+  assert.ok(ids.includes('menu:text'));
   assert.ok(ids.includes('cmd:profile'));
-  assert.ok(ids.includes('cmd:help'));
 
   // عضو عادي في مجموعة: بلا قسم المالك ولا قسم الإدارة
   const memberRows = mainMenuSections({ isGroup: true, isAdmin: false, isOwner: false }).flatMap((s) => s.rows);
@@ -38,6 +38,8 @@ test('قائمة الأقسام الرئيسية بحد 10 صفوف وتحترم
   assert.ok(!memberIds.includes('menu:owner'));
   assert.ok(!memberIds.includes('menu:admin'));
   assert.ok(memberIds.includes('menu:fun'));
+  assert.ok(memberIds.includes('menu:text'));
+  assert.ok(memberIds.includes('cmd:help'));
   assert.ok(memberRows.length <= 10);
 });
 
@@ -140,15 +142,21 @@ test('القائمة النصية الكاملة تحتفظ برأس DAZAI وا�
   for (const chunk of chunks) assert.ok(chunk.length <= 2800);
 });
 
-test('نص القائمة المختصر (تعليق الصورة) ضمن 1000 حرف وفيه الأقسام والإيموجي', () => {
+test('نص القائمة المختصر (تعليق الصورة) رأس فقط بلا سرد أقسام أو أوامر', () => {
   const reg = buildRegistry();
   const caption = buildMenuCaption(reg, { isOwner: true, isGroup: true, isAdmin: true, responseMs: 80 });
   assert.ok(caption.length <= 1000, `التعليق طويل: ${caption.length}`);
   assert.ok(caption.includes('DAZAI ASSISTANT'));
-  assert.ok(caption.includes('الاقتصاد'));
-  assert.ok(caption.includes('الذكاء'));
-  assert.ok(caption.includes('.قائمة') || caption.includes('.ذكاء') || caption.includes('✦'));
-  assert.ok(/[👑💰🧠🎮🛒🛠️🎨🛡️⚡]/u.test(caption));
+  assert.ok(caption.includes('أهلاً بك'));
+  assert.ok(caption.includes('التوقيت'));
+  assert.ok(caption.includes('الاستجابة'));
+  assert.ok(caption.includes('الأوامر:'));
+  // لا سرد لأسماء الأقسام أو الأوامر تحت الرأس
+  assert.ok(!caption.includes('الاقتصاد'));
+  assert.ok(!caption.includes('الذكاء'));
+  assert.ok(!caption.includes('.قائمة'));
+  assert.ok(!caption.includes('.ذكاء'));
+  assert.ok(!/[💰🧠🎮🛒🛠️🎨🛡️]/u.test(caption));
   assert.ok(caption.trim().length > 0);
 
   // عضو عادي لا يظهر له قسم المالك ولا المجموعات
@@ -156,13 +164,16 @@ test('نص القائمة المختصر (تعليق الصورة) ضمن 1000 �
   assert.ok(!memberCaption.includes('التحكم'));
   assert.ok(!memberCaption.includes('المجموعات'));
   assert.ok(memberCaption.length <= 1000);
+
+  // الاسم الافتراضي «دزاري» في الرأس
+  assert.ok(memberCaption.includes('دزاري'));
 });
 
 function makeMenuCtx({ rest = '', menuImage = 'assets/menu.jpg', failImage = false, isOwner = true } = {}) {
   const reg = buildRegistry();
   const calls = [];
   const ctx = {
-    cfg: { prefixes: ['.'], botName: 'دزاي', timezone: 'Asia/Aden', menuImage, version: '1.8.1' },
+    cfg: { prefixes: ['.'], botName: 'دزاري', timezone: 'Asia/Aden', menuImage, version: '1.8.1' },
     registry: reg,
     rest,
     isOwner,
@@ -208,7 +219,8 @@ test('.قائمة يرسل رسالة واحدة: صورة + نص + أزرار،
   assert.ok(spec.body.length <= 1000);
   assert.ok(spec.buttons.length <= 10);
   assert.ok(spec.buttons.some((b) => b.id === 'menu:ai'));
-  assert.ok(spec.buttons.some((b) => b.id === 'cmd:help'));
+  assert.ok(spec.buttons.some((b) => b.id === 'menu:text'));
+  assert.ok(spec.buttons.some((b) => b.text.includes('كل الأوامر')));
   assert.ok(spec.fallbackCaption.includes('DAZAI ASSISTANT'));
 });
 
