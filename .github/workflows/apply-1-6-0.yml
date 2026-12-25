@@ -1,0 +1,35 @@
+name: apply-1-6-0
+
+on: push
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Rebuild patch
+        run: |
+          { tail -n +2 patch.part1.txt; tail -n +2 patch.part2.txt; tail -n +2 patch.part3.txt; } | tr -d '\r\n' | base64 -d | gunzip > feature.patch
+          test "$(sha1sum feature.patch | cut -d' ' -f1)" = "144baf448808eda14bfb698fecd41298783f4e3a"
+      - name: Apply patch
+        run: git apply --whitespace=nowarn feature.patch
+      - name: Test
+        run: |
+          npm install --no-audit --no-fund --no-package-lock
+          npm test
+          node scripts/syntax-check.mjs
+      - name: Commit and clean up
+        run: |
+          rm -rf node_modules package-lock.json
+          rm -f patch.part1.txt patch.part2.txt patch.part3.txt feature.patch .github/workflows/apply-1-6-0.yml
+          git config user.name "haiderbyte"
+          git config user.email "haiderbyte@users.noreply.github.com"
+          git add -A
+          git commit -m "1.6.0: صورة رأس القائمة مع كابشن مختصر ثم القائمة التفاعلية"
+          git push
