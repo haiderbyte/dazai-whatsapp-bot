@@ -53,7 +53,7 @@ export function isHttpUrl(u) {
 function toInt(v, fallback, min, max) {
   const n = Number(v);
   if (!Number.isFinite(n)) return fallback;
-  return Math.min(max, Math.max(min, Math.trunc(n)));
+  return Math.min(Math.max(min, Math.trunc(n)), max);
 }
 
 /** يتحقق من قسم مزوّدات الذكاء الاحتياطية ويطبّع قيمه */
@@ -92,7 +92,9 @@ export function validateConfig(cfg) {
     .slice(0, 6);
   if (cfg.prefixes.length === 0) cfg.prefixes = ['.'];
 
-  cfg.botName = String(cfg.botName || 'دزاي').slice(0, 40);
+  // اسم البوت: الافتراضي «دزاري»، ونُرقّي الاسم القديم «دزاي» تلقائيًا
+  cfg.botName = String(cfg.botName || 'دزاري').trim().slice(0, 40) || 'دزاري';
+  if (cfg.botName === 'دزاي') cfg.botName = 'دزاري';
 
   // صورة رأس القائمة الرئيسية (مسار نسبي لجذر المشروع، أو فارغ لإيقاف الصورة)
   cfg.menuImage =
