@@ -80,4 +80,3 @@
 ## الترخيص
 
 هذا المستودع مرخّص MIT © 2026 haiderbyte (محمد) — [LICENSE](LICENSE).
-
