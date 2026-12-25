@@ -110,6 +110,7 @@ export const SECTION_EMOJIS = {
 
 /** الأوامر السريعة في القائمة الرئيسية */
 const QUICK_ROWS = [
+  { id: 'menu:text', title: '📋 كل الأوامر', description: 'كل أوامر البوت في نص واحد', hint: '.الأوامر نص' },
   { id: 'cmd:profile', title: '👤 ملفي', description: 'رصيدك ومستواك', hint: '.ملفي' },
   { id: 'cmd:help', title: '📖 المساعدة', description: 'شرح سريع للأوامر', hint: '.مساعدة' }
 ];
@@ -241,7 +242,7 @@ export function buildMenuHeader(registry, opts = {}) {
     `⏱️ التشغيل: ${instantUptime}`,
     `📋 الأوامر: ${formatNumber(visible.length)} في ${formatNumber(categories.size)} أقسام`
   ];
-  const lines = banner(opts.botName || 'دزاي', info);
+  const lines = banner(opts.botName || 'دزاري', info);
   const bottom = lines.pop();
   lines.push(`${ORN.bar}`);
   lines.push(`${ORN.bar} ${ORN.diamond} اختر قسمًا من القائمة بالأسفل ↓`);
@@ -253,7 +254,8 @@ export function buildMenuHeader(registry, opts = {}) {
 /**
  * نص مختصر لقائمة الأوامر يُرسل كتعليق على صورة رأس القائمة (رسالة واحدة:
  * الصورة + النص)، ضمن حد واتساب للتعليق (~1024 حرفًا). يشمل رأس DAZAI
- * ASSISTANT مع التوقيت والسرعة، وسطرًا لكل قسم ظاهر للمستخدم بأشهر أوامره.
+ * ASSISTANT فقط: الترحيب والتوقيت والسرعة وعدد الأوامر، بلا سرد للأقسام أو الأوامر
+ * (الأزرار هي وسيلة التنقل).
  */
 export function buildMenuCaption(
   registry,
@@ -261,14 +263,12 @@ export function buildMenuCaption(
     isOwner = false,
     isGroup = false,
     isAdmin = false,
-    prefix = '.',
-    botName = 'دزاي',
+    botName = 'دزاري',
     now = Date.now(),
     timezone = 'Asia/Aden',
     responseMs = 0,
     uptimeMs = 0,
-    maxLen = 1000,
-    commandsPerSection = 3
+    maxLen = 1000
   } = {}
 ) {
   const visible = visibleCommands(registry, { isOwner, isGroup, isAdmin });
@@ -290,36 +290,12 @@ export function buildMenuCaption(
     `┃ 📋 الأوامر: ${formatNumber(visible.length)}`,
     '╰━━━━━━━━━━━━━━━━━━╮'
   ];
-
-  const cats = [];
-  for (const category of CATEGORY_ORDER) {
-    const cmds = visible.filter((c) => c.category === category);
-    if (!cmds.length) continue;
-    const emoji = SECTION_EMOJIS[category] || CATEGORY_EMOJIS[category] || ORN.star;
-    const label = CATEGORY_LABELS[category] || category;
-    const names = cmds
-      .slice(0, commandsPerSection)
-      .map((c) => `${prefix}${String(c.name).replace(/_/g, ' ')}`)
-      .join(' ');
-    const more = cmds.length > commandsPerSection ? ` +${formatNumber(cmds.length - commandsPerSection)}` : '';
-    cats.push(`${emoji} *${label}*: ${names}${more}`);
-  }
-
-  const tail = `${ORN.bar} ${ORN.diamond} القائمة التفاعلية بالأسفل ↓`;
-  let lines = [...header, ...cats, tail];
-  let text = lines.join('\n');
-  // لو تجاوز الحد نحذف أسطر الأقسام من الآخر مع إبقاء الرأس وسطر القائمة
-  while (text.length > maxLen && cats.length) {
-    cats.pop();
-    lines = [...header, ...cats, tail];
-    text = lines.join('\n');
-  }
-  return truncate(text, maxLen);
+  return truncate(header.join('\n'), maxLen);
 }
 
 /** كابشن مختصر للصورة لو فشل الإرسال التفاعلية (رسالة واحدة بلا أسرار) */
 export function buildMenuFallbackCaption(registry, opts = {}) {
-  const { prefix = '.', botName = 'دزاي', now = Date.now(), timezone = 'Asia/Aden', responseMs = 0 } = opts;
+  const { prefix = '.', botName = 'دزاري', now = Date.now(), timezone = 'Asia/Aden', responseMs = 0 } = opts;
   const visible = visibleCommands(registry, opts);
   const { timeStr, ms, speedLabel } = menuStats(registry, { ...opts, now, timezone, responseMs });
   return [
@@ -344,6 +320,7 @@ export function buildFullMenu(
     isGroup = false,
     isAdmin = false,
     prefix = '.',
+    botName = 'دزاري',
     maxLen = 2800,
     now = Date.now(),
     timezone = 'Asia/Aden',
@@ -374,7 +351,7 @@ export function buildFullMenu(
   const lines = [
     '╭━━┃ 👑 ✦ *DAZAI ASSISTANT* ✦',
     '┃',
-    '┃ 👋 أهلاً بك في Dazai',
+    '┃ 👋 أهلاً بك في ' + botName,
     `┃ 🕒 التوقيت: ${timeStr}`,
     `┃ ⏱️ وقت التشغيل: ${instantUptime}`,
     `┃ ⚡ وقت الاستجابة: ${formatNumber(ms)} مللي ثانية`,
@@ -440,7 +417,7 @@ export const generalCommands = [
     name: 'قائمة',
     aliases: ['اوامر', 'أوامر', 'الأوامر', 'الاوامر', 'قائمه_الأوامر', 'القائمه', 'منيو', 'ابدأ', 'menu', 'commands'],
     category: 'general',
-    description: 'قائمة الأوامر: صورة دزاي والأزرار في رسالة واحدة (أو النص الكامل)',
+    description: 'قائمة الأوامر: صورة دزاري والأزرار في رسالة واحدة (أو النص الكامل)',
     usage: '.قائمة | .قائمة ألعاب | .قائمة نص',
     async run(ctx) {
       const groupSettings = ctx.isGroup && ctx.groups ? ctx.groups.get(ctx.jid) : null;
@@ -664,12 +641,15 @@ export const generalCommands = [
     usage: '.جديد',
     async run(ctx) {
       const lines = [
-        `${ORN.star} النسخة: ${ctx.cfg.version || '1.9.0'}`,
+        `${ORN.star} النسخة: ${ctx.cfg.version || '1.9.1'}`,
         DIVIDER,
+        `${ORN.star} .اوامر المطور: كل أوامر المالك/المطوّر للمالك فقط`,
+        `${ORN.star} .المطور يرسل بطاقة جهة اتصال (vCard) باسم دزاري ورقم +967778668253`,
+        `${ORN.star} قائمة الأزرار فيها زر «كل الأوامر» للنص الكامل بضغطة`,
         `${ORN.star} .شوف يفتح صورة/فيديو «عرض مرة واحدة» ويرسلها عادية تبقى للأبد`,
         `${ORN.star} حفظ الصور: .احفظ اسم ثم .صورة اسم، و.صوري للقائمة`,
         `${ORN.star} حفظ تلقائي لـ«العرض مرة واحدة» بإعداد .اعدادات حفظ_العرض_مره_واحده`,
-        `${ORN.star} صورة دزاي مع النص المختصر والأزرار في رسالة واحدة بأول .قائمة`,
+        `${ORN.star} صورة دزاري مع النص المختصر والأزرار في رسالة واحدة بأول .قائمة`,
         `${ORN.star} أوامر جديدة: .اذان .طقس .توقيت .صورته .ثنائي .جيتهوب`,
         `${ORN.star} ترتيب الأوامر داخل كل قسم أبجديًا وصياغة موحّدة`,
         `${ORN.star} زخرفة موحّدة لكل الردود (╭─╮┃╰─╯ ✦ ❖ ┇)`,
