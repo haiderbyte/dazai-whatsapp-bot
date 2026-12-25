@@ -65,7 +65,7 @@ test('قائمة القسم تُقسَّم لصفحات وكل أمر بصف ي�
   assert.ok(nav.rows.some((r) => r.id === 'menu:home'), 'لازم زر رجوع');
   const aiCount = visibleCommands(reg, {}).filter((c) => c.category === 'ai').length;
   if (aiCount > 8) {
-    assert.ok(nav.rows.some((r) => /^menu:ai:\d+$/.test(r.id)), 'لازم زر المزيد');
+    assert.ok(nav.rows.some((r) => /^menu:ai:\d+$/.test(r.id)), 'لازم زرالميداده');
   }
   const page2 = categorySections(reg, 'ai', { page: 2 });
   if (aiCount > 8) {
@@ -124,7 +124,7 @@ test('أوامر 1.5.0 الجديدة مسجّلة وتعمل بالمرادفا
   assert.equal(reg.findByName('اقتباس').id, 'quote');
   for (const id of ['developer', 'mynumber', 'again', 'quote', 'whatsnew', 'personality']) {
     const cmd = reg.findById(id);
-    assert.ok(cmd?.description, `وصف ناقص: ${id}`);
+    assert.ok(cmd?.description, `وصم ناقص: ${id}`);
     assert.equal(typeof cmd.run, 'function');
   }
 });
@@ -162,7 +162,7 @@ function makeMenuCtx({ rest = '', menuImage = 'assets/menu.jpg', failImage = fal
   const reg = buildRegistry();
   const calls = [];
   const ctx = {
-    cfg: { prefixes: ['.'], botName: 'دزاي', timezone: 'Asia/Aden', menuImage, version: '1.6.0' },
+    cfg: { prefixes: ['.'], botName: 'دزاي', timezone: 'Asia/Aden', menuImage, version: '1.8.1' },
     registry: reg,
     rest,
     isOwner,
@@ -181,6 +181,9 @@ function makeMenuCtx({ rest = '', menuImage = 'assets/menu.jpg', failImage = fal
       calls.push({ type: 'list', spec, fallback });
     },
     outbound: {
+      sendMenuInteractive: async (jid, spec, opts) => {
+        calls.push({ type: 'interactive', spec, opts });
+      },
       sendImage: async (jid, buffer, caption, mimetype) => {
         if (failImage) throw new Error('image_failed');
         calls.push({ type: 'image', buffer, caption, mimetype });
@@ -190,40 +193,44 @@ function makeMenuCtx({ rest = '', menuImage = 'assets/menu.jpg', failImage = fal
   return { ctx, calls, reg };
 }
 
-test('.قائمة يرسل الصورة مع النص المختصر كتعليق ثم القائمة التفاعلية بعدها ولا شيء في النهاية', async () => {
+test('.قائمة يرسل رسالة واحدة: صورة + نص + أزرار، ورأس واحد', async () => {
   const menuCmd = generalCommands.find((c) => c.id === 'menu');
   const { ctx, calls } = makeMenuCtx();
   await menuCmd.run(ctx);
-  assert.equal(calls.length, 2);
-  assert.equal(calls[0].type, 'image');
-  assert.equal(calls[0].mimetype, 'image/jpeg');
-  assert.ok(Buffer.isBuffer(calls[0].buffer) && calls[0].buffer.length > 100);
-  assert.equal(calls[0].buffer[0], 0xff);
-  assert.equal(calls[0].buffer[1], 0xd8);
-  assert.ok(calls[0].caption.includes('DAZAI ASSISTANT'));
-  assert.ok(calls[0].caption.length <= 1000);
-  assert.equal(calls[1].type, 'list');
-  assert.equal(calls[1].spec.title, 'DAZAI ASSISTANT');
-  for (const c of calls) assert.notEqual(c.type, 'text');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].type, 'interactive');
+  const spec = calls[0].spec;
+  assert.ok(Buffer.isBuffer(spec.imageBuffer) && spec.imageBuffer.length > 100);
+  assert.equal(spec.imageBuffer[0], 0xff);
+  assert.equal(spec.imageBuffer[1], 0xd8);
+  assert.equal(spec.imageMimetype, 'image/jpeg');
+  assert.equal(spec.body.split('DAZAI ASSISTANT').length - 1, 1);
+  assert.ok(spec.body.length <= 1000);
+  assert.ok(spec.buttons.length <= 10);
+  assert.ok(spec.buttons.some((b) => b.id === 'menu:ai'));
+  assert.ok(spec.buttons.some((b) => b.id === 'cmd:help'));
+  assert.ok(spec.fallbackCaption.includes('DAZAI ASSISTANT'));
 });
 
-test('لو فشلت صورة القائمة نرسل النص المختصر ثم القائمة، بلا صورة لحالها', async () => {
-  const menuCmd = generalCommands.find((c) => c.id === 'menu');
-  const { ctx, calls } = makeMenuCtx({ failImage: true });
-  await menuCmd.run(ctx);
-  assert.equal(calls.length, 2);
-  assert.equal(calls[0].type, 'text');
-  assert.ok(calls[0].text.includes('DAZAI ASSISTANT'));
-  assert.equal(calls[1].type, 'list');
-});
-
-test('صورة القائمة يمكن تعطيلها من الإعداد (menuImage فارغ) فيروح النص المختصر ثم القائمة', async () => {
+test('تعطيل الصورة: رسالة تفاعلية واحدة بلا صورة', async () => {
   const menuCmd = generalCommands.find((c) => c.id === 'menu');
   const { ctx, calls } = makeMenuCtx({ menuImage: '' });
   await menuCmd.run(ctx);
-  assert.equal(calls.length, 2);
-  assert.equal(calls[0].type, 'text');
-  assert.equal(calls[1].type, 'list');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].type, 'interactive');
+  assert.equal(calls[0].spec.imageBuffer, null);
+  assert.equal(calls[0].spec.imageUrl, null);
+  assert.ok(calls[0].spec.body.includes('DAZAI ASSISTANT'));
+});
+
+test('لو الملف المجلي غير موجود نستخدم الرابط الاحتياطي في رأس الصورة', async () => {
+  const menuCmd = generalCommands.find((c) => c.id === 'menu');
+  const { ctx, calls } = makeMenuCtx({ menuImage: 'assets/missing-menu.jpg' });
+  await menuCmd.run(ctx);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].type, 'interactive');
+  assert.equal(calls[0].spec.imageBuffer, null);
+  assert.match(calls[0].spec.imageUrl, /^https:\/\/cdn\.jsdelivr\.net\/gh\/haiderbyte\/dazai-whatsapp-bot@main\/assets\/menu\.jpg$/);
 });
 
 test('قائمة القسم لا ترسل صورة الرأس؛ القائمة التفاعلية فقط', async () => {
@@ -234,15 +241,24 @@ test('قائمة القسم لا ترسل صورة الرأس؛ القائمة �
   assert.equal(calls[0].type, 'list');
 });
 
-test('.قائمة نص يرسل الصورة مع التعليق ثم النص الكامل', async () => {
+test('.قائمة نص يرسل النص الكامل فقط بلا رأس مكرر', async () => {
   const menuCmd = generalCommands.find((c) => c.id === 'menu');
   const { ctx, calls } = makeMenuCtx({ rest: 'نص' });
   await menuCmd.run(ctx);
-  assert.ok(calls.length >= 3);
-  assert.equal(calls[0].type, 'image');
-  assert.ok(calls[0].caption.includes('DAZAI ASSISTANT'));
-  for (const c of calls.slice(1)) {
+  assert.ok(calls.length >= 2);
+  for (const c of calls) {
     assert.equal(c.type, 'text');
     assert.ok(c.text.length <= 2800);
   }
+  const all = calls.map((c) => c.text).join('\n');
+  assert.equal(all.split('DAZAI ASSISTANT').length - 1, 1);
+});
+
+test('عدد الأوامر في كابشن القائمة ديناليكي ويطابق كل السجل للمالك', () => {
+  const reg = buildRegistry();
+  const visible = visibleCommands(reg, { isOwner: true, isGroup: true, isAdmin: true });
+  assert.equal(visible.length, reg.list.length);
+  const caption = buildMenuCaption(reg, { isOwner: true, isGroup: true, isAdmin: true });
+  assert.ok(caption.includes(`الأواإار: ${visible.length}`));
+  assert.ok(caption.includes(`'الأوامر: ${reg.list.length}`));
 });
