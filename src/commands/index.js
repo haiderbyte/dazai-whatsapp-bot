@@ -10,6 +10,7 @@
  * ملاحظة 1.8.0: الإضافات في src/plugins/extras.js.
  * ملاحظة 1.9.0: الصور و«العرض مرة واحدة» في src/plugins/images.js،
  *               والإضافات المستوحاة من مستودعين عربيين في src/plugins/plus.js.
+ * ملاحظة 1.9.1: أوامر المالك/المطوّر في src/plugins/dev-commands.js.
  */
 
 import { normalizeArabic } from '../lib/text.js';
@@ -28,6 +29,7 @@ import { quoteCommands } from '../plugins/quotes.js';
 import { extrasCommands } from '../plugins/extras.js';
 import { imageCommands } from '../plugins/images.js';
 import { plusCommands } from '../plugins/plus.js';
+import { devCommands } from '../plugins/dev-commands.js';
 
 /**
  * يبني السجل من كل الأوامر (مع إمكانية تمرير أوامر إضافية للاختبارات).
@@ -51,6 +53,7 @@ export function buildRegistry(extraCommands = []) {
     ...extrasCommands,
     ...imageCommands,
     ...plusCommands,
+    ...devCommands,
     ...extraCommands
   ];
   const byName = new Map();
