@@ -1,19 +1,26 @@
 import fs from 'node:fs';
-const b64 = fs.readFileSync(new URL('./fix-data.b64', import.meta.url), 'utf8').trim();
+const dir = new URL('./fix-parts/', import.meta.url);
+const files = fs.readdirSync(dir).filter((f) => f.endsWith('.b64')).sort();
+const b64 = files.map((f) => fs.readFileSync(new URL(f, dir), 'utf8').trim()).join('');
 const fixes = JSON.parse(Buffer.from(b64, 'base64').toString('utf8'));
-let n = 0;
-for (const [file, oldLine, newLine] of fixes) {
-  const p = new URL('../' + file, import.meta.url);
-  let s = fs.readFileSync(p, 'utf8');
-  if (s.includes(oldLine)) {
-    s = s.replace(oldLine, newLine);
-    fs.writeFileSync(p, s);
-    n += 1;
-  } else if (!s.includes(newLine)) {
-    throw new Error('line not found: ' + file + ' ' + oldLine.slice(0, 40));
-  }
+const byFile = new Map();
+for (const [file, idx, newLine] of fixes) {
+  if (!byFile.has(file)) byFile.set(file, []);
+  byFile.get(file).push([idx, newLine]);
 }
-fs.rmSync(new URL('./fix-data.b64', import.meta.url), { force: true });
+let n = 0;
+for (const [file, edits] of byFile) {
+  const p = new URL('../' + file, import.meta.url);
+  const lines = fs.readFileSync(p, 'utf8').split('\n');
+  for (const [idx, newLine] of edits) {
+    if (idx >= lines.length) throw new Error('idx out of range ' + file + ' ' + idx);
+    lines[idx] = newLine;
+    n += 1;
+  }
+  fs.writeFileSync(p, lines.join('\n'));
+}
+for (const f of files) fs.rmSync(new URL(f, dir), { force: true });
+fs.rmSync(dir, { recursive: true, force: true });
 fs.rmSync(new URL('./one-shot-fix.mjs', import.meta.url), { force: true });
 fs.rmSync(new URL('../.github/workflows/one-shot-fix.yml', import.meta.url), { force: true });
 console.log('fixed lines:', n);
