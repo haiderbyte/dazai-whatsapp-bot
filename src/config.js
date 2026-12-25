@@ -124,6 +124,8 @@ export function validateConfig(cfg) {
   cfg.statusReact = Boolean(cfg.statusReact);
   cfg.statusEmoji = String(cfg.statusEmoji || '🔥').slice(0, 8);
   cfg.readReceipts = Boolean(cfg.readReceipts);
+  // حفظ وسائط «العرض مرة واحدة» تلقائيًا في مخزن الصور (إعداد المالك، افتراضيًا متوقف)
+  cfg.viewOnceAutoSave = Boolean(cfg.viewOnceAutoSave);
 
   cfg.economy = cfg.economy || {};
   // قيم افتراضية لكل مفتاح اقتصاد حتى لا يصبح الصفر افتراضيًا عند غياب المفتاح

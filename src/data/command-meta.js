@@ -95,11 +95,24 @@ export const COMMAND_EMOJIS = {
   groupDesc: '📝',
   resetLink: '🔄',
   staff: '👥',
-  // ملصقات
+  // ملصقات وصورة
   saveSticker: '💾',
   sticker: '🖼️',
   stickers: '📚',
   deleteSticker: '🗑️',
+  // صور و«عرض مرة واحدة» (1.9.0)
+  see: '👁️',
+  saveImage: '💾',
+  image: '🖼️',
+  images: '📚',
+  deleteImage: '🗑️',
+  // إضافات 1.9.0
+  prayer: '🕌',
+  weather: '🌤️',
+  worldTime: '🌍',
+  pic: '🖼️',
+  binary: '🧮',
+  githubSearch: '🐙',
   // مالك
   developer: '👑',
   update: '🔄',

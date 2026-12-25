@@ -1,8 +1,8 @@
 /**
  * ملف: src/plugins/general.js
  * الوظيفة: الأوامر العامة: قائمة الأوامر (تفاعلية بأزرار وقوائم + نص كامل)،
- *         المساعدة، السرعة، الاتصال، إعادة آخر رسالة، رقمي (تشبيص المعرّف)،
- *         و«الجديد» (ملدفص الإصدار الحالي).
+ *         المساعدة، السرعة، الاتصال، إعادة آخر رسالة، رقمي (تشخيص المعرّف)،
+ *         و«الجديد» (ملخّص الإصدار الحالي).
  *
  * شكل القائمة: رأس DAZAI ASSISTANT + أقسام بأطر + كل أمر بسطر ✦ وتحته ➪ شرح.
  */
@@ -39,7 +39,7 @@ export const CATEGORY_LABELS = {
   ai: 'الذكاء',
   tools: 'الأدوات',
   admin: 'المجموعات',
-  stickers: 'الملصقات',
+  stickers: 'الصور والملصقات',
   owner: 'التحكم'
 };
 
@@ -51,7 +51,7 @@ export const CATEGORY_DESCRIPTIONS = {
   ai: 'دردشة، تلخيص، ترجمة، بحث، صوت، رسم وتعديل صور',
   tools: 'وقت، حاسبة، مورس، معلومات',
   admin: 'ترحيب، منع روابط، كشف محذوف، طرد، ترقية',
-  stickers: 'حفظ وإرسال الملصقات',
+  stickers: 'حفظ وإرسال الصور والملصقات وفتح «العرض مرة واحدة»',
   owner: 'المطور، الإعدادات، الحظر، الشخصية والتحديث (للمالك فقط)',
   general: 'الأوامر الأساسية والقائمة'
 };
@@ -135,16 +135,22 @@ export function mainMenuSections({ isGroup = false, isAdmin = false, isOwner = f
   return sections;
 }
 
+/** الترتيب الأبجدي للأوامر داخل القسم (يوحّد شكل القائمة ويرتّبها) */
+export function sortCommands(commands = []) {
+  return [...commands].sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
+}
+
 /** الأوامر الظاهرة لمستخدم معيّن حسب صلاحياته */
 export function visibleCommands(registry, { isOwner = false, isGroup = false, isAdmin = false } = {}) {
   const canAdmin = isOwner || (isGroup && isAdmin);
-  return registry.list.filter((c) => {
+  const visible = registry.list.filter((c) => {
     if (c.hidden) return false;
     if (c.ownerOnly && !isOwner) return false;
     if (c.adminOnly && !canAdmin) return false;
     if (c.groupOnly && !isGroup) return false;
     return true;
   });
+  return sortCommands(visible);
 }
 
 /**
@@ -311,19 +317,19 @@ export function buildMenuCaption(
   return truncate(text, maxLen);
 }
 
-/** كابشن مختصر للصورة لو فشل الإرسال التفاعلية (ركانإ واحدة بلا آسرار) */
+/** كابشن مختصر للصورة لو فشل الإرسال التفاعلية (رسالة واحدة بلا أسرار) */
 export function buildMenuFallbackCaption(registry, opts = {}) {
   const { prefix = '.', botName = 'دزاي', now = Date.now(), timezone = 'Asia/Aden', responseMs = 0 } = opts;
   const visible = visibleCommands(registry, opts);
   const { timeStr, ms, speedLabel } = menuStats(registry, { ...opts, now, timezone, responseMs });
   return [
     '╭━━┃ 👑 ✦ *DAZAI ASSISTANT* ✦',
-    `┃ 👋 أهلا؋ بك في ${botName}`,
-    `┃ 🕒 التوق؊ت: ${timeStr}`,
+    `┃ 👋 أهلاً بك في ${botName}`,
+    `┃ 🕒 التوقيت: ${timeStr}`,
     `┃ ⚡ الاستجابة: ${formatNumber(ms)} مللي ثانية (${speedLabel})`,
     `┃ 📋 الأوامر: ${formatNumber(visible.length)}`,
     '╰━━━━━━━━━━━━━━━━━━╮',
-    `${ORN.bar} ${ORN.diamond} اكتب ${prefix}قائمة لإفتحح الأزرار`
+    `${ORN.bar} ${ORN.diamond} اكتب ${prefix}قائمة لفتح الأزرار`
   ].join('\n');
 }
 
@@ -347,13 +353,13 @@ export function buildFullMenu(
   } = {}
 ) {
   const canAdmin = isOwner || (isGroup && isAdmin);
-  const visible = registry.list.filter((c) => {
+  const visible = sortCommands(registry.list.filter((c) => {
     if (c.hidden) return false;
     if (c.ownerOnly && !isOwner) return false;
     if (c.adminOnly && !canAdmin) return false;
     if (c.groupOnly && !isGroup) return false;
     return true;
-  });
+  }));
 
   const { timeStr, ms, instantUptime, speedLabel } = menuStats(registry, {
     isOwner,
@@ -425,7 +431,7 @@ export function parseMenuArg(rest) {
   return { mode: 'category', category, page };
 }
 
-/** إيقوجي مميز لأمر (يُستخدم في القوائم) */
+/** إيموجي مميز لأمر (يُستخدم في القوائم) */
 export { emojiForCommand };
 
 export const generalCommands = [
@@ -611,7 +617,7 @@ export const generalCommands = [
     name: 'إعادة',
     aliases: ['اعد', 'أعد', 'كرر', 'عيد', 'again', 'repeat'],
     category: 'general',
-    description: 'يعيد آخر رسالة أرسلها البوت في هذه اللحادثة',
+    description: 'يعيد آخر رسالة أرسلها البوت في هذه المحادثة',
     usage: '.إعادة',
     async run(ctx) {
       const last = ctx.outbound?.getLastText?.(ctx.jid);
@@ -658,13 +664,15 @@ export const generalCommands = [
     usage: '.جديد',
     async run(ctx) {
       const lines = [
-        `${ORN.star} النسخة: ${ctx.cfg.version || '1.6.0'}`,
+        `${ORN.star} النسخة: ${ctx.cfg.version || '1.9.0'}`,
         DIVIDER,
-        `${ORN.star} صورة دزاي مع نص القائمة المختصر كتعليق عليها في أول ${ctx.cfg.prefixes[0]}قائمة (وتقدر تغيّرها بـ menuImage)`,
-        `${ORN.star} القائمة التفاعلية بأزرار تجي بعد الصورة مباشرة`,
-        `${ORN.star} قائمة تفاعلية: الأقسام بأزرار، وكل أمر يُنفَّذ بضغطة`,
-        `${ORN.star} أزرار متابعة بعد الردود: ملفي، الذكاء، المتجر…`,
-        `${ORN.star} زلررفة محّدة لكل الردود (╭─╮┃╰─╯ ✦ ❖ ┇)`,
+        `${ORN.star} .شوف يفتح صورة/فيديو «عرض مرة واحدة» ويرسلها عادية تبقى للأبد`,
+        `${ORN.star} حفظ الصور: .احفظ اسم ثم .صورة اسم، و.صوري للقائمة`,
+        `${ORN.star} حفظ تلقائي لـ«العرض مرة واحدة» بإعداد .اعدادات حفظ_العرض_مره_واحده`,
+        `${ORN.star} صورة دزاي مع النص المختصر والأزرار في رسالة واحدة بأول .قائمة`,
+        `${ORN.star} أوامر جديدة: .اذان .طقس .توقيت .صورته .ثنائي .جيتهوب`,
+        `${ORN.star} ترتيب الأوامر داخل كل قسم أبجديًا وصياغة موحّدة`,
+        `${ORN.star} زخرفة موحّدة لكل الردود (╭─╮┃╰─╯ ✦ ❖ ┇)`,
         `${ORN.star} كشف المالك بكل صيغ الرقم ومعرّفات LID`
       ];
       return ctx.panel('🆕 ما الجديد', lines, {

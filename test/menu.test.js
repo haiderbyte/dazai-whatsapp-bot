@@ -65,7 +65,7 @@ test('قائمة القسم تُقسَّم لصفحات وكل أمر بصف ي�
   assert.ok(nav.rows.some((r) => r.id === 'menu:home'), 'لازم زر رجوع');
   const aiCount = visibleCommands(reg, {}).filter((c) => c.category === 'ai').length;
   if (aiCount > 8) {
-    assert.ok(nav.rows.some((r) => /^menu:ai:\d+$/.test(r.id)), 'لازم زرالميداده');
+    assert.ok(nav.rows.some((r) => /^menu:ai:\d+$/.test(r.id)), 'لازم زر المزيد');
   }
   const page2 = categorySections(reg, 'ai', { page: 2 });
   if (aiCount > 8) {
@@ -124,7 +124,7 @@ test('أوامر 1.5.0 الجديدة مسجّلة وتعمل بالمرادفا
   assert.equal(reg.findByName('اقتباس').id, 'quote');
   for (const id of ['developer', 'mynumber', 'again', 'quote', 'whatsnew', 'personality']) {
     const cmd = reg.findById(id);
-    assert.ok(cmd?.description, `وصم ناقص: ${id}`);
+    assert.ok(cmd?.description, `وصف ناقص: ${id}`);
     assert.equal(typeof cmd.run, 'function');
   }
 });
@@ -223,7 +223,7 @@ test('تعطيل الصورة: رسالة تفاعلية واحدة بلا صو�
   assert.ok(calls[0].spec.body.includes('DAZAI ASSISTANT'));
 });
 
-test('لو الملف المجلي غير موجود نستخدم الرابط الاحتياطي في رأس الصورة', async () => {
+test('لو الملف المحلي غير موجود نستخدم الرابط الاحتياطي في رأس الصورة', async () => {
   const menuCmd = generalCommands.find((c) => c.id === 'menu');
   const { ctx, calls } = makeMenuCtx({ menuImage: 'assets/missing-menu.jpg' });
   await menuCmd.run(ctx);
@@ -254,11 +254,11 @@ test('.قائمة نص يرسل النص الكامل فقط بلا رأس مك�
   assert.equal(all.split('DAZAI ASSISTANT').length - 1, 1);
 });
 
-test('عدد الأوامر في كابشن القائمة ديناليكي ويطابق كل السجل للمالك', () => {
+test('عدد الأوامر في كابشن القائمة ديناميكي ويطابق كل السجل للمالك', () => {
   const reg = buildRegistry();
   const visible = visibleCommands(reg, { isOwner: true, isGroup: true, isAdmin: true });
   assert.equal(visible.length, reg.list.length);
   const caption = buildMenuCaption(reg, { isOwner: true, isGroup: true, isAdmin: true });
-  assert.ok(caption.includes(`الأواإار: ${visible.length}`));
-  assert.ok(caption.includes(`'الأوامر: ${reg.list.length}`));
+  assert.ok(caption.includes(`الأوامر: ${visible.length}`));
+  assert.ok(caption.includes(`الأوامر: ${reg.list.length}`));
 });

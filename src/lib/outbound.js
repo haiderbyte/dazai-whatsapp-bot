@@ -167,6 +167,15 @@ export class Outbound {
     }
   }
 
+  async sendVideo(jid, buffer, caption = '', mimetype = 'video/mp4', opts = {}) {
+    try {
+      return await this.send(jid, { video: buffer, caption: sanitizeText(caption, 1000), mimetype }, opts);
+    } catch (err) {
+      this.logger?.warn?.({ err: err?.message }, 'فشل إرسال الفيديو');
+      throw err;
+    }
+  }
+
   async sendAudio(jid, buffer, mimetype = 'audio/mpeg', opts = {}) {
     return this.send(jid, { audio: buffer, mimetype }, opts);
   }

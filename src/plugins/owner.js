@@ -132,7 +132,7 @@ export const ownerCommands = [
     ownerOnly: true,
     async run(ctx) {
       const access = ctx.access;
-      const cur = access ? access.get() : { whitelist: [], blacklist: [], whitelistEnabled: false, ownerOnlyGroupAdmin: true };
+      const cur = access ? access.get() : { whitelist: [], blacklist: [], whitelistEnabled: false, ownerOnlyGroupAdmin: true, imagesOwnerOnly: false };
       const args = ctx.args || [];
       // توحيد النص: تطبيع العربية + تحويل الشرطة السفلية لمسافة (نقبل «قائمة_السماح» و«قائمة السماح»)
       const phrase = args.map((a) => normalizeArabic(a)).join(' ').replace(/_/g, ' ').trim();
@@ -196,8 +196,32 @@ export const ownerCommands = [
         return ctx.panel('⚙️ الإعدادات', [`تفاعل الحالات: ${onOff(turnOn)}`]);
       }
 
+      if (phrase.includes(normalizeArabic('حفظ العرض'))) {
+        const turnOn = onWords.includes(last);
+        const turnOff = offWords.includes(last);
+        if (!turnOn && !turnOff) return ctx.reply('الصيغة: .اعدادات حفظ_العرض_مره_واحده تشغيل | ايقاف');
+        ctx.cfg.viewOnceAutoSave = turnOn;
+        if (typeof ctx.saveConfig === 'function') {
+          try {
+            ctx.saveConfig();
+          } catch {
+            // الحفظ غير حرج
+          }
+        }
+        return ctx.panel('⚙️ الإعدادات', [`حفظ العرض مرة واحدة تلقائيًا: ${onOff(turnOn)}`]);
+      }
+      if (phrase.startsWith(normalizeArabic('عرض الصور'))) {
+        const forOwner = ['للمالك', 'المالك', 'owner'].includes(last);
+        const forAll = ['للجميع', 'الجميع', 'الكل', 'all', 'everyone'].includes(last);
+        if (!forOwner && !forAll) return ctx.reply('الصيغة: .اعدادات عرض_الصور للجميع | للمالك');
+        access.setOption('imagesOwnerOnly', forOwner);
+        return ctx.panel('⚙️ الإعدادات', [
+          `عرض الصور المحفوظة: ${forOwner ? 'للمالك فقط 👑' : 'للجميع 👥'}`
+        ]);
+      }
+
       if (phrase && !['عرض', 'show'].includes(phrase)) {
-        return ctx.reply('الإعدادات المتاحة: قائمة_السماح | تحكم_المجموعات | الذكاء | كتم_المجموعات | تفاعل_الحالات');
+        return ctx.reply('الإعدادات المتاحة: قائمة_السماح | تحكم_المجموعات | الذكاء | كتم_المجموعات | تفاعل_الحالات | حفظ_العرض_مره_واحده | عرض_الصور');
       }
 
       // عرض لوحة الإعدادات مع أزرار تبديل سريعة
@@ -211,6 +235,8 @@ export const ownerCommands = [
           kv('كتم المجموعات', onOff(cur.muteGroups)),
           kv('تفاعل الحالات', onOff(ctx.cfg.statusReact)),
           kv('قراءة الرسائل', onOff(ctx.cfg.readReceipts)),
+          kv('حفظ العرض مرة واحدة', onOff(ctx.cfg.viewOnceAutoSave)),
+          kv('عرض الصور', cur.imagesOwnerOnly ? 'للمالك فقط 👑' : 'للجميع 👥'),
           kv('المحظورون', `${cur.blacklist.length}`),
           kv('المكتومون', `${cur.muted.length}`),
           kv('المسموحون', `${cur.whitelist.length}`),
@@ -239,6 +265,14 @@ export const ownerCommands = [
               {
                 id: `set:تفاعل_الحالات ${ctx.cfg.statusReact ? 'ايقاف' : 'تشغيل'}`,
                 title: ctx.cfg.statusReact ? 'إيقاف تفاعل الحالات' : 'تشغيل تفاعل الحالات'
+              },
+              {
+                id: `set:حفظ_العرض_مره_واحده ${ctx.cfg.viewOnceAutoSave ? 'ايقاف' : 'تشغيل'}`,
+                title: ctx.cfg.viewOnceAutoSave ? 'إيقاف حفظ العرض مرة واحدة' : 'تشغيل حفظ العرض مرة واحدة'
+              },
+              {
+                id: `set:عرض_الصور ${cur.imagesOwnerOnly ? 'للجميع' : 'للمالك'}`,
+                title: cur.imagesOwnerOnly ? 'إتاحة الصور للجميع' : 'قصر الصور على المالك'
               }
             ]
           }

@@ -12,6 +12,7 @@ import { EconomyStore } from './data/economy.js';
 import { GroupSettingsStore } from './data/groups.js';
 import { AccessStore } from './data/access.js';
 import { StickerStore } from './data/stickers.js';
+import { ImageStore } from './data/images.js';
 import { saveConfig, configForDisk } from './config.js';
 import { AIClient } from './lib/ai.js';
 import { SlidingWindowLimiter, Cooldowns } from './lib/ratelimit.js';
@@ -28,6 +29,7 @@ async function main() {
   const groups = new GroupSettingsStore({ dataDir, config: cfg });
   const access = new AccessStore({ dataDir });
   const stickers = new StickerStore({ dataDir });
+  const images = new ImageStore({ dataDir });
   // المزوّدات الاحتياطية تُمرَّر للعميل (ترجمة Google العامة وصوت Google TTS)
   const ai = new AIClient({ ...cfg.ai, image: cfg.image, providers: cfg.providers });
 
@@ -55,6 +57,7 @@ async function main() {
     groups,
     access,
     stickers,
+    images,
     ai,
     runtime,
     registry,
@@ -100,6 +103,7 @@ async function main() {
       groups.close();
       access.close();
       stickers.close();
+      images.close();
       await dashboard.close();
     } finally {
       process.exit(0);

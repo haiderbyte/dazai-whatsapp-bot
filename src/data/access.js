@@ -5,6 +5,7 @@
  *         - blacklist: أرقام أو جهات (أعضاء/مجموعات) لا يستجيب لها البوت.
  *         - whitelist: عند تفعيل «قائمة السماح» لا يستخدم البوت إلا المالك والمسموحون.
  *         - ownerOnlyGroupAdmin: أوامر إدارة المجموعة للمالك فقط (الافتراضي: نعم).
+ *         - imagesOwnerOnly: عرض الصور المحفوظة للمالك فقط (الافتراضي: للجميع).
  */
 
 import path from 'node:path';
@@ -48,7 +49,8 @@ export class AccessStore {
       muted: [],
       whitelistEnabled: false,
       ownerOnlyGroupAdmin: true,
-      muteGroups: false
+      muteGroups: false,
+      imagesOwnerOnly: false
     });
     const d = this.store.data;
     if (!Array.isArray(d.whitelist)) d.whitelist = [];
@@ -57,6 +59,7 @@ export class AccessStore {
     d.whitelistEnabled = Boolean(d.whitelistEnabled);
     d.ownerOnlyGroupAdmin = d.ownerOnlyGroupAdmin !== false;
     d.muteGroups = Boolean(d.muteGroups);
+    d.imagesOwnerOnly = Boolean(d.imagesOwnerOnly);
   }
 
   /** الإعدادات الحالية (نسخة) */
@@ -68,7 +71,8 @@ export class AccessStore {
       muted: [...d.muted],
       whitelistEnabled: d.whitelistEnabled,
       ownerOnlyGroupAdmin: d.ownerOnlyGroupAdmin,
-      muteGroups: d.muteGroups
+      muteGroups: d.muteGroups,
+      imagesOwnerOnly: d.imagesOwnerOnly
     };
   }
 
@@ -183,6 +187,11 @@ export class AccessStore {
       d.muteGroups = Boolean(value);
       this.store.markDirty();
       return { ok: true, key, value: d.muteGroups };
+    }
+    if (key === 'imagesOwnerOnly') {
+      d.imagesOwnerOnly = Boolean(value);
+      this.store.markDirty();
+      return { ok: true, key, value: d.imagesOwnerOnly };
     }
     return { ok: false, error: 'إعداد غير معروف' };
   }

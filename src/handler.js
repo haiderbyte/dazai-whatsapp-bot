@@ -10,6 +10,7 @@ import { matchPlainIntent } from './lib/plain-intents.js';
 import { extractMessageText, containsLink, sanitizeText, LruCache } from './lib/safety.js';
 import { matchOwner, senderIdentifiers, isGroupAdmin, isBotAdmin, sameUser } from './lib/permissions.js';
 import { frame, errFrame } from './lib/frames.js';
+import { extractViewOnceMedia, unwrapViewOnce } from './lib/viewonce.js';
 
 const { getContentType, downloadMediaMessage } = baileys;
 
@@ -141,13 +142,16 @@ export class MessageHandler {
     const sender = isGroup ? key.participant || msg.participant : jid;
     if (!sender) return;
     const contentInfo = getContextInfo(msg.message);
-    const quoted = contentInfo?.quotedMessage || null;
+    // الرسالة المردود عليها: نفكّ غلاف «العرض مرة واحدة» إن كانت مغلّفة
+    const quotedRaw = contentInfo?.quotedMessage || null;
+    const quoted = quotedRaw ? unwrapViewOnce(quotedRaw) : null;
+    const viewOnceMedia = extractViewOnceMedia(msg.message);
     const quotedParticipant = contentInfo?.participant || null;
     const quotedId = contentInfo?.stanzaId || null;
     const mentions = Array.isArray(contentInfo?.mentionedJid) ? contentInfo.mentionedJid : [];
 
     const text = extractMessageText(msg.message) || '';
-    if (!text && !msg.message.protocolMessage) {
+    if (!text && !viewOnceMedia && !msg.message.protocolMessage) {
       // نُخزن الوسائط الخام فقط لإمكانية التحميل كرد
       this.rawCache.set(key.id, msg.message);
       return;
@@ -188,6 +192,14 @@ export class MessageHandler {
         if (this.services.access.isMuted?.({ jid, sender })) return;
         if (isGroup && this.services.access.get().muteGroups) return;
       }
+    }
+
+    // حفظ تلقائي لوسائط «العرض مرة واحدة» لو المالك فعّل الإعداد
+    if (viewOnceMedia) {
+      if (this.cfg.viewOnceAutoSave) {
+        await this._autoSaveViewOnce({ msg, jid, sender });
+      }
+      if (!text) return; // رسالة عرض مرة واحدة بلا أمر — انتهى دورها
     }
 
     // تعليم الرسائل كمقروءة تلقائيًا إن فعّل المالك وضع القراءة
@@ -512,7 +524,14 @@ export class MessageHandler {
       replyMenuList: (spec, fallbackText) =>
         this.services.outbound.sendListSafe(jid, spec, fallbackText, { quoted: msg }),
       downloadMedia: (which = 'quoted') => self._downloadMedia({ which, msg, jid, quoted, quotedParticipant, quotedId }),
+      images: this.services.images,
       sendSticker: (buffer, opts = {}) => this.services.outbound.sendSticker(jid, buffer, { quoted: msg, ...opts }),
+      sendImage: (buffer, caption = '', mimetype = 'image/jpeg', opts = {}) =>
+        this.services.outbound.sendImage(jid, buffer, caption, mimetype, { quoted: msg, ...opts }),
+      sendVideo: (buffer, caption = '', mimetype = 'video/mp4', opts = {}) =>
+        this.services.outbound.sendVideo(jid, buffer, caption, mimetype, { quoted: msg, ...opts }),
+      sendAudio: (buffer, mimetype = 'audio/ogg', opts = {}) =>
+        this.services.outbound.sendAudio(jid, buffer, mimetype, { quoted: msg, ...opts }),
       // panel: رد مُؤطَّر بأزرار تفاعلية سريعة (أو نص إذا طال عن حد الأزرار)
       panel: (title, lines, opts = {}) => {
         // الإطار بلا تذييل باسم المطوّر: التذييل (إن وجد) سطر قصير خاص بالرد
@@ -664,11 +683,31 @@ export class MessageHandler {
     void meta;
   }
 
+  /** يحفظ وسائط «العرض مرة واحدة» تلقائيًا في مخزن الصور (إعداد المالك) */
+  async _autoSaveViewOnce({ msg, jid, sender }) {
+    const store = this.services.images;
+    if (!store) return null;
+    const info = extractViewOnceMedia(msg.message);
+    if (!info || (info.kind !== 'image' && info.kind !== 'video')) return null;
+    const dl = await this._downloadMedia({ which: 'message', msg, jid });
+    if (!dl?.buffer) return null;
+    const mimetype = String(info.media?.mimetype || (info.kind === 'video' ? 'video/mp4' : 'image/jpeg')).toLowerCase();
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+    const saved = store.save(`عرض_${stamp}`, dl.buffer, { mimetype, savedBy: sender, auto: true });
+    if (saved?.ok) {
+      this.logger?.debug?.({ name: `عرض_${stamp}`, size: dl.buffer.length }, 'حُفظت وسائط عرض مرة واحدة تلقائيًا');
+    }
+    return saved;
+  }
+
   async _downloadMedia({ which, msg, jid, quoted, quotedParticipant, quotedId }) {
-    let target = msg;
+    let target;
     if (which === 'quoted') {
       if (!quoted) return null;
-      const type = getContentType(quoted);
+      const inner = unwrapViewOnce(quoted);
+      const type = getContentType(inner);
       if (!type || !isMediaMessageType(type)) return null;
       target = {
         key: {
@@ -677,8 +716,12 @@ export class MessageHandler {
           participant: quotedParticipant || undefined,
           fromMe: false
         },
-        message: quoted
+        message: inner
       };
+    } else {
+      // رسالة «عرض مرة واحدة» المباشرة: نفكّ الغلاف قبل التنزيل
+      const inner = unwrapViewOnce(msg.message || {});
+      target = { ...msg, message: inner };
     }
     const type = getContentType(target.message || {});
     const media = type ? target.message[type] : null;

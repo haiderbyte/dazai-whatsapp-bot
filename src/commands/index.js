@@ -8,6 +8,8 @@
  * (ليكون «.المطور» متاحًا للجميع)، و«.قول» في src/plugins/quotes.js.
  * ملاحظة 1.7.0: أوامر Stellar في src/plugins/downloads.js.
  * ملاحظة 1.8.0: الإضافات في src/plugins/extras.js.
+ * ملاحظة 1.9.0: الصور و«العرض مرة واحدة» في src/plugins/images.js،
+ *               والإضافات المستوحاة من مستودعين عربيين في src/plugins/plus.js.
  */
 
 import { normalizeArabic } from '../lib/text.js';
@@ -24,6 +26,8 @@ import { ownerCommands } from '../plugins/owner.js';
 import { aboutCommands } from '../plugins/about.js';
 import { quoteCommands } from '../plugins/quotes.js';
 import { extrasCommands } from '../plugins/extras.js';
+import { imageCommands } from '../plugins/images.js';
+import { plusCommands } from '../plugins/plus.js';
 
 /**
  * يبني السجل من كل الأوامر (مع إمكانية تمرير أوامر إضافية للاختبارات).
@@ -45,6 +49,8 @@ export function buildRegistry(extraCommands = []) {
     ...aboutCommands,
     ...quoteCommands,
     ...extrasCommands,
+    ...imageCommands,
+    ...plusCommands,
     ...extraCommands
   ];
   const byName = new Map();
