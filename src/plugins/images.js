@@ -13,7 +13,7 @@
 
 import { DIVIDER, kv } from '../lib/frames.js';
 import { formatNumber, normalizeArabic, truncate } from '../lib/text.js';
-import { mediaTypeOf } from '../lib/viewonce.js';
+import { mediaTypeOf, isViewOnceWrapper } from '../lib/viewonce.js';
 
 /** هل يسمح المالك لغير المالك بعرض الصور المحفوظة؟ (الافتراضي: نعم) */
 export function canViewSavedImages(ctx) {
@@ -46,6 +46,15 @@ function defaultMime(kind) {
   return 'image/jpeg';
 }
 
+/** نص خطأ واضح لفشل تنزيل وسائط «العرض مرة واحدة» (منتهية أو سبق فتحها) */
+export function mediaDownloadErrorText(media, fallback = 'تعذّر تنزيل الوسائط — جرّب ترد عليها ثاني.') {
+  if (media?.tooBig) return 'حجم الملف كبير، ما أقدر أنزّله.';
+  if (media?.error === 'expired' || media?.error === 'failed') {
+    return 'الوسائط انتهت صلاحيتها أو ما نزلت — رد على الرسالة بسرعة قبل ما تنفتح.';
+  }
+  return fallback;
+}
+
 /** يرسل وسائط محفوظة كنوعها العادي (صورة/فيديو/صوت/ملصق) */
 async function sendStoredMedia(ctx, media, caption = '') {
   const mimetype = String(media.mimetype || '').toLowerCase();
@@ -67,13 +76,19 @@ export const imageCommands = [
       if (!ctx.quoted) {
         return ctx.reply('ردّ على صورة أو فيديو «العرض مرة واحدة» واكتب: .شوف');
       }
+      const quotedSource = ctx.quotedRaw || ctx.quoted;
       const kind = mediaTypeOf(ctx.quoted);
       if (!kind || kind === 'document' || kind === 'sticker') {
+        if (isViewOnceWrapper(quotedSource)) {
+          return ctx.reply('الوسائط انتهت صلاحيتها أو ما نزلت — رد على الرسالة بسرعة قبل ما تنفتح.');
+        }
         return ctx.reply('الرسالة المردود عليها ما فيها صورة أو فيديو أقدر أعرضه.');
       }
       const media = await ctx.downloadMedia('quoted');
       if (!media?.buffer) {
-        return ctx.reply(media?.tooBig ? 'حجم الملف كبير، ما أقدر أنزّله.' : 'تعذّر تنزيل الوسائط — جرّب ترد عليها ثاني.');
+        return ctx.reply(
+          mediaDownloadErrorText(media, 'تعذّر تنزيل الوسائط — الوسائط انتهت صلاحيتها أو ما نزلت، رد على الرسالة بسرعة.')
+        );
       }
       const raw = ctx.quoted?.[`${kind}Message`] || {};
       const mimetype = String(raw.mimetype || defaultMime(kind)).toLowerCase();
@@ -103,7 +118,9 @@ export const imageCommands = [
       }
       const media = await ctx.downloadMedia('quoted');
       if (!media?.buffer) {
-        return ctx.reply(media?.tooBig ? 'حجم الملف كبير، ما أقدر أحفظه.' : 'تعذّر تنزيل الصورة.');
+        return ctx.reply(
+          mediaDownloadErrorText(media, 'تعذّر تنزيل الصورة — الوسائط انتهت صلاحيتها أو ما نزلت، رد على الرسالة بسرعة.')
+        );
       }
       const raw = ctx.quoted?.[`${kind}Message`] || {};
       const mimetype = String(raw.mimetype || defaultMime(kind)).toLowerCase();
