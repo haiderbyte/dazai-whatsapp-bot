@@ -11,6 +11,10 @@ export const COMMAND_EMOJIS = {
   help: '📖',
   ping: '⚡',
   connected: '📡',
+  mynumber: '📱',
+  quote: '💬',
+  whatsnew: '🆕',
+  again: '🔁',
   // ألعاب
   rps: '✊',
   quiz: '🧠',
@@ -115,6 +119,8 @@ export const COMMAND_EMOJIS = {
   githubSearch: '🐙',
   // مالك
   developer: '👑',
+  devCommands: '👑',
+  personality: '🎭',
   update: '🔄',
   restart: '♻️',
   settings: '⚙️',
