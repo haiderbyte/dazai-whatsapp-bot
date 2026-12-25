@@ -5,7 +5,7 @@
  *         ويحتفظ بآخر نص لكل محادثة ليستخدمه أمر «.إعادة»، ويوفر بديلًا
  *         نصيًا مزخرفًا إذا فشلت الأزرار أو القوائم التفاعلية.
  */
-import { buildButtonsContent, buildListContent, buttonsToText, listToText } from './buttons.js';
+import { buildButtonsContent, buildListContent, buildInteractiveButtonsContent, buttonsToText, listToText } from './buttons.js';
 import { sanitizeText } from './safety.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -119,6 +119,43 @@ export class Outbound {
       }
       return last;
     }
+  }
+
+  /**
+   * قائمة رئيسية برسالة واحدة: صورة + نص + أزرار تفاعلية.
+   * لو فشل الإرسال التفاعلي نرسل صورة واحدة بكابشن مختصر (بلا رسالة ثانية).
+   */
+  async sendMenuInteractive(jid, spec, opts = {}) {
+    const fallbackCaption = String(spec.fallbackCaption || spec.body || '').trim();
+    let content = null;
+    try {
+      content = buildInteractiveButtonsContent({
+        image: spec.imageBuffer || null,
+        imageUrl: spec.imageUrl || null,
+        body: spec.body,
+        footer: spec.footer,
+        buttons: spec.buttons
+      });
+    } catch (err) {
+      this.logger?.warn?.({ err: err?.message }, 'فشل بناء القائمة التفاعلية');
+    }
+    if (content) {
+      try {
+        const res = await this.send(jid, content, opts);
+        this._remember(jid, spec.body);
+        return res;
+      } catch (err) {
+        this.logger?.warn?.({ err: err?.message }, 'فشل إرسال القائمة التفاعلية، نرسل صورة واحدة');
+      }
+    }
+    if (spec.imageBuffer) {
+      try {
+        return await this.sendImage(jid, spec.imageBuffer, fallbackCaption, spec.imageMimetype || 'image/jpeg', opts);
+      } catch {
+        // نجرب النص
+      }
+    }
+    return this.sendText(jid, fallbackCaption || spec.body || 'القائمة', opts);
   }
 
   async sendImage(jid, buffer, caption = '', mimetype = 'image/png', opts = {}) {
