@@ -6,6 +6,7 @@
  *         نصيًا مزخرفًا إذا فشلت الأزرار أو القوائم التفاعلية.
  */
 import { buildButtonsContent, buildListContent, buildInteractiveButtonsContent, buttonsToText, listToText } from './buttons.js';
+import { buildContactContent } from './contact.js';
 import { sanitizeText } from './safety.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -183,6 +184,18 @@ export class Outbound {
   /** يرسل ملصقًا (webp) — يُستخدم في أوامر حفظ/إرسال الملصقات */
   async sendSticker(jid, buffer, opts = {}) {
     return this.send(jid, { sticker: buffer, mimetype: 'image/webp' }, opts);
+  }
+
+  /** يرسل بطاقة جهة اتصال (vCard) بصيغة رسالة contacts */
+  async sendContact(jid, contact = {}, opts = {}) {
+    const content = buildContactContent(contact);
+    try {
+      this._remember(jid, `👤 جهة اتصال: ${content.contacts.displayName}`);
+      return await this.send(jid, content, opts);
+    } catch (err) {
+      this.logger?.warn?.({ err: err?.message }, 'فشل إرسال جهة الاتصال، نرجع للنص');
+      return this.sendText(jid, `👤 ${content.contacts.displayName}\n${contact.phone || ''}`.trim(), opts);
+    }
   }
 
   async typing(jid) {
