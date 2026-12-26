@@ -1,8 +1,8 @@
 /**
  * ملف: test/image-search.test.js
- * اختبارات 1.10.10: أمر «.صور <كلمة>» (بحث الصور عبر Dazai API) —
- *                  التسجيل والأسماء، إرسال أول صورة مع التعليق،
- *                  قائمة النتائج الباقية، وحالات الخطأ وعدم وجود نتائج.
+ * اختبارات 1.10.10/1.10.11: أمر «.صور <كلمة>» —
+ *   التسجيل والأسماء، جرّب Stellar أولًا ثم ويكيميديا، إرسال أول صورة
+ *   مع التعليق، قائمة النتائج الباقية، وحالات الخطأ وعدم وجود نتائج.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -92,17 +92,30 @@ test('أمر .صور مسجل و«صور» للبحث و«صوري» للصور 
   assert.equal(reg.resolveCommandText('صوري').command.id, 'images');
 });
 
-test('.صور يرسل أول صورة مع تعليق عربي ثم قائمة بالباقي', async () => {
+test('أوامر Stellar الجديدة مسجّلة بأسماء قصيرة بلا تعارض', () => {
+  const reg = buildRegistry();
+  for (const name of ['برات', 'دمج', 'سكرين', 'كلم', 'غنا', 'ستكر', 'كيو']) {
+    assert.ok(reg.findByName(name), `الأمر ${name} غير مسجل`);
+  }
+  assert.equal(reg.findByName('كيوار').id, 'qr');
+  assert.equal(reg.findByName('صوت').id, 'tts');
+});
+
+test('.صور يجرّب Stellar أولًا ثم ويكيميديا ويرسل أول صورة مع الباقي', async () => {
   const urls = [];
   const { ctx, calls } = makeCtx({
     rest: 'قطة',
     fetchImpl: fakeSearch(THREE, urls)
   });
   await runImageSearch(ctx);
-  assert.equal(urls.length, 1);
-  assert.ok(urls[0].url.includes('/api/img/search?'));
+  // 1.10.11: أول طلب إلى Stellar (بحث صور جوجل)، ثم البديل ويكيميديا
+  assert.equal(urls.length, 2);
+  assert.ok(urls[0].url.includes('/api/img/gsearch?'));
   assert.ok(urls[0].url.includes('q=%D9%82%D8%B7%D8%A9'));
-  assert.ok(urls[0].url.includes('n=5'));
+  const fallback = urls.find((u) => u.url.includes('/api/img/search?'));
+  assert.ok(fallback, 'لم يُطلب البديل ويكيميديا');
+  assert.ok(fallback.url.includes('q=%D9%82%D8%B7%D8%A9'));
+  assert.ok(fallback.url.includes('n=5'));
   const send = calls.find((c) => c.type === 'send');
   assert.ok(send, 'لم تُرسل الصورة الأولى');
   assert.equal(send.content.image.url, 'https://thumb.wikimedia.org/cat.jpg');
@@ -114,6 +127,36 @@ test('.صور يرسل أول صورة مع تعليق عربي ثم قائمة 
   assert.ok(panel.lines.some((l) => l.includes('Cat with lizard')));
   assert.ok(panel.lines.some((l) => l.includes('https://commons.wikimedia.org/wiki/File:Sleeping_cat.png')));
   assert.equal(panel.opts.buttons[0].id, 'cmd:menu');
+});
+
+test('.صور يرسل صورة Stellar مباشرة بلا طلب البديل', async () => {
+  const urls = [];
+  const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xdb, 0x00, 0x01]);
+  const { ctx, calls } = makeCtx({
+    rest: 'قطة',
+    fetchImpl: async (url) => {
+      urls.push({ url });
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => 'image/jpeg' },
+        async arrayBuffer() {
+          return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+        },
+        async json() {
+          return {};
+        }
+      };
+    }
+  });
+  await runImageSearch(ctx);
+  assert.equal(urls.length, 1);
+  assert.ok(urls[0].url.includes('/api/img/gsearch?'));
+  const send = calls.find((c) => c.type === 'send');
+  assert.ok(send, 'لم تُرسل صورة Stellar');
+  assert.ok(Buffer.isBuffer(send.content.image));
+  assert.ok(send.content.caption.includes('قطة'));
+  assert.equal(calls.filter((c) => c.type === 'panel').length, 0);
 });
 
 test('.صور بصورة واحدة يرسل الصورة فقط بلا قائمة إضافية', async () => {
@@ -140,9 +183,9 @@ test('.صور بلا نتائج يرجع رسالة واضحة', async () => {
     fetchImpl: fakeSearch([])
   });
   await runImageSearch(ctx);
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].type, 'panel');
-  assert.ok(calls[0].lines.some((l) => l.includes('zzzzzz')));
+  const panel = calls.find((c) => c.type === 'panel');
+  assert.ok(panel, 'لم تُرسل لوحة بلا نتائج');
+  assert.ok(panel.lines.some((l) => l.includes('zzzzzz')));
 });
 
 test('.صور عند خطأ API أو فشل الشبكة يرد بخطأ عربي', async () => {
