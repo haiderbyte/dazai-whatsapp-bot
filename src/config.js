@@ -13,6 +13,10 @@ import { DEFAULT_MENU_IMAGE } from './lib/menu-image.js';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+/** رقم المالك الافتراضي (بصيغة دولية بأرقام لاتينية) — يُستخدم إذا كانت قائمة المالكين فارغة */
+export const DEFAULT_OWNERS = Object.freeze(['967778668253']);
+
+
 export function loadEnv(root = ROOT) {
   try {
     // Node 20.12+ / 22 / 24: يقرأ .env دون أي حزمة خارجية
@@ -102,9 +106,11 @@ export function validateConfig(cfg) {
       ? DEFAULT_MENU_IMAGE
       : String(cfg.menuImage).trim().slice(0, 300);
 
-  // المالكون: نقبل أي صيغة (+967…، 967…، 00967…، أرقام عربية) ونخزّن الأرقام فقط
+  // المالكون: نقبل أي صيغة عند القراءة (+967…، 967…، 00967…، أرقام عربية)
+  // ونخزّنها دائمًا أرقامًا لاتينية بصيغة دولية (967...)؛ وإن كانت فارغة فالمالك الافتراضي محمد
   if (!Array.isArray(cfg.owners)) cfg.owners = [];
   cfg.owners = [...new Set(cfg.owners.map((o) => canonicalPhone(o)).filter((o) => o.length >= 6 && o.length <= 16))];
+  if (cfg.owners.length === 0) cfg.owners = [...DEFAULT_OWNERS];
 
   // شخصية البوت (تحددها «.شخصيه» من المالك وتُضاف لتعليمات الذكاء)
   cfg.personality = String(cfg.personality || '').slice(0, 300);

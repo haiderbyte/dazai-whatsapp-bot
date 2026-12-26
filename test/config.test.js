@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { deepMerge, validateConfig, redactConfig } from '../src/config.js';
 
 test('دمج الإعدادات المتداخل', () => {
@@ -75,4 +78,25 @@ test('إعداد صورة القائمة: افتراضي assets/menu.jpg وقي�
   assert.equal(custom.menuImage, 'img/header.png');
   const off = validateConfig({ ai: { baseUrl: 'https://example.com' }, menuImage: '' });
   assert.equal(off.menuImage, '');
+});
+
+test('المالك الافتراضي 967778668253 والقراءة العربية تتحول للتخزين اللاتيني', () => {
+  const def = validateConfig({ ai: { baseUrl: 'https://example.com' } });
+  assert.deepEqual(def.owners, ['967778668253']);
+
+  const mixed = validateConfig({
+    ai: { baseUrl: 'https://example.com' },
+    owners: [
+      '+٩٦٧ ٧٧٨ ٦٦٨ ٢٥٣',
+      '٠٠٩٦٧٧٧٨٦٦٨٢٥٣',
+      ' 967778668253 ',
+      '967778668253:12@s.whatsapp.net'
+    ]
+  });
+  assert.deepEqual(mixed.owners, ['967778668253']);
+
+  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const example = JSON.parse(fs.readFileSync(path.join(root, 'config', 'config.example.json'), 'utf8'));
+  assert.deepEqual(example.owners, ['967778668253']);
+  assert.ok(example.owners.every((o) => /^[0-9]+$/.test(o)), 'المالكون يُخزَّنون أرقامًا لاتينية فقط');
 });

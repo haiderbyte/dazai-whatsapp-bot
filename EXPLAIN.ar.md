@@ -45,7 +45,7 @@ JavaScript (Node.js 22.13+، ESM) + Baileys 7.3.0+. كل أمر ملف plugin ف
 | `groups.json` | `groups.<groupJid>` | `welcome`، `welcomeText` (≤300، `{name}`)، `antilink`، `antilinkAction` (`delete|warn|kick`)، `warnsToKick` (1-10)، `revealDeleted` |
 | `access.json` | الجذر | `whitelist[]` أرقام/جهات، `blacklist[]`، `whitelistEnabled`، `ownerOnlyGroupAdmin` |
 | `stickers.json` | `stickers.<key>` | `name`، `savedBy`، `mimetype`، `at`، `updatedAt`، `size` (≤900KB)، `data` base64؛ الحد 80 ملصقًا |
-| `config/config.json` | الجذر | `botName`، `prefixes`، `owners`، `phone`، `ai.*`، `image.*`، `economy.*` (`dailyCooldownMs`, `mineCooldownMs`, `gemValue`, `sellRate`…)، `groups.defaults.*`، `limits.*`، `dashboard.*` |
+| `config/config.json` | الجذر | `botName`، `prefixes`، `owners` (افتراضيًا `967778668253` بصيغة دولية لاتينية)، `phone`، `ai.*`، `image.*`، `economy.*` (`dailyCooldownMs`, `mineCooldownMs`, `gemValue`, `sellRate`…)، `groups.defaults.*`، `limits.*`، `dashboard.*` |
 | `session/baileys.db` | SQLite (Baileys) | مفاتيح الجلسة والاعتماد — لا تعدّلها ولا تشاركها |
 
 ## 5) الصلاحيات والأمان

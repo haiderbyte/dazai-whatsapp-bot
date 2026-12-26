@@ -96,3 +96,24 @@ test('أنواع المعرّفات وإخفاء الرقم', () => {
   assert.ok(!masked.includes(PHONE));
   assert.ok(masked.endsWith('8253'));
 });
+
+test('كشف المالك من كل الصيغ المطلوبة والمقارنة دايمًا بالأرقام اللاتينية الدولية', () => {
+  const formats = [
+    '967778668253',
+    '+967778668253',
+    '00967778668253',
+    '٩٦٧٧٧٨٦٦٨٢٥٣',
+    '٠٠٩٦٧٧٧٨٦٦٨٢٥٣',
+    '۹۶۷۷۷۸۶۶۸۲۵۳',
+    '967 778 668 253',
+    '+٩٦٧ ٧٧٨ ٦٦٨ ٢٥٣',
+    '967778668253@s.whatsapp.net',
+    '967778668253:12@s.whatsapp.net'
+  ];
+  for (const f of formats) {
+    assert.equal(isOwner(['967778668253'], [f]), true, `فشل القبول: ${f}`);
+    assert.equal(isOwner([f], ['967778668253@s.whatsapp.net']), true, `فشل التطبيع: ${f}`);
+  }
+  assert.equal(canonicalPhone('٠٠٩٦٧٧٧٨٦٦٨٢٥٣'), PHONE);
+  assert.equal(canonicalPhone('+٩٦٧٧٧٨٦٦٨٢٥٣:7@s.whatsapp.net'), PHONE);
+});
