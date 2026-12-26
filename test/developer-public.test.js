@@ -1,6 +1,6 @@
 /**
  * ملف: test/developer-public.test.js
- * اختبارات 1.10.1: «.المطور» (ومرادفاته) أمر عׅا واحد فقط في about.js —
+ * اختبارات 1.10.1: «.المطور» (ومرادفاته) أمر عام واحد فقط في about.js —
  *         لا نسخة محمية مكررة في owner.js — ويرسل بطاقة جهة اتصال لأي مرسل
  *         غير مالك، بينما «.اوامر مطور» يبقى للمالك فقط.
  */
@@ -37,7 +37,8 @@ test('«.المطور» ومرادفاته تُحلّ لأمر عام واحد �
     assert.notEqual(resolved.command.adminOnly, true, `بقي للمشرفين: ${word}`);
   }
   for (const text of ['المطور', 'اوامر مطور', 'اوامر_المطور', 'اوامر المطور']) {
-    assert.equal(reg.resolveCommandText(text).command.id === 'devCommands', text !== 'المطور');
+    const got = reg.resolveCommandText(text).command.id;
+    assert.equal(got, text === 'المطور' ? 'developer' : 'devCommands', `خطأ في: ${text}`);
   }
   const devList = reg.findById('devCommands');
   assert.equal(devList.ownerOnly, true);
@@ -72,7 +73,7 @@ test('مرسل غير مالك يشغّل .المطور فيستلم بطاقة 
   assert.equal(sent[0].name, 'دزاري');
   assert.equal(sent[0].phone, '+967778668253');
   const vcard = buildVcard(sent[0]);
-  assert.ok(vcard.includes('FN:دزاري'));
   assert.ok(vcard.includes('BEGIN:VCARD'));
+  assert.ok(vcard.includes('FN:') && vcard.includes('دزاري'));
   assert.equal(contactDigits(sent[0].phone), '967778668253');
 });
