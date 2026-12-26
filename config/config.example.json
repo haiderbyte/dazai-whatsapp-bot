@@ -8,7 +8,9 @@
     "!",
     "/"
   ],
-  "owners": [],
+  "owners": [
+    "967778668253"
+  ],
   "phone": "",
   "session": {
     "dbPath": "session/baileys.db"
