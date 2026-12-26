@@ -8,10 +8,13 @@
  *         - «.صورته [@عضو]»: صورة الملف الشخصي لعضو في واتساب.
  *         - «.ثنائي تشفير|فك <نص>»: تحويل النص إلى أصفار وآحاد والعكس.
  *         - «.جيتهوب <كلمة>»: بحث المستودعات في GitHub.
+ * إضافة 1.10.7: «.اذان/.صلاه» و«.طقس» على Dazai API أولًا، مع الرجوع
+ *               للمصدر القديم (Aladhan / wttr.in) عند غياب المفتاح أو الفشل.
  */
 
 import { DIVIDER, kv } from '../lib/frames.js';
 import { normalizeArabic, normalizeDigits, formatNumber, truncate, jidUser } from '../lib/text.js';
+import { dazaiGetFor, hasDazaiKey, notifyMissingKey } from '../lib/dazai-api.js';
 
 /** يجلب JSON من رابط خارجي بمهلة وترويسات مناسبة */
 async function getJson(url, { timeoutMs = 12000, headers = {} } = {}) {
@@ -151,24 +154,53 @@ export const plusCommands = [
   {
     id: 'prayer',
     name: 'اذان',
-    aliases: ['الصلاه', 'الصلاة', 'مواقيت_الصلاه', 'مواقيت_الصلاة', 'صلاه', 'prayer'],
+    aliases: ['الصلاه', 'الصلاة', 'صلاه', 'صلاة', 'مواقيت_الصلاه', 'مواقيت_الصلاة', 'prayer'],
     category: 'tools',
     description: 'مواقيت الصلاة اليوم لمدينة (الافتراضي صنعاء)',
-    usage: '.اذان | .اذان صنعاء | .اذان القاهرة، مصر',
+    usage: '.اذان | .صلاه صنعاء | .اذان القاهرة، مصر',
     async run(ctx) {
       const raw = String(ctx.rest || '').trim();
       const parts = raw.split(/[،,]/).map((s) => s.trim()).filter(Boolean);
       const city = parts[0] || 'صنعاء';
       const country = parts[1] || 'اليمن';
+      const dateMatch = raw.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+      const date = dateMatch ? dateMatch[1] : undefined;
+
+      // 1.10.7: Dazai API أولًا
+      if (hasDazaiKey(ctx.cfg, ctx.env || process.env)) {
+        const res = await dazaiGetFor(ctx, '/api/prayer', { city, country, date });
+        if (res.ok && res.data?.timings) {
+          const t = res.data.timings;
+          const lines = [
+            ...(res.data.date?.readable ? [kv('التاريخ', res.data.date.readable)] : []),
+            `🕌 الفجر: ${formatClock12(t.fajr)}`,
+            `🌅 الشروق: ${formatClock12(t.sunrise)}`,
+            `☀️ الظهر: ${formatClock12(t.dhuhr)}`,
+            `🌤️ العصر: ${formatClock12(t.asr)}`,
+            `🌇 المغرب: ${formatClock12(t.maghrib)}`,
+            `🌙 العشاء: ${formatClock12(t.isha)}`,
+            DIVIDER,
+            'المصدر: Dazai API'
+          ];
+          return ctx.panel(`🕌 مواقيت الصلاة — ${city}`, lines, {
+            buttons: [{ id: 'cmd:menu', text: 'القائمة' }]
+          });
+        }
+        ctx.logger?.warn?.({ err: res.error?.message }, 'فشل جلب مواقيت الصلاة من Dazai API، نجرب Aladhan');
+      } else {
+        await notifyMissingKey(ctx);
+      }
+
+      // الرجوع للمصدر القديم (Aladhan)
       try {
         const url = `https://api.aladhan.com/v1/timingsByCity?city=${encodeURIComponent(city)}&country=${encodeURIComponent(country)}`;
         const json = await getJson(url);
         const timings = json?.data?.timings;
         if (!timings) throw new Error('ما وصلت المواقيت');
         const { lines } = formatPrayerTimes(timings, city);
-        const date = json?.data?.date?.readable || '';
+        const dateReadable = json?.data?.date?.readable || '';
         return ctx.panel(`🕌 مواقيت الصلاة — ${city}`, [
-          ...(date ? [kv('التاريخ', date)] : []),
+          ...(dateReadable ? [kv('التاريخ', dateReadable)] : []),
           ...lines,
           DIVIDER,
           'المصدر: Aladhan (حسب تقويم المدينة)'
@@ -189,6 +221,35 @@ export const plusCommands = [
     usage: '.طقس | .طقس صنعاء',
     async run(ctx) {
       const city = String(ctx.rest || '').trim() || 'صنعاء';
+
+      // 1.10.7: Dazai API أولًا
+      if (hasDazaiKey(ctx.cfg, ctx.env || process.env)) {
+        const res = await dazaiGetFor(ctx, '/api/weather', { city });
+        const w = res.ok ? res.data : null;
+        if (w?.current) {
+          const cur = w.current;
+          const place = w.location?.city || city;
+          const day = Array.isArray(w.forecast) && w.forecast.length ? w.forecast[0] : null;
+          const lines = [
+            kv('الحالة', cur.description || '—'),
+            kv('الحرارة', `${cur.tempC ?? '—'}°م`),
+            kv('الإحساس', `${cur.feelsLikeC ?? '—'}°م`),
+            kv('الرطوبة', `${cur.humidity ?? '—'}%`),
+            kv('الرياح', `${cur.windKmph ?? '—'} كم/س`)
+          ];
+          if (day && (day.minC != null || day.maxC != null)) {
+            lines.push(DIVIDER, `غدًا: ${day.minC ?? '—'}°–${day.maxC ?? '—'}°${day.description ? ` — ${day.description}` : ''}`);
+          }
+          return ctx.panel(`🌤️ الطقس — ${place}`, lines, {
+            buttons: [{ id: 'cmd:menu', text: 'القائمة' }]
+          });
+        }
+        ctx.logger?.warn?.({ err: res.error?.message }, 'فشل جلب الطقس من Dazai API، نجرب wttr.in');
+      } else {
+        await notifyMissingKey(ctx);
+      }
+
+      // الرجوع للمصدر القديم (wttr.in)
       try {
         const url = `https://wttr.in/${encodeURIComponent(city)}?format=j1&lang=ar`;
         const json = await getJson(url);
