@@ -1,19 +1,20 @@
 /**
  * ملف: src/plugins/downloads.js
- * الوظيفة: أوامر تحميل الوسائط من تيك توك وإنستغرام وبينترست عبر مزوّد
- *         Stellar Labs (src/lib/providers.js): .تيك | .انستا | .بينترست،
- *         مع كشف المنصّة تلقائيًا من الرابط لأمر .تحميل، وإرسال أول فيديو
- *         (أو مستند عند فشل الفيديو) ثم الصور، ورسائل عربية واضحة للأخطاء.
- * إضافة 1.10.7: تيك توك يروح أولًا إلى Dazai API (/api/dl/tiktok) إن وُجد
- *               المفتاح DAZAI_API_KEY، وإلا يرجع لمزوّد Stellar القديم.
+ * الوظيفة: أوامر التحميل بلا أي مفتاح API خارجي:
+ *   - تيك توك: Dazai API (/api/dl/tiktok) ثم TikWM العامة مباشرة كبديل.
+ *   - يوتيوب: p.oceansaver.in (طريقة ytdown المنقولة من LoliBot-MD — بلا مفتاح).
+ *   - بينترست: Pinterest resource endpoint (طريقة pinterest من LoliBot-MD — بلا مفتاح).
+ *   - إنستغرام: siputzx igdl العامة (طريقة downloadAttempts من LoliBot-MD — بلا مفتاح).
+ * كل المصادر مجانية وبلا مفاتيح، مع رسائل عربية واضحة عند الفشل.
+ * (المصادر مذكورة في CREDITS.md)
  */
 
 import { errFrame } from '../lib/frames.js';
 import { truncate } from '../lib/text.js';
-import { dazaiErrorText, dazaiGetFor, hasDazaiKey, notifyMissingKey } from '../lib/dazai-api.js';
+import { dazaiErrorText, dazaiGetFor } from '../lib/dazai-api.js';
 
-/** منصّات Stellar المدعومة في أوامر التحميل */
-export const STELLAR_CMD_PLATFORMS = ['tiktok', 'instagram', 'pinterest'];
+/** المنصّات التي يتولاها هذا الملف محليًا بلا مفاتيح (للتوافق مع tools.js) */
+export const STELLAR_CMD_PLATFORMS = ['tiktok', 'instagram', 'pinterest', 'youtube'];
 
 /** أسماء المنصّات بالعربية */
 export const PLATFORM_LABELS = {
@@ -24,10 +25,11 @@ export const PLATFORM_LABELS = {
   facebook: 'فيسبوك'
 };
 
-/**
- * يكتشف المنصّة من الرابط: tiktok | instagram | pinterest | youtube |
- * facebook أو null إذا الرابط غير معروف.
- */
+/** مهلة كل طلب خارجي */
+const TIMEOUT_MS = 15000;
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+
+/** يكتشف المنصّة من الرابط */
 export function detectPlatform(url) {
   const u = String(url ?? '').toLowerCase();
   if (/(?:tiktok\.com|vm\.tiktok\.com|vt\.tiktok\.com|douyin\.com)/.test(u)) return 'tiktok';
@@ -38,23 +40,56 @@ export function detectPlatform(url) {
   return null;
 }
 
-/** رسالة عربية واضحة حسب رمز خطأ المزوّد */
+/** رسالة عربية واضحة حسب رمز الخطأ */
 export function downloadErrorMessage(err) {
   const code = err?.code;
-  if (code === 'missing_key') return 'مفتاح Stellar (STELLAR_KEY) غير مضبوط. أضفه في ملف .env ثم أعد تشغيل البوت.';
   if (code === 'timeout') return 'خدمة التحميل تأخرت وما ردّت. جرّب بعد شوي.';
   if (code === 'http') return 'خدمة التحميل ردّت بخطأ. يمكن الرابط مو صحيح أو الخدمة متوقفة مؤقتًا.';
   if (code === 'empty' || code === 'no_media') return 'ما لقيت وسائط في هذا الرابط.';
   if (code === 'network') return 'تعذّر الاتصال بخدمة التحميل. تحقّق من الإنترنت.';
-  if (code === 'no_provider' || code === 'providers_disabled') return 'خدمة التحميل غير متاحة حاليًا.';
   if (code === 'bad_input') return 'اكتب رابطًا صحيحًا.';
   return 'تعذّر تنزيل هذا الرابط حاليًا، جرّب رابطًا آخر أو بعد شوي.';
 }
 
-/** يرسل وسائط Stellar: أول فيديو (أو مستند عند الفشل) ثم الصور */
-async function sendStellarMedia(ctx, out, platform) {
+/** طلب JSON مع مهلة وتحويل الأخطاء لرموز موحّدة */
+async function fetchJson(url, { headers = {}, fetchImpl = fetch, timeoutMs = TIMEOUT_MS } = {}) {
+  let res;
+  try {
+    res = await fetchImpl(url, {
+      headers: { accept: 'application/json', 'user-agent': UA, ...headers },
+      signal: typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(timeoutMs) : undefined
+    });
+  } catch (err) {
+    const name = err?.name || '';
+    if (name === 'TimeoutError' || name === 'AbortError') {
+      const e = new Error('timeout');
+      e.code = 'timeout';
+      throw e;
+    }
+    const e = new Error('network');
+    e.code = 'network';
+    throw e;
+  }
+  if (!res.ok) {
+    const e = new Error(`http_${res.status}`);
+    e.code = 'http';
+    e.status = res.status;
+    throw e;
+  }
+  try {
+    return await res.json();
+  } catch {
+    const e = new Error('bad_json');
+    e.code = 'empty';
+    throw e;
+  }
+}
+
+/** يرسل الوسائط المستخرجة: فيديو أولًا ثم الصور */
+async function sendMedia(ctx, out, platform) {
   const label = PLATFORM_LABELS[platform] || platform;
   const caption = `📥 ${label}${out.title ? ` — ${truncate(out.title, 80)}` : ''}`;
+  const images = Array.isArray(out.images) ? out.images.filter(Boolean) : [];
   let sent = 0;
 
   if (out.video) {
@@ -66,7 +101,7 @@ async function sendStellarMedia(ctx, out, platform) {
       );
       sent += 1;
     } catch (err) {
-      ctx.logger?.warn?.({ err: err?.message }, 'فشل إرسال الفيديو، نجرب كمستند');
+      ctx.logger?.warn?.({ err: err?.message }, 'فشل إرسال فيديو التحميل');
       try {
         await ctx.outbound.send(
           ctx.jid,
@@ -75,20 +110,12 @@ async function sendStellarMedia(ctx, out, platform) {
         );
         sent += 1;
       } catch (e2) {
-        ctx.logger?.warn?.({ err: e2?.message }, 'فشل إرسال المستند');
+        ctx.logger?.warn?.({ err: e2?.message }, 'فشل إرسال مستند التحميل');
       }
-    }
-  } else if (out.audio) {
-    try {
-      await ctx.outbound.send(ctx.jid, { audio: { url: out.audio }, mimetype: 'audio/mpeg' }, { quoted: ctx.msg });
-      sent += 1;
-    } catch (err) {
-      ctx.logger?.warn?.({ err: err?.message }, 'فشل إرسال الصوت');
     }
   }
 
-  const images = Array.isArray(out.images) ? out.images.slice(0, 5) : [];
-  for (let i = 0; i < images.length; i += 1) {
+  for (let i = 0; i < images.length && i < 10; i += 1) {
     try {
       const content = { image: { url: images[i] }, caption: sent === 0 && i === 0 ? caption : undefined };
       await ctx.outbound.send(ctx.jid, content, { quoted: ctx.msg });
@@ -107,45 +134,196 @@ async function sendStellarMedia(ctx, out, platform) {
   return null;
 }
 
+// ---------------------------------------------------------------------------
+// تيك توك: Dazai API أولًا ثم TikWM العامة
+// ---------------------------------------------------------------------------
+
 /**
- * تحميل تيك توك عبر Dazai API الخاص بالمالك (/api/dl/tiktok).
- * يرسل الفيديو من رابط data.video، ولول فشل الإرسال يرسله كمستند ثم كنص رابط.
+ * تحميل تيك توك عبر Dazai API (/api/dl/tiktok) — بلا مفتاح.
+ * يرجع null إذا أرسل الفيديو، أو كائن الخطأ إذا فشل (ليجرب TikWM).
  */
 export async function runDazaiTiktok(ctx, link) {
   await ctx.outbound?.typing?.(ctx.jid);
   const res = await dazaiGetFor(ctx, '/api/dl/tiktok', { url: link });
   if (!res.ok || !res.data?.video) {
-    ctx.logger?.warn?.({ err: res.error?.message }, 'فشل تحميل تيك توك من Dazai API');
-    return ctx.reply(errFrame(dazaiErrorText(res.error), 'تحميل'));
+    ctx.logger?.warn?.({ err: res.error?.message }, 'فشل تحميل تيك توك من Dazai API، نجرب TikWM');
+    return res.error || { code: 'empty', message: 'ما لقيت فيديو' };
   }
   const d = res.data;
-  const caption = `🎵 تيك توك${d.title ? ` — ${truncate(d.title, 80)}` : ''}`;
-  try {
-    await ctx.outbound.send(
-      ctx.jid,
-      { video: { url: d.video }, mimetype: 'video/mp4', caption },
-      { quoted: ctx.msg }
+  return sendMedia(ctx, { video: d.video, title: d.title }, 'tiktok');
+}
+
+/** تحميل تيك توك مباشرة من TikWM العامة (بلا مفتاح) */
+export async function runTikwmTiktok(ctx, link) {
+  const url = `https://www.tikwm.com/api/?url=${encodeURIComponent(link)}`;
+  const payload = await fetchJson(url, { fetchImpl: ctx.fetchImpl || fetch });
+  if (!payload || payload.code !== 0 || !payload.data?.play) {
+    const e = new Error('empty');
+    e.code = 'empty';
+    throw e;
+  }
+  const d = payload.data;
+  const abs = (v) => (typeof v !== 'string' || !v ? null : v.startsWith('http') ? v : `https://www.tikwm.com${v.startsWith('/') ? '' : '/'}${v}`);
+  return sendMedia(ctx, { video: abs(d.play), title: d.title }, 'tiktok');
+}
+
+// ---------------------------------------------------------------------------
+// يوتيوب: p.oceansaver.in (فكرة ytdown من LoliBot-MD)
+// ---------------------------------------------------------------------------
+
+const YT_REGEX = /^((?:https?:)?\/\/)?((?:www|m|music)\.)?(?:youtube\.com|youtu\.be)\/(?:watch\?v=)?(?:embed\/)?(?:v\/)?(?:shorts\/)?([a-zA-Z0-9_-]{11})/;
+
+export function youtubeId(link) {
+  const m = String(link || '').match(YT_REGEX);
+  return m ? m[3] : null;
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** يجلب رابط تحميل يوتيوب من oceansaver (بلا مفتاح) */
+export async function fetchYoutubeLink(link, format = '360', { fetchImpl = fetch, timeoutMs = TIMEOUT_MS } = {}) {
+  const id = youtubeId(link);
+  if (!id) {
+    const e = new Error('bad_input');
+    e.code = 'bad_input';
+    throw e;
+  }
+  const fmt = /^(360|480|720|1080|mp3)$/.test(String(format)) ? String(format) : '360';
+  const headers = {
+    origin: 'https://y2down.cc',
+    referer: 'https://y2down.cc/',
+    'user-agent': UA
+  };
+  const start = await fetchJson(
+    `https://p.oceansaver.in/ajax/download.php?format=${encodeURIComponent(fmt)}&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`,
+    { headers, fetchImpl, timeoutMs }
+  );
+  if (!start?.success || !start.id) {
+    const e = new Error(start?.message || 'empty');
+    e.code = 'empty';
+    throw e;
+  }
+  for (let i = 0; i < 20; i += 1) {
+    await sleep(1000);
+    const pr = await fetchJson(
+      `https://p.oceansaver.in/ajax/progress.php?id=${encodeURIComponent(start.id)}`,
+      { headers, fetchImpl, timeoutMs }
     );
-    return null;
-  } catch (err) {
-    ctx.logger?.warn?.({ err: err?.message }, 'فشل إرسال فيديو تيك توك، نجرب كمستند');
+    if (pr?.download_url && pr.success) {
+      return {
+        url: pr.download_url,
+        title: start.title || 'فيديو يوتيوب',
+        audio: fmt === 'mp3'
+      };
+    }
+    if (pr && !pr.success && pr.text && pr.progress === 1000) break;
+  }
+  const e = new Error('timeout');
+  e.code = 'timeout';
+  throw e;
+}
+
+// ---------------------------------------------------------------------------
+// بينترست: Pinterest resource endpoint (فكرة pinterest من LoliBot-MD)
+// ---------------------------------------------------------------------------
+
+export function pinterestPinId(link) {
+  const m = String(link || '').match(/\/pin\/([A-Za-z0-9_-]+)/);
+  return m ? m[1] : null;
+}
+
+/** يجلب وسائط بينترست من مورد Pinterest العام (بلا مفتاح) */
+export async function fetchPinterest(link, { fetchImpl = fetch, timeoutMs = TIMEOUT_MS } = {}) {
+  let target = link;
+  // روابط pin.it المختصرة تتحول لإعادة توجيه؛ نتبعها بهدوء إن أمكن
+  if (/pin\.it\//i.test(target)) {
     try {
-      await ctx.outbound.send(
-        ctx.jid,
-        { document: { url: d.video }, mimetype: 'video/mp4', fileName: 'tiktok.mp4', caption },
-        { quoted: ctx.msg }
-      );
-      return null;
-    } catch (e2) {
-      ctx.logger?.warn?.({ err: e2?.message }, 'فشل إرسال مستند تيك توك');
-      return ctx.reply(`ما قدرت أرسل الفيديو مباشرة، هذا رابط التحميل:\n${d.video}`);
+      const head = await fetchImpl(target, {
+        redirect: 'follow',
+        headers: { 'user-agent': UA },
+        signal: typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(timeoutMs) : undefined
+      });
+      if (head?.url) target = head.url;
+    } catch {
+      /* نكمل بالرابط الأصلي */
     }
   }
+  const pinId = pinterestPinId(target);
+  if (!pinId) {
+    const e = new Error('bad_input');
+    e.code = 'bad_input';
+    throw e;
+  }
+  // جلب الصفحة الرئيسية لاستخراج الكوكيز (مثل كود pinterest في LoliBot-MD)
+  let cookie = '';
+  try {
+    const home = await fetchImpl('https://www.pinterest.com/', {
+      headers: { 'user-agent': UA, accept: 'text/html' },
+      signal: typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(timeoutMs) : undefined
+    });
+    const raw = home?.headers?.get?.('set-cookie') || '';
+    if (raw) cookie = raw.split(',').map((c) => c.split(';')[0].trim()).filter(Boolean).join('; ');
+  } catch {
+    /* بلا كوكيز قد يرفض Pinterest؛ نكمل */
+  }
+  const data = JSON.stringify({ options: { field_set_key: 'detailed', id: pinId }, context: {} });
+  const url = `https://www.pinterest.com/resource/PinResource/get/?source_url=${encodeURIComponent(`/pin/${pinId}/`)}&data=${encodeURIComponent(data)}&_=${Date.now()}`;
+  const payload = await fetchJson(url, {
+    headers: {
+      referer: 'https://www.pinterest.com/',
+      'x-pinterest-appstate': 'active',
+      'x-requested-with': 'XMLHttpRequest',
+      ...(cookie ? { cookie } : {})
+    },
+    fetchImpl,
+    timeoutMs
+  });
+  const pd = payload?.resource_response?.data;
+  if (!pd) {
+    const e = new Error('empty');
+    e.code = 'empty';
+    throw e;
+  }
+  const out = { title: pd.title || pd.grid_title || '', images: [], video: null };
+  if (pd.videos?.video_list) {
+    const formats = Object.values(pd.videos.video_list).sort((a, b) => (b.width || 0) - (a.width || 0));
+    if (formats[0]?.url) out.video = formats[0].url;
+  }
+  if (pd.images?.orig?.url && !out.video) out.images.push(pd.images.orig.url);
+  if (out.video && pd.images?.orig?.url) out.images.push(pd.images.orig.url);
+  if (!out.video && !out.images.length) {
+    const e = new Error('empty');
+    e.code = 'empty';
+    throw e;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// إنستغرام: siputzx igdl العامة (فكرة downloadAttempts من LoliBot-MD)
+// ---------------------------------------------------------------------------
+
+/** يجلب وسائط إنستغرام من واجهة عامة بلا مفتاح */
+export async function fetchInstagram(link, { fetchImpl = fetch, timeoutMs = TIMEOUT_MS } = {}) {
+  const payload = await fetchJson(
+    `https://api.siputzx.my.id/api/d/igdl?url=${encodeURIComponent(link)}`,
+    { fetchImpl, timeoutMs }
+  );
+  const items = Array.isArray(payload?.data) ? payload.data : [];
+  const urls = items.map((it) => it?.url).filter((u) => typeof u === 'string' && /^https?:\/\//.test(u));
+  if (!urls.length) {
+    const e = new Error('empty');
+    e.code = 'empty';
+    throw e;
+  }
+  const video = urls.find((u) => /\.mp4(\?|$)/i.test(u) || /video/i.test(u)) || null;
+  const images = urls.filter((u) => u !== video);
+  const title = payload?.title || payload?.caption || '';
+  return { video, images, title };
 }
 
 /**
- * يشغّل تحميل Stellar لمنصّة معيّنة. يستخدم مزوّدات ctx.ai.providers
- * مباشرة حتى تصل رموز الأخطاء (missing_key/http/empty…) ونترجمها لعربي.
+ * يشغّل التحميل لمنصّة معيّنة بلا أي مفتاح.
  */
 export async function runPlatformDownload(ctx, rawInput, { platformHint = null } = {}) {
   const raw = String(rawInput ?? '').trim();
@@ -159,33 +337,42 @@ export async function runPlatformDownload(ctx, rawInput, { platformHint = null }
 
   const platform = platformHint || detectPlatform(link);
   if (!platform || !STELLAR_CMD_PLATFORMS.includes(platform)) {
-    return ctx.reply('الروابط المدعومة هنا: تيك توك، إنستغرام، بينترست.');
+    return ctx.reply('الروابط المدعومة هنا: تيك توك، إنستغرام، بينترست، يوتيوب.');
   }
 
-  // 1.10.7: تيك توك على Dazai API أولًا، وإن غاب المفتاح نرجع لـ Stellar
-  if (platform === 'tiktok') {
-    if (hasDazaiKey(ctx.cfg, ctx.env || process.env)) {
-      return runDazaiTiktok(ctx, link);
-    }
-    await notifyMissingKey(ctx);
-  }
-
-  const providers = ctx.ai?.providers;
-  const available =
-    providers && providers.enabled && providers.list('download').some((p) => p.media === platform);
-  if (!available) {
-    return ctx.reply(errFrame('خدمة التحميل غير متاحة حاليًا.', 'تحميل'));
-  }
-
-  await ctx.outbound.typing(ctx.jid);
-  let out;
+  await ctx.outbound?.typing?.(ctx.jid);
+  let error = null;
   try {
-    out = await providers.download({ url: link, kind: platform });
+    if (platform === 'tiktok') {
+      error = await runDazaiTiktok(ctx, link);
+      if (!error) return null;
+      try {
+        return await runTikwmTiktok(ctx, link);
+      } catch (e) {
+        error = e;
+      }
+    } else if (platform === 'youtube') {
+      const wantsAudio = /^\s*(صوت|اغنيه|أغنيه|audio|mp3)\b/i.test(String(ctx.rest || '')) || /^\s*(صوت|اغنيه|أغنيه|audio|mp3)\b/i.test(raw);
+      const out = await fetchYoutubeLink(link, wantsAudio ? 'mp3' : '360', { fetchImpl: ctx.fetchImpl || fetch });
+      if (out.audio) {
+        await ctx.outbound.send(ctx.jid, { audio: { url: out.url }, mimetype: 'audio/mpeg' }, { quoted: ctx.msg });
+        return null;
+      }
+      return sendMedia(ctx, { video: out.url, title: out.title }, 'youtube');
+    } else if (platform === 'pinterest') {
+      const out = await fetchPinterest(link, { fetchImpl: ctx.fetchImpl || fetch });
+      return sendMedia(ctx, out, 'pinterest');
+    } else if (platform === 'instagram') {
+      const out = await fetchInstagram(link, { fetchImpl: ctx.fetchImpl || fetch });
+      return sendMedia(ctx, out, 'instagram');
+    }
   } catch (err) {
-    ctx.logger?.warn?.({ err: err?.message, code: err?.code }, 'فشل تحميل Stellar');
-    return ctx.reply(errFrame(downloadErrorMessage(err), 'تحميل'));
+    error = err;
   }
-  return sendStellarMedia(ctx, out, platform);
+
+  ctx.logger?.warn?.({ err: error?.message, code: error?.code, platform }, 'فشل التحميل');
+  const msg = downloadErrorMessage(error);
+  return ctx.reply(errFrame(msg, 'تحميل'));
 }
 
 const platformCommand = (platform, name, aliases, usage) => ({
@@ -193,7 +380,7 @@ const platformCommand = (platform, name, aliases, usage) => ({
   name,
   aliases,
   category: 'tools',
-  description: `تحميل فيديو/صور من ${PLATFORM_LABELS[platform]} (Stellar Labs)`,
+  description: `تحميل فيديو/صور من ${PLATFORM_LABELS[platform]} (بلا مفتاح)`,
   usage,
   async run(ctx) {
     return runPlatformDownload(ctx, ctx.rest, { platformHint: platform });
@@ -203,5 +390,6 @@ const platformCommand = (platform, name, aliases, usage) => ({
 export const downloadCommands = [
   platformCommand('tiktok', 'تيك', ['تيكتوك', 'تيك_توك', 'tiktok', 'tk'], '.تيك <رابط>'),
   platformCommand('instagram', 'انستا', ['انستقرام', 'انستغرام', 'instagram', 'ig'], '.انستا <رابط>'),
-  platformCommand('pinterest', 'بينترست', ['بنترست', 'بينتر', 'pinterest', 'pin'], '.بينترست <رابط>')
+  platformCommand('pinterest', 'بينترست', ['بنترست', 'بينتر', 'pinterest', 'pin'], '.بينترست <رابط>'),
+  platformCommand('youtube', 'يوتيوب', ['يتيوب', 'yt', 'youtube'], '.يوتيوب <رابط>')
 ];
