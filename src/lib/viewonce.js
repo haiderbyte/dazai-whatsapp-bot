@@ -370,3 +370,125 @@ export class ViewOnceCache {
     return this.entries.size;
   }
 }
+
+
+/**
+ * إضافة 1.10.4 (أسلوب كود الإضافة الجاهز المستخدم في بوتات Baileys):
+ *   quoted.viewOnce ? quoted : quoted.mediaMessage?.imageMessage || videoMessage || audioMessage
+ * ثم downloadContentFromMessage(inner, type.split('/')[0]).
+ * هذه الدالة ترجع المحتوى الداخلي للوسائط من أي شكل اقتباس:
+ *   - { viewOnceMessageV2: { message: { imageMessage } } } (اقتباس واتساب)
+ *   - { imageMessage } أو { videoMessage } أو { audioMessage } مباشرة
+ *   - { mediaMessage: { imageMessage } } (شكل كائنات الاقتباس في البوتات)
+ *   - كائن وسائط مباشر فيه mimetype وmediaKey (حالة quoted.viewOnce ? quoted)
+ * @returns {{ inner: object, media: object, mediaKey: string, kind: string, type: string, mimetype: string, caption: string, viewOnce: boolean } | null}
+ */
+export function resolveInnerMedia(source) {
+  if (!source || typeof source !== 'object') return null;
+  const candidates = [];
+  const push = (obj) => {
+    if (obj && typeof obj === 'object' && !candidates.includes(obj)) candidates.push(obj);
+  };
+  push(source);
+  push(source.mediaMessage);
+  push(unwrapViewOnce(source));
+  if (source.mediaMessage) push(unwrapViewOnce(source.mediaMessage));
+  if (source.viewOnce) push(source);
+
+  const make = (inner, mediaKey, isViewOnce) => {
+    const mimetype = String(inner?.mimetype || '').toLowerCase();
+    const kind = kindFromMimetype(mimetype) || MEDIA_KINDS[mediaKey] || 'image';
+    const type = mimetype ? mimetype.split('/')[0] : downloadTypeOf(mediaKey);
+    return {
+      inner,
+      media: inner,
+      mediaKey,
+      kind,
+      type,
+      mimetype,
+      caption: typeof inner?.caption === 'string' ? inner.caption.trim() : '',
+      viewOnce: Boolean(isViewOnce)
+    };
+  };
+
+  for (const cand of candidates) {
+    for (const key of ['imageMessage', 'videoMessage', 'audioMessage']) {
+      const media = cand?.[key];
+      if (media && typeof media === 'object') {
+        return make(media, key, isViewOnceWrapper(source) || Boolean(source.viewOnce));
+      }
+    }
+    // حالة quoted.viewOnce ? quoted: الكائن نفسه هو محتوى الوسائط
+    if (isMediaContent(cand)) {
+      const key = mediaKeyNameFor(cand);
+      return make(cand, key, true);
+    }
+  }
+  return null;
+}
+
+/** هل هذا الكائن محتوى وسائط خام (فيه mimetype ومفتاح/رابط)؟ */
+export function isMediaContent(obj) {
+  if (!obj || typeof obj !== 'object') return false;
+  if (typeof obj.mimetype !== 'string' || !obj.mimetype.includes('/')) return false;
+  return Boolean(obj.mediaKey || obj.url || obj.directPath || obj.fileSha256 || obj.fileEncSha256);
+}
+
+/** اسم مفتاح الوسائط من mimetype أو من الحقول (لأهداف التنزيل) */
+export function mediaKeyNameFor(media, fallback = 'imageMessage') {
+  const kind = kindFromMimetype(String(media?.mimetype || '').toLowerCase());
+  if (kind === 'video') return media?.ptv ? 'ptvMessage' : 'videoMessage';
+  if (kind === 'audio') return 'audioMessage';
+  if (kind === 'image') return 'imageMessage';
+  return fallback;
+}
+
+/** نوع الوسائط المبسّط من mimetype: image | video | audio | null */
+export function kindFromMimetype(mimetype) {
+  const head = String(mimetype || '').split('/')[0].toLowerCase();
+  if (head === 'image' || head === 'video' || head === 'audio') return head;
+  return null;
+}
+
+/**
+ * وصف تفصيلي لمفاتيح رسالة الوسائط للسجلات (تشخيص سبب فشل `.شوف`):
+ * نوع الرسالة، المفاتيح الموجودة، طول mediaKey (بلا قيمته)، نوع mimetype،
+ * وجود fileEncSha256/directPath وطولاهما presence فقط.
+ */
+export function describeMediaKeys(source) {
+  const info = resolveInnerMedia(source);
+  const media = info?.media || null;
+  const keys = source && typeof source === 'object' ? Object.keys(source) : [];
+  const mediaKeyBuf = media?.mediaKey;
+  let mediaKeyLength = 0;
+  if (typeof mediaKeyBuf === 'string') mediaKeyLength = mediaKeyBuf.length;
+  else if (Buffer.isBuffer(mediaKeyBuf) || mediaKeyBuf instanceof Uint8Array) mediaKeyLength = mediaKeyBuf.length;
+  let host = null;
+  if (typeof media?.url === 'string' && media.url) {
+    try {
+      host = new URL(media.url).host;
+    } catch {
+      host = 'invalid-url';
+    }
+  }
+  return {
+    outerKeys: keys,
+    messageType: info?.mediaKey || mediaKeyOf(source) || null,
+    kind: info?.kind || null,
+    type: info?.type || null,
+    mimetype: info?.mimetype || null,
+    viewOnce: Boolean(info?.viewOnce),
+    keysPresent: media ? Object.keys(media).slice(0, 30) : [],
+    hasMediaKey: mediaKeyLength > 0,
+    mediaKeyLength,
+    hasUrl: Boolean(media?.url),
+    urlHost: host,
+    hasDirectPath: Boolean(media?.directPath),
+    directPathLength: typeof media?.directPath === 'string' ? media.directPath.length : 0,
+    hasFileEncSha256: Boolean(media?.fileEncSha256),
+    fileEncSha256Length: media?.fileEncSha256?.length || (typeof media?.fileEncSha256 === 'string' ? media.fileEncSha256.length : 0),
+    hasFileSha256: Boolean(media?.fileSha256),
+    hasFileLength: Boolean(media?.fileLength),
+    captionLength: info?.caption?.length || 0
+  };
+}
