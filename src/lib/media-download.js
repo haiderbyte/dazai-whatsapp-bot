@@ -74,10 +74,26 @@ export async function downloadTargetMedia({
   retryTimeoutMs = 30000,
   updateTimeoutMs = 20000,
   contentTimeoutMs = 45000,
+  deadlineAt = 0,
   logger = null
 } = {}) {
   const details = [];
   const fail = (error, reason, extra = {}) => ({ buffer: null, tooBig: false, error, reason, details, source: null, ...extra });
+  // 1.10.6: مهلة كلية اختيارية (deadlineAt) حتى لا يعلّق الرد أبدًا
+  const deadlineLeft = () => (deadlineAt ? deadlineAt - Date.now() : Infinity);
+  const stepTimeout = (ms) => {
+    const left = deadlineLeft();
+    if (left === Infinity) return ms;
+    return Math.max(0, Math.min(ms, left));
+  };
+  const expired = () => {
+    if (!deadlineAt) return false;
+    if (deadlineLeft() <= 0) {
+      details.push('deadline exceeded');
+      return true;
+    }
+    return false;
+  };
 
   if (!target?.key?.id || !target?.message || typeof download !== 'function') {
     details.push('invalid target or download function');
@@ -99,8 +115,9 @@ export async function downloadTargetMedia({
   }
 
   const tryDownload = async (waMessage, label) => {
+    if (expired()) return null;
     try {
-      const result = await withTimeout(download(waMessage), label.includes('after-update') ? retryTimeoutMs : timeoutMs);
+      const result = await withTimeout(download(waMessage), stepTimeout(label.includes('after-update') ? retryTimeoutMs : timeoutMs));
       if (result && result.length) return result;
       details.push(`${label}: empty result`);
     } catch (err) {
@@ -113,10 +130,11 @@ export async function downloadTargetMedia({
 
   const tryContent = async (label) => {
     if (typeof downloadContent !== 'function') return null;
+    if (expired()) return null;
     try {
       const result = await withTimeout(
         downloadContent({ target, media: target.media, mediaKey: target.mediaKey, kind: target.kind }),
-        contentTimeoutMs
+        stepTimeout(contentTimeoutMs)
       );
       if (result && result.length) return result;
       details.push(`${label}: empty result`);
@@ -145,7 +163,7 @@ export async function downloadTargetMedia({
 
   let didUpdate = false;
   let updateFailed = false;
-  if (!buffer && typeof updateMedia === 'function') {
+  if (!buffer && typeof updateMedia === 'function' && !expired()) {
     didUpdate = true;
     // updateMediaMessage يتوقّع محتوى وسائط مباشرًا بلا غلاف viewOnce
     const normalized = {
@@ -154,7 +172,7 @@ export async function downloadTargetMedia({
     };
     let updatedMessage = normalized;
     try {
-      const updated = await withTimeout(updateMedia(normalized), updateTimeoutMs, 'media_update_timeout');
+      const updated = await withTimeout(updateMedia(normalized), stepTimeout(updateTimeoutMs), 'media_update_timeout');
       if (updated && typeof updated === 'object' && updated.message) {
         updatedMessage = { key: updated.key || target.key, message: updated.message };
       }
@@ -181,6 +199,7 @@ export async function downloadTargetMedia({
     let reason = 'download_failed';
     if (didUpdate) reason = updateFailed ? 'retry_failed' : 'retry_download_failed';
     else if (mediaNeedsFreshLocator(target)) reason = 'no_locator';
+    if (deadlineAt && deadlineLeft() <= 0) reason = 'timeout';
     return fail(target.viewOnce ? 'expired' : 'failed', reason);
   }
 
@@ -193,8 +212,9 @@ export async function downloadTargetMedia({
 
 /**
  * إضافة 1.10.4: يجمع بثّ downloadContentFromMessage في Buffer مع حد أقصى للحجم.
+ * إضافة 1.10.6: مهلة اختيارية لقراءة البث (timeoutMs) حتى لا يعلّق الرد لو توقّف التنزيل.
  */
-export async function collectStreamToBuffer(stream, { maxBytes = Infinity } = {}) {
+export async function collectStreamToBuffer(stream, { maxBytes = Infinity, timeoutMs = 0 } = {}) {
   if (!stream) return { buffer: Buffer.alloc(0), tooBig: false };
   if (Buffer.isBuffer(stream)) {
     if (stream.length > maxBytes) return { buffer: null, tooBig: true };
@@ -202,13 +222,42 @@ export async function collectStreamToBuffer(stream, { maxBytes = Infinity } = {}
   }
   const chunks = [];
   let total = 0;
-  for await (const chunk of stream) {
-    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    if (total + buf.length > maxBytes) return { buffer: null, tooBig: true };
-    chunks.push(buf);
-    total += buf.length;
+  let tooBig = false;
+  const consume = async () => {
+    for await (const chunk of stream) {
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      if (total + buf.length > maxBytes) {
+        tooBig = true;
+        try {
+          stream.destroy?.();
+        } catch {
+          // تجاهل
+        }
+        return { buffer: null, tooBig: true };
+      }
+      chunks.push(buf);
+      total += buf.length;
+    }
+    return { buffer: Buffer.concat(chunks), tooBig };
+  };
+  if (!timeoutMs || timeoutMs <= 0) return consume();
+  let timer = null;
+  const guard = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      try {
+        stream.destroy?.();
+      } catch {
+        // تجاهل
+      }
+      reject(new Error('content_stream_timeout'));
+    }, timeoutMs);
+    if (typeof timer?.unref === 'function') timer.unref();
+  });
+  try {
+    return await Promise.race([consume(), guard]);
+  } finally {
+    if (timer) clearTimeout(timer);
   }
-  return { buffer: Buffer.concat(chunks), tooBig: false };
 }
 
 /**
@@ -227,6 +276,7 @@ export async function downloadInnerContent({
   type,
   maxBytes = Infinity,
   timeoutMs = 45000,
+  streamTimeoutMs = 0,
   downloadContent,
   logger = null
 } = {}) {
@@ -243,9 +293,14 @@ export async function downloadInnerContent({
     return { buffer: null, tooBig: true, error: 'too_big', reason: 'too_big', details, source: null };
   }
   const contentType = String(type || 'image').toLowerCase();
+  const startedAt = Date.now();
+  const budget = timeoutMs > 0 ? timeoutMs : 45000;
   try {
-    const stream = await withTimeout(downloadContent(body, contentType), timeoutMs, 'content_timeout');
-    const collected = await collectStreamToBuffer(stream, { maxBytes });
+    const stream = await withTimeout(downloadContent(body, contentType), budget, 'content_timeout');
+    // 1.10.6: قراءة البث ضمن نفس المهلة — لو توقّف التنزيل نفكّ البث ونرجع فشل بدل التعليق
+    const left = Math.max(1, budget - (Date.now() - startedAt));
+    const streamBudget = streamTimeoutMs > 0 ? Math.min(streamTimeoutMs, left) : left;
+    const collected = await collectStreamToBuffer(stream, { maxBytes, timeoutMs: streamBudget });
     if (collected.tooBig) {
       details.push('actual size > maxBytes');
       return { buffer: null, tooBig: true, error: 'too_big', reason: 'too_big', details, source: null };
