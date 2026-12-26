@@ -31,7 +31,7 @@ import {
   mediaTypeOf,
   ViewOnceCache
 } from './viewonce.js';
-import { downloadTargetMedia, downloadInnerContent } from './media-download.js';
+import { downloadTargetMedia, downloadInnerContent, shortStack } from './media-download.js';
 
 function sameJidUser(a, b) {
   const ua = jidUser(a);
@@ -124,12 +124,14 @@ export class ViewOnceVault {
       return { buffer: null, tooBig: false, error: 'invalid', reason: 'no_media', details: ['no inner media'], source: null, info: null };
     }
     this.logger?.debug?.({ keys }, 'محاولة تنزيل وسائط «العرض مرة واحدة» عبر downloadContentFromMessage');
+    const budget = Math.max(1, Number(timeoutMs) || 20000);
     const res = await downloadInnerContent({
       inner: info.inner,
       media: info.media,
       type: info.type,
       maxBytes: this.cfg?.limits?.maxMediaBytes ?? Infinity,
-      timeoutMs,
+      timeoutMs: budget,
+      streamTimeoutMs: budget,
       downloadContent:
         typeof this.downloadContent === 'function'
           ? (media, type) => this.downloadContent(media, type, {})
@@ -207,90 +209,130 @@ export class ViewOnceVault {
     });
   }
 
-  /** ينزّل وسائط الرسالة المردود عليها لأمر `.شوف`/`.احفظ` */
+  /**
+   * ينزّل وسائط الرسالة المردود عليها لأمر `.شوف`/`.احفظ`.
+   * 1.10.6: ميزانية زمنية كلية للتنزيل (viewOnceReplyBudgetMs، افتراضي 25 ثانية)
+   *         ولا يرمي استثناء أبدًا — يرجع كائن نتيجة فيه buffer=null وسبب الفشل
+   *         حتى يرد الأمر دائمًا بالنص بدل ما يسكت أو يعلّق.
+   */
   async downloadForReply(ctx = {}) {
-    const id = ctx.quotedId;
-    if (id) {
-      const captured = this.cache.get(id);
-      if (captured?.buffer) {
-        return {
-          buffer: captured.buffer,
-          tooBig: false,
-          error: null,
-          reason: null,
-          details: [],
-          source: 'captured',
-          kind: captured.kind || mediaTypeOf(ctx.quoted) || null,
-          mimetype: captured.mimetype || '',
-          caption: captured.caption || ''
-        };
-      }
-    }
-    const chosen = this._chooseReplyMessage(ctx);
-    const innerInfo = resolveInnerMedia(chosen);
-    const keys = describeMediaKeys(chosen || ctx.quotedRaw || ctx.quoted);
-    this.logger?.debug?.({ quotedId: id, hasQuoted: Boolean(chosen), keys }, 'تشخيص اقتباس «العرض مرة واحدة»');
-
-    // 1) الأساس (1.10.4): downloadContentFromMessage على المحتوى الداخلي
-    if (innerInfo) {
-      const direct = await this._downloadInner(chosen, { timeoutMs: 30000 });
-      if (direct?.buffer) {
-        return {
-          buffer: direct.buffer,
-          tooBig: false,
-          error: null,
-          reason: null,
-          details: direct.details || [],
-          source: 'content',
-          kind: innerInfo.kind,
-          mimetype: innerInfo.mimetype,
-          caption: innerInfo.caption
-        };
-      }
-    }
-
-    // 2) احتياطي: downloadMediaMessage ← إعادة الرفع (updateMediaMessage)
-    const target = buildQuotedMediaTarget({
-      jid: ctx.jid,
-      quotedMessage: chosen,
-      quotedId: ctx.quotedId,
-      quotedParticipant: ctx.quotedParticipant,
-      fromMe: this.isQuotedFromMe(ctx)
+    const startedAt = Date.now();
+    const budgetMs = Math.max(200, Number(this.cfg?.limits?.viewOnceReplyBudgetMs) || 25000);
+    const deadlineAt = startedAt + budgetMs;
+    const left = () => deadlineAt - Date.now();
+    const failed = (over = {}) => ({
+      buffer: null,
+      tooBig: false,
+      error: 'failed',
+      reason: 'download_failed',
+      details: [],
+      source: null,
+      kind: mediaTypeOf(ctx.quoted) || null,
+      mimetype: '',
+      caption: '',
+      ...over
     });
-    if (!target) {
-      this.logger?.warn?.({ quotedId: id, hasQuoted: Boolean(chosen), keys }, 'تعذّر بناء هدف تنزيل الرسالة المردود عليها');
-      const problem = innerInfo ? null : 'no_media';
+    try {
+      const id = ctx.quotedId;
+      if (id) {
+        const captured = this.cache.get(id);
+        if (captured?.buffer) {
+          return {
+            buffer: captured.buffer,
+            tooBig: false,
+            error: null,
+            reason: null,
+            details: [],
+            source: 'captured',
+            kind: captured.kind || mediaTypeOf(ctx.quoted) || null,
+            mimetype: captured.mimetype || '',
+            caption: captured.caption || ''
+          };
+        }
+      }
+      const chosen = this._chooseReplyMessage(ctx);
+      const innerInfo = resolveInnerMedia(chosen);
+      const keys = describeMediaKeys(chosen || ctx.quotedRaw || ctx.quoted);
+      this.logger?.debug?.({ quotedId: id, hasQuoted: Boolean(chosen), keys }, 'تشخيص اقتباس «العرض مرة واحدة»');
+
+      // 1) الأساس (1.10.4): downloadContentFromMessage على المحتوى الداخلي
+      if (innerInfo && left() > 500) {
+        const direct = await this._downloadInner(chosen, { timeoutMs: Math.min(12000, Math.max(1000, left())) });
+        if (direct?.buffer) {
+          return {
+            buffer: direct.buffer,
+            tooBig: false,
+            error: null,
+            reason: null,
+            details: direct.details || [],
+            source: 'content',
+            kind: innerInfo.kind,
+            mimetype: innerInfo.mimetype,
+            caption: innerInfo.caption
+          };
+        }
+      }
+
+      // 2) احتياطي: downloadMediaMessage ← إعادة الرفع (updateMediaMessage)
+      const target = buildQuotedMediaTarget({
+        jid: ctx.jid,
+        quotedMessage: chosen,
+        quotedId: ctx.quotedId,
+        quotedParticipant: ctx.quotedParticipant,
+        fromMe: this.isQuotedFromMe(ctx)
+      });
+      if (!target) {
+        this.logger?.warn?.({ quotedId: id, hasQuoted: Boolean(chosen), keys }, 'تعذّر بناء هدف تنزيل الرسالة المردود عليها');
+        const problem = innerInfo ? null : 'no_media';
+        return {
+          buffer: null,
+          tooBig: false,
+          error: problem ? 'failed' : 'expired',
+          reason: problem || (keys.hasMediaKey ? 'download_failed' : keys.mediaKeyLength === 0 ? 'empty_media_key' : 'missing_media_key'),
+          details: [],
+          source: null,
+          kind: mediaTypeOf(ctx.quoted) || innerInfo?.kind || null,
+          mimetype: innerInfo?.mimetype || '',
+          caption: innerInfo?.caption || ''
+        };
+      }
+      if (left() <= 500) {
+        return failed({
+          error: 'expired',
+          reason: 'timeout',
+          details: ['deadline exceeded before fallback'],
+          kind: target.kind || innerInfo?.kind || null,
+          mimetype: innerInfo?.mimetype || ''
+        });
+      }
+      const res = await this._downloadTarget(target, { deadlineAt });
+      const fallbackChosen = target.inner || unwrapViewOnce(target.message);
+      const finalInfo = resolveInnerMedia({ [target.mediaKey]: target.media }) || innerInfo;
+      if (!res?.buffer) {
+        this.logger?.warn?.(
+          { quotedId: id, keys, target: describeTarget(target), reason: res?.reason, details: res?.details },
+          'فشل تنزيل وسائط الرسالة المردود عليها بكل المسارات'
+        );
+      }
       return {
-        buffer: null,
-        tooBig: false,
-        error: problem ? 'failed' : 'expired',
-        reason: problem || (keys.hasMediaKey ? 'download_failed' : keys.mediaKeyLength === 0 ? 'empty_media_key' : 'missing_media_key'),
-        details: [],
-        source: null,
-        kind: mediaTypeOf(ctx.quoted) || innerInfo?.kind || null,
-        mimetype: innerInfo?.mimetype || '',
-        caption: innerInfo?.caption || ''
+        ...res,
+        kind: target.kind || finalInfo?.kind || mediaTypeOf(fallbackChosen),
+        mimetype: finalInfo?.mimetype || String(target.media?.mimetype || '').toLowerCase(),
+        caption: finalInfo?.caption || mediaCaption(fallbackChosen)
       };
+    } catch (err) {
+      this.logger?.warn?.({ err: err?.message, quotedId: ctx.quotedId }, 'استثناء أثناء تنزيل وسائط الرد');
+      return failed({
+        reason: 'exception',
+        details: [`exception: ${String(err?.name || 'Error')}: ${String(err?.message || err)} | stack: ${shortStack(err)}`]
+      });
     }
-    const res = await this._downloadTarget(target);
-    const fallbackChosen = target.inner || unwrapViewOnce(target.message);
-    const finalInfo = resolveInnerMedia({ [target.mediaKey]: target.media }) || innerInfo;
-    if (!res?.buffer) {
-      this.logger?.warn?.(
-        { quotedId: id, keys, target: describeTarget(target), reason: res?.reason, details: res?.details },
-        'فشل تنزيل وسائط الرسالة المردود عليها بكل المسارات'
-      );
-    }
-    return {
-      ...res,
-      kind: target.kind || finalInfo?.kind || mediaTypeOf(fallbackChosen),
-      mimetype: finalInfo?.mimetype || String(target.media?.mimetype || '').toLowerCase(),
-      caption: finalInfo?.caption || mediaCaption(fallbackChosen)
-    };
   }
 
   /**
-   * احتياطي أخير (1.10.4): إعادة توجيه الرسالة المردود عليها نفسها عبر
+   * احتياطي (1.10.4) — لم يعد يُستدعى من رد `.شوف` منذ 1.10.6 لأنه كان يُرسل بلا أي
+   * نص رد عندما يقبل sock.sendMessage الإعادة التوجيه (فما يوصل للمستخدم شيء):
+   * إعادة توجيه الرسالة المردود عليها نفسها عبر
    * `sock.sendMessage(jid, { forward: messageObj, force: true })` — بلا تنزيل.
    * ملاحظة: يعمل فقط لو المحتوى ما زال يحمل مفتاح mediaKey/رابطًا صالحين.
    */
@@ -324,7 +366,7 @@ export class ViewOnceVault {
     }
   }
 
-  async _downloadTarget(target, { timeoutMs, contentTimeoutMs } = {}) {
+  async _downloadTarget(target, { timeoutMs, contentTimeoutMs, updateTimeoutMs, retryTimeoutMs, deadlineAt } = {}) {
     if (!target) {
       return { buffer: null, tooBig: false, error: 'invalid', reason: 'invalid_target', details: [], source: null };
     }
@@ -368,6 +410,9 @@ export class ViewOnceVault {
       maxBytes,
       ...(timeoutMs ? { timeoutMs } : {}),
       ...(contentTimeoutMs ? { contentTimeoutMs } : {}),
+      ...(updateTimeoutMs ? { updateTimeoutMs } : {}),
+      ...(retryTimeoutMs ? { retryTimeoutMs } : {}),
+      ...(deadlineAt ? { deadlineAt } : {}),
       logger: this.logger
     });
     if (!res?.buffer) {
