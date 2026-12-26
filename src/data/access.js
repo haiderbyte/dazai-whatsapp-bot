@@ -150,7 +150,7 @@ export class AccessStore {
     return this.store.data.muted.some((e) => entryMatches(e, { jid, sender }));
   }
 
-  /** هل العضو/الجهة مجظور؟ */
+  /** هل العضو/الجهة محظور؟ */
   isBlacklisted({ jid, sender } = {}) {
     return this.store.data.blacklist.some((e) => entryMatches(e, { jid, sender }));
   }
