@@ -12,6 +12,7 @@
  *               والإضافات المستوحاة من مستودعين عربيين في src/plugins/plus.js.
  * ملاحظة 1.10.1: حُذف أمر «المطور» القديم من owner.js، فبقي الوحيد في
  *               about.js متاحًا للجميع ويرسل بطاقة جهة الاتصال.
+ * ملاحظة 1.10.7: أوامر Dazai API الجديدة في src/plugins/dazai-api.js.
  */
 
 import { normalizeArabic } from '../lib/text.js';
@@ -32,6 +33,7 @@ import { imageCommands } from '../plugins/images.js';
 import { plusCommands } from '../plugins/plus.js';
 import { devCommands } from '../plugins/dev-commands.js';
 import { worldCommands } from '../plugins/world.js';
+import { dazaiApiCommands } from '../plugins/dazai-api.js';
 
 /**
  * يبني السجل من كل الأوامر (مع إمكانية تمرير أوامر إضافية للاختبارات).
@@ -57,6 +59,7 @@ export function buildRegistry(extraCommands = []) {
     ...plusCommands,
     ...devCommands,
     ...worldCommands,
+    ...dazaiApiCommands,
     ...extraCommands
   ];
   const byName = new Map();
