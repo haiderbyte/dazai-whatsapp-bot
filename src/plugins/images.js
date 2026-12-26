@@ -11,6 +11,8 @@
  * الملاحظة: الحفظ التلقائي لصور «العرض مرة واحدة» إعداد للمالك في «.اعدادات».
  * إضافة 1.10.3: يستخدم النسخة الملتقطة عند وصول الرسالة إن وُجدت، ورسائل خطأ
  *               توضّح سبب تعذّر التنزيل (مفتاح وسائط فارغ، فشل تنزيل، فشل إعادة رفع…).
+ * إضافة 1.10.6: `.شوف` يرد دايمًا — أي فشل (تنزيل، استثناء، مهلة) يرجع برسالة نصية للمستخدم
+ *               وتشخيص للمالك؛ أُزيل احتياط forward الصامت الذي كان يخلي الأمر بلا أي رد.
  * إضافة 1.10.4: التنزيل أساسه المحتوى الداخلي عبر downloadContentFromMessage
  *               (quoted.viewOnce ? quoted : quoted.mediaMessage?.imageMessage|videoMessage|audioMessage)،
  *               والإرسال بلا اقتباس، وعند فشل كل المسارات يرسل للمالك نص التشخيص الكامل.
@@ -19,6 +21,7 @@
 import { DIVIDER, kv } from '../lib/frames.js';
 import { formatNumber, normalizeArabic, truncate } from '../lib/text.js';
 import { mediaTypeOf, isViewOnceWrapper, mediaCaption, resolveInnerMedia, describeMediaKeys } from '../lib/viewonce.js';
+import { shortStack } from '../lib/media-download.js';
 
 /** هل يسمح المالك لغير المالك بعرض الصور المحفوظة؟ (الافتراضي: نعم) */
 export function canViewSavedImages(ctx) {
@@ -60,6 +63,7 @@ const DOWNLOAD_REASON_AR = Object.freeze({
   invalid_target: 'تعذّر تحديد الرسالة الأصلية',
   download_failed: 'فشل التنزيل',
   content_failed: 'فشل تنزيل المحتوى الداخلي للوسائط',
+  exception: 'خطأ غير متوقع أثناء التنزيل',
   retry_failed: 'فشل طلب إعادة الرفع من المرسل',
   retry_download_failed: 'إعادة الرفع نجحت لكن التنزيل فشل',
   timeout: 'انتهت مهلة التنزيل'
@@ -112,6 +116,15 @@ export function buildViewOnceDiagnostics(ctx, media = {}, extra = {}) {
   return lines.join('\n');
 }
 
+/** 1.10.6: نص الخطأ المختصر لاستثناء غير متوقع داخل الأمر */
+export function thrownDiagnostics(err) {
+  const lines = ['— تشخيص للمالك —', 'error: exception'];
+  lines.push(`exception: ${String(err?.name || 'Error')}: ${String(err?.message || err)}`);
+  const stack = shortStack(err);
+  if (stack) lines.push(`stack: ${stack}`);
+  return lines.join('\n');
+}
+
 /** يرسل وسائط محفوظة كنوعها العادي (صورة/فيديو/صوت/ملصق) */
 async function sendStoredMedia(ctx, media, caption = '') {
   const mimetype = String(media.mimetype || '').toLowerCase();
@@ -130,60 +143,72 @@ export const imageCommands = [
     description: 'يفتح صورة/فيديو «العرض مرة واحدة» المردود عليها ويرسلها عادية',
     usage: '.شوف (رد على رسالة عرض مرة واحدة)',
     async run(ctx) {
-      const vault = ctx.runtime?.viewOnceVault;
-      const captured = ctx.getCapturedViewOnce?.(ctx.quotedId) || vault?.getCaptured?.(ctx.quotedId) || null;
-      const quotedSource = ctx.quotedRaw || ctx.quoted || null;
-      // 1.10.4: المحتوى الداخلي بأسلوب كود الإضافة الجاهز
-      // (quoted.viewOnce ? quoted : quoted.mediaMessage?.imageMessage|videoMessage|audioMessage)
-      const inner = resolveInnerMedia(quotedSource);
-      if (!quotedSource && !captured) {
-        return ctx.reply('ردّ على صورة أو فيديو «العرض مرة واحدة» واكتب: .شوف');
-      }
-      const quotedKind = mediaTypeOf(ctx.quoted);
-      let kind = captured?.kind || inner?.kind || null;
-      if (!kind && quotedKind && quotedKind !== 'document' && quotedKind !== 'sticker') kind = quotedKind;
-      if (!kind || kind === 'document' || kind === 'sticker') {
-        const baseText = isViewOnceWrapper(quotedSource)
-          ? 'الوسائط انتهت صلاحيتها أو ما نزلت — رد على الرسالة بسرعة قبل ما تنفتح.'
-          : 'الرسالة المردود عليها ما فيها صورة أو فيديو أقدر أعرضه.';
-        if (!ctx.isOwner) return ctx.reply(baseText);
-        const diag = buildViewOnceDiagnostics(ctx, { error: 'no_media', reason: isViewOnceWrapper(quotedSource) ? 'no_inner_media' : 'not_media' }, { captured: Boolean(captured) });
-        return ctx.reply(`${baseText}\n\n${diag}`);
-      }
-      let buffer = captured?.buffer || null;
-      let mimetype = String(captured?.mimetype || inner?.mimetype || '').toLowerCase();
-      let caption = String(captured?.caption || inner?.caption || '').trim();
-      if (!buffer) {
-        const media = await downloadReplyMedia(ctx);
-        if (!media?.buffer) {
-          // احتياط أخير: إعادة توجيه الرسالة نفسها كوسائط عادية بلا تنزيل (forward)
-          let forwardError = null;
-          if (typeof vault?.forwardForReply === 'function') {
-            const fwd = await vault.forwardForReply(ctx);
-            if (fwd?.ok) return null;
-            forwardError = fwd?.error || 'failed';
-          }
-          const baseText = mediaDownloadErrorText(media, 'تعذّر تنزيل الوسائط — الوسائط انتهت صلاحيتها أو ما نزلت، رد على الرسالة بسرعة.');
+      try {
+        const vault = ctx.runtime?.viewOnceVault;
+        const captured = ctx.getCapturedViewOnce?.(ctx.quotedId) || vault?.getCaptured?.(ctx.quotedId) || null;
+        const quotedSource = ctx.quotedRaw || ctx.quoted || null;
+        // 1.10.4: المحتوى الداخلي بأسلوب كود الإضافة الجاهز
+        // (quoted.viewOnce ? quoted : quoted.mediaMessage?.imageMessage|videoMessage|audioMessage)
+        const inner = resolveInnerMedia(quotedSource);
+        if (!quotedSource && !captured) {
+          return ctx.reply('ردّ على صورة أو فيديو «العرض مرة واحدة» واكتب: .شوف');
+        }
+        const quotedKind = mediaTypeOf(ctx.quoted);
+        let kind = captured?.kind || inner?.kind || null;
+        if (!kind && quotedKind && quotedKind !== 'document' && quotedKind !== 'sticker') kind = quotedKind;
+        if (!kind || kind === 'document' || kind === 'sticker') {
+          const baseText = isViewOnceWrapper(quotedSource)
+            ? 'الوسائط انتهت صلاحيتها أو ما نزلت — رد على الرسالة بسرعة قبل ما تنفتح.'
+            : 'الرسالة المردود عليها ما فيها صورة أو فيديو أقدر أعرضه.';
           if (!ctx.isOwner) return ctx.reply(baseText);
-          const diag = buildViewOnceDiagnostics(ctx, media, { forwardError, captured: false });
+          const diag = buildViewOnceDiagnostics(ctx, { error: 'no_media', reason: isViewOnceWrapper(quotedSource) ? 'no_inner_media' : 'not_media' }, { captured: Boolean(captured) });
           return ctx.reply(`${baseText}\n\n${diag}`);
         }
-        buffer = media.buffer;
-        if (media.kind && (media.kind === 'image' || media.kind === 'video' || media.kind === 'audio')) kind = media.kind;
-        if (!mimetype) mimetype = String(media.mimetype || '').toLowerCase();
-        if (!caption) caption = String(media.caption || '').trim();
+        let buffer = captured?.buffer || null;
+        let mimetype = String(captured?.mimetype || inner?.mimetype || '').toLowerCase();
+        let caption = String(captured?.caption || inner?.caption || '').trim();
+        if (!buffer) {
+          let media = null;
+          try {
+            media = await downloadReplyMedia(ctx);
+          } catch (err) {
+            media = {
+              buffer: null,
+              tooBig: false,
+              error: 'failed',
+              reason: 'exception',
+              details: [`exception: ${String(err?.name || 'Error')}: ${String(err?.message || err)} | stack: ${shortStack(err)}`]
+            };
+          }
+          if (!media?.buffer) {
+            // 1.10.6: لا نسكت أبدًا — دايمًا نرد بالنص (والتشخيص الكامل للمالك)
+            const baseText = mediaDownloadErrorText(media, 'تعذّر تنزيل الوسائط — الوسائط انتهت صلاحيتها أو ما نزلت، رد على الرسالة بسرعة.');
+            if (!ctx.isOwner) return ctx.reply(baseText);
+            const diag = buildViewOnceDiagnostics(ctx, media, { captured: Boolean(captured) });
+            return ctx.reply(`${baseText}\n\n${diag}`);
+          }
+          buffer = media.buffer;
+          if (media.kind && (media.kind === 'image' || media.kind === 'video' || media.kind === 'audio')) kind = media.kind;
+          if (!mimetype) mimetype = String(media.mimetype || '').toLowerCase();
+          if (!caption) caption = String(media.caption || '').trim();
+        }
+        if (!mimetype) {
+          const raw = inner?.media || ctx.quoted?.[`${kind}Message`] || {};
+          mimetype = String(raw.mimetype || defaultMime(kind)).toLowerCase();
+        }
+        if (!caption) caption = mediaCaption(ctx.quoted);
+        // الإرسال بلا اقتباس (اختياري) — أنظف وأأمن من الاعتماد على رسالة مردود عليها انتهت صلاحيتها
+        const sendOpts = { quoted: null };
+        if (kind === 'video') await ctx.sendVideo(buffer, caption, mimetype, sendOpts);
+        else if (kind === 'audio') await ctx.sendAudio(buffer, mimetype, sendOpts);
+        else await ctx.sendImage(buffer, caption, mimetype, sendOpts);
+        return null;
+      } catch (err) {
+        ctx.logger?.error?.({ err: err?.message }, 'فشل أمر .شوف');
+        const brief = 'تعذّر فتح الوسائط — جرّب ترد عليها ثاني.';
+        if (!ctx.isOwner) return ctx.reply(brief);
+        return ctx.reply(`${brief}\n\n${thrownDiagnostics(err)}`);
       }
-      if (!mimetype) {
-        const raw = inner?.media || ctx.quoted?.[`${kind}Message`] || {};
-        mimetype = String(raw.mimetype || defaultMime(kind)).toLowerCase();
-      }
-      if (!caption) caption = mediaCaption(ctx.quoted);
-      // الإرسال بلا اقتباس (اختياري) — أنظف وأأمن من الاعتماد على رسالة مردود عليها انتهت صلاحيتها
-      const sendOpts = { quoted: null };
-      if (kind === 'video') await ctx.sendVideo(buffer, caption, mimetype, sendOpts);
-      else if (kind === 'audio') await ctx.sendAudio(buffer, mimetype, sendOpts);
-      else await ctx.sendImage(buffer, caption, mimetype, sendOpts);
-      return null;
     }
   },
   {
