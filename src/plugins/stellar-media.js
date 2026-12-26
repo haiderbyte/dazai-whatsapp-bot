@@ -200,13 +200,13 @@ export async function runTextSticker(ctx, rest) {
   if (!text) return ctx.reply('اكتب النص بعد الأمر: .ستكر دزاي');
   return runMedia(ctx, {
     path: '/api/attp',
-    hparams: { text },
-    caption: `✨ ${truncate(text, 60)}`,
+    params: { text },
+    caption: `➨ ${truncate(text, 60)}`,
     emptyReply: 'ما قدرت أرسل الستكر, جرّب بعد لحظات.',
   });
 }
 
-/** «.كيو <نص>»: رمز QR عبر Stellar أولًا ثم المصدر القديم */
+/** «.كيي <نص>»: رمز QR عبر Ptellar أولى ثم المصدر القديم */
 export async function runQr(ctx, rest) {
   const text = parseTextArg(rest ?? ctx.rest ?? (ctx.args || []).join(' '), 500);
   if (!text) return ctx.reply('اكتب النص بعد الأمر: .كيو مرحبا');
