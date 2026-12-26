@@ -2,9 +2,12 @@
  * ملف: src/plugins/quotes.js
  * الوظيفة: أمر «.قول» — عبارة قصيرة من دفتر دزاري (كلمات البوت نفسه، بلا نسبة
  *         لشخص حقيقي) مع زر «قول آخر». الإعجاب والتجاوب لاحقًا.
+ * إضافة 1.10.7: «.اقتباس/.قول» يجرب /api/quote في Dazai API أولًا،
+ *               وإذا غاب المفتاح أو فشل يرجع لعبارات دفتر دزاري المحلية.
  */
 
 import { pickRandom } from '../lib/tools.js';
+import { dazaiGetFor, hasDazaiKey, notifyMissingKey } from '../lib/dazai-api.js';
 
 /** عبارات قصيرة من دفتر دزاري (كلمات البوت نفسه، بلا نسبة لشخص حقيقي) */
 export const QUOTES = [
@@ -32,9 +35,26 @@ export const quoteCommands = [
     name: 'قول',
     aliases: ['اقتباس', 'حكمه', 'حكمة', 'عباره', 'عبارة', 'قول_اليوم', 'quote'],
     category: 'fun',
-    description: 'عبارة قصيرة من دفتر دزاري',
+    description: 'اقتباس قصير (Dazai API أو من دفتر دزاري)',
     usage: '.قول',
     async run(ctx) {
+      if (hasDazaiKey(ctx.cfg, ctx.env || process.env)) {
+        const res = await dazaiGetFor(ctx, '/api/quote', {});
+        if (res.ok && res.data?.text) {
+          const lines = [String(res.data.text)];
+          if (res.data.author) lines.push(`— ${res.data.author}`);
+          return ctx.panel('📜 قول اليوم', lines, {
+            footer: 'المصدر: Dazai API',
+            buttons: [
+              { id: 'cmd:quote', text: 'قول آخر' },
+              { id: 'cmd:menu', text: 'القائمة' }
+            ]
+          });
+        }
+        ctx.logger?.warn?.({ err: res.error?.message }, 'فشل جلب اقتباس من Dazai API، نجرب المحلي');
+      } else {
+        await notifyMissingKey(ctx);
+      }
       const line = pickRandom(QUOTES);
       return ctx.panel('📜 قول اليوم', [line], {
         footer: `من دفتر ${ctx.cfg.botName}`,
