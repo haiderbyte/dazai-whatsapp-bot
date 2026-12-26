@@ -9,6 +9,7 @@
 import { frame, okFrame, errFrame, DIVIDER } from '../lib/frames.js';
 import { normalizeArabic } from '../lib/text.js';
 import { pickRandom, randomInt, parseChoices } from '../lib/tools.js';
+import { dazaiGetFor, hasDazaiKey, notifyMissingKey } from '../lib/dazai-api.js';
 import {
   RPS_CHOICES,
   judgeRps,
@@ -319,11 +320,26 @@ export const funCommands = [
   {
     id: 'joke',
     name: 'نكته',
-    aliases: ['نكتة', 'ضحك', 'joke'],
+    aliases: ['نكتة', 'ضحك', 'سؤال', 'سوال', 'joke'],
     category: 'fun',
-    description: 'نكتة عربية خفيفة',
+    description: 'نكتة خفيفة (Dazai API أو محلية)',
     usage: '.نكته',
     async run(ctx) {
+      if (hasDazaiKey(ctx.cfg, ctx.env || process.env)) {
+        const res = await dazaiGetFor(ctx, '/api/joke', {});
+        if (res.ok && res.data?.setup) {
+          const lines = [String(res.data.setup), String(res.data.punchline || '')].filter(Boolean);
+          return ctx.replyButtons({
+            title: '😄 نكتة',
+            body: frame('😄 نكتة', lines),
+            footer: 'محمد • haiderbyte',
+            buttons: [{ id: 'cmd:joke', text: 'نكتة ثانية' }]
+          });
+        }
+        ctx.logger?.warn?.({ err: res.error?.message }, 'فشل جلب نكتة من Dazai API، نجرب المحلية');
+      } else {
+        await notifyMissingKey(ctx);
+      }
       return ctx.replyButtons({
         title: '😄 نكتة',
         body: frame('😄 نكتة', [pickRandom(JOKES)]),
