@@ -22,6 +22,7 @@ import {
 } from './lib/pairing.js';
 import { Outbound } from './lib/outbound.js';
 import { MessageHandler } from './handler.js';
+import { ViewOnceVault } from './lib/viewonce-runtime.js';
 
 /** يفتح جلسة واتساب: SQLite هي الافتراضية (ذرّية وآمنة)، وملفات كاحتياط */
 export async function openAuth({ cfg, root, logger }) {
@@ -169,6 +170,14 @@ export function createBot({ cfg, root, logger, services }) {
     services.outbound = outbound;
     handler = new MessageHandler({ sock, cfg, logger, services });
     services.handler = handler;
+
+    // خدمة التقاط «العرض مرة واحدة» عند وصوله (قبل أن يفقد اقتباس واتساب مفتاحه)
+    runtime.viewOnceVault = new ViewOnceVault({ sock, cfg, logger });
+    sock.ev.on('messages.upsert', (u) => {
+      runtime.viewOnceVault?.onUpsert(u)?.catch?.((err) =>
+        logger.warn({ err: err?.message }, 'فشل التقاط عرض مرة واحدة')
+      );
+    });
 
     sock.ev.on('creds.update', saveCreds);
 

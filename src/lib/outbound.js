@@ -4,6 +4,8 @@
  *         ويرسل النص/الأزرار/القوائم/الصور/الصوت/الملصقات ويحذف الرسائل،
  *         ويحتفظ بآخر نص لكل محادثة ليستخدمه أمر «.إعادة»، ويوفر بديلًا
  *         نصيًا مزخرفًا إذا فشلت الأزرار أو القوائم التفاعلية.
+ *         إضافة 1.10.3: يتذكّر معرّفات الرسائل التي أرسلها البوت (ownIds) حتى
+ *         يعرف الرد على رسالة البوت نفسه يحتاج fromMe في مفتاح التنزيل.
  */
 import { buildButtonsContent, buildListContent, buildInteractiveButtonsContent, buttonsToText, listToText } from './buttons.js';
 import { buildContactContent } from './contact.js';
@@ -24,6 +26,22 @@ export class Outbound {
     this.lastSendAt = 0;
     // آخر نص أُرسل في كل محادثة (يستخدمه أمر «.إعادة»)
     this.lastTexts = new Map();
+    // معرّفات آخر الرسائل التي أرسلها البوت (لتمييز الرد على رسالة البوت نفسه)
+    this.ownIds = new Map();
+  }
+
+  _rememberOwnId(id) {
+    if (!id) return;
+    const key = String(id);
+    this.ownIds.set(key, Date.now());
+    while (this.ownIds.size > 300) {
+      this.ownIds.delete(this.ownIds.keys().next().value);
+    }
+  }
+
+  /** هل هذه الرسالة أرسلها البوت نفسه من هذه الجلسة؟ */
+  isOwnMessage(id) {
+    return Boolean(id && this.ownIds.has(String(id)));
   }
 
   _enqueue(task) {
@@ -48,7 +66,9 @@ export class Outbound {
       if (Array.isArray(opts.mentions) && opts.mentions.length) sendOpts.mentions = opts.mentions;
       for (let attempt = 0; attempt < 2; attempt += 1) {
         try {
-          return await this.sock.sendMessage(jid, content, Object.keys(sendOpts).length ? sendOpts : undefined);
+          const res = await this.sock.sendMessage(jid, content, Object.keys(sendOpts).length ? sendOpts : undefined);
+          if (res?.key?.id) this._rememberOwnId(res.key.id);
+          return res;
         } catch (err) {
           lastErr = err;
           if (attempt === 0) await sleep(400);
@@ -208,7 +228,7 @@ export class Outbound {
 
   async deleteMessage(jid, key) {
     try {
-      return await this.send(jid, { delete: key });
+      return this.send(jid, { delete: key });
     } catch (err) {
       this.logger?.warn?.({ err: err?.message }, 'فشل حذف الرسالة');
       return null;

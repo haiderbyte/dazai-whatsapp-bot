@@ -9,11 +9,13 @@
  *         - «.حذف_صورة <اسم>»: حذف صورة محفوظة (للمالك).
  *
  * الملاحظة: الحفظ التلقائي لصور «العرض مرة واحدة» إعداد للمالك في «.اعدادات».
+ * إضافة 1.10.3: يستخدم النسخة الملتقطة عند وصول الرسالة إن وُجدت، ورسائل خطأ
+ *               توضّح سبب تعذّر التنزيل (مفتاح وسائط فارغ، فشل تنزيل، فشل إعادة رفع…).
  */
 
 import { DIVIDER, kv } from '../lib/frames.js';
 import { formatNumber, normalizeArabic, truncate } from '../lib/text.js';
-import { mediaTypeOf, isViewOnceWrapper } from '../lib/viewonce.js';
+import { mediaTypeOf, isViewOnceWrapper, mediaCaption } from '../lib/viewonce.js';
 
 /** هل يسمح المالك لغير المالك بعرض الصور المحفوظة؟ (الافتراضي: نعم) */
 export function canViewSavedImages(ctx) {
@@ -46,13 +48,37 @@ function defaultMime(kind) {
   return 'image/jpeg';
 }
 
+/** وصف عربي مختصر لسبب فشل التنزيل (يُطبع مع الرسالة ويساعد على تشخيص الحالة) */
+const DOWNLOAD_REASON_AR = Object.freeze({
+  empty_media_key: 'مفتاح الوسائط فارغ في الرسالة المردود عليها',
+  missing_media_key: 'ما فيه مفتاح وسائط في الرسالة المردود عليها',
+  no_locator: 'ما فيه رابط للوسائط',
+  no_media: 'الرسالة ما فيها وسائط',
+  invalid_target: 'تعذّر تحديد الرسالة الأصلية',
+  download_failed: 'فشل التنزيل',
+  retry_failed: 'فشل طلب إعادة الرفع من المرسل',
+  retry_download_failed: 'إعادة الرفع نجحت لكن التنزيل فشل',
+  timeout: 'انتهت مهلة التنزيل'
+});
+
 /** نص خطأ واضح لفشل تنزيل وسائط «العرض مرة واحدة» (منتهية أو سبق فتحها) */
 export function mediaDownloadErrorText(media, fallback = 'تعذّر تنزيل الوسائط — جرّب ترد عليها ثاني.') {
   if (media?.tooBig) return 'حجم الملف كبير، ما أقدر أنزّله.';
   if (media?.error === 'expired' || media?.error === 'failed') {
-    return 'الوسائط انتهت صلاحيتها أو ما نزلت — رد على الرسالة بسرعة قبل ما تنفتح.';
+    const base = 'الوسائط انتهت صلاحيتها أو ما نزلت — رد على الرسالة بسرعة قبل ما تنفتح.';
+    const label = DOWNLOAD_REASON_AR[media?.reason];
+    return label ? `${base} (${label})` : base;
   }
   return fallback;
+}
+
+/** ينزّل وسائط الرسالة المردود عليها: خدمة العرض مرة واحدة إن وُجدت، وإلا سياق المعالج */
+async function downloadReplyMedia(ctx) {
+  const vault = ctx.runtime?.viewOnceVault;
+  if (vault && typeof vault.downloadForReply === 'function') {
+    return vault.downloadForReply(ctx);
+  }
+  return ctx.downloadMedia('quoted');
 }
 
 /** يرسل وسائط محفوظة كنوعها العادي (صورة/فيديو/صوت/ملصق) */
@@ -73,29 +99,46 @@ export const imageCommands = [
     description: 'يفتح صورة/فيديو «العرض مرة واحدة» المردود عليها ويرسلها عادية',
     usage: '.شوف (رد على رسالة عرض مرة واحدة)',
     async run(ctx) {
-      if (!ctx.quoted) {
+      const vault = ctx.runtime?.viewOnceVault;
+      const captured = ctx.getCapturedViewOnce?.(ctx.quotedId) || vault?.getCaptured?.(ctx.quotedId) || null;
+      if (!ctx.quoted && !captured) {
         return ctx.reply('ردّ على صورة أو فيديو «العرض مرة واحدة» واكتب: .شوف');
       }
       const quotedSource = ctx.quotedRaw || ctx.quoted;
-      const kind = mediaTypeOf(ctx.quoted);
+      const quotedKind = mediaTypeOf(ctx.quoted);
+      let kind =
+        quotedKind && quotedKind !== 'document' && quotedKind !== 'sticker'
+          ? quotedKind
+          : captured?.kind || null;
       if (!kind || kind === 'document' || kind === 'sticker') {
         if (isViewOnceWrapper(quotedSource)) {
           return ctx.reply('الوسائط انتهت صلاحيتها أو ما نزلت — رد على الرسالة بسرعة قبل ما تنفتح.');
         }
         return ctx.reply('الرسالة المردود عليها ما فيها صورة أو فيديو أقدر أعرضه.');
       }
-      const media = await ctx.downloadMedia('quoted');
-      if (!media?.buffer) {
-        return ctx.reply(
-          mediaDownloadErrorText(media, 'تعذّر تنزيل الوسائط — الوسائط انتهت صلاحيتها أو ما نزلت، رد على الرسالة بسرعة.')
-        );
+      let buffer = captured?.buffer || null;
+      let mimetype = String(captured?.mimetype || '').toLowerCase();
+      let caption = String(captured?.caption || '').trim();
+      if (!buffer) {
+        const media = await downloadReplyMedia(ctx);
+        if (!media?.buffer) {
+          return ctx.reply(
+            mediaDownloadErrorText(media, 'تعذّر تنزيل الوسائط — الوسائط انتهت صلاحيتها أو ما نزلت، رد على الرسالة بسرعة.')
+          );
+        }
+        buffer = media.buffer;
+        if (media.kind && (media.kind === 'image' || media.kind === 'video' || media.kind === 'audio')) kind = media.kind;
+        if (!mimetype) mimetype = String(media.mimetype || '').toLowerCase();
+        if (!caption) caption = String(media.caption || '').trim();
       }
-      const raw = ctx.quoted?.[`${kind}Message`] || {};
-      const mimetype = String(raw.mimetype || defaultMime(kind)).toLowerCase();
-      const caption = String(raw.caption || '').trim();
-      if (kind === 'video') await ctx.sendVideo(media.buffer, caption, mimetype);
-      else if (kind === 'audio') await ctx.sendAudio(media.buffer, mimetype);
-      else await ctx.sendImage(media.buffer, caption, mimetype);
+      if (!mimetype) {
+        const raw = ctx.quoted?.[`${kind}Message`] || {};
+        mimetype = String(raw.mimetype || defaultMime(kind)).toLowerCase();
+      }
+      if (!caption) caption = mediaCaption(ctx.quoted);
+      if (kind === 'video') await ctx.sendVideo(buffer, caption, mimetype);
+      else if (kind === 'audio') await ctx.sendAudio(buffer, mimetype);
+      else await ctx.sendImage(buffer, caption, mimetype);
       return null;
     }
   },
@@ -112,24 +155,34 @@ export const imageCommands = [
       const name = String(ctx.rest || '').trim();
       if (!name) return ctx.reply('اكتب اسمًا للصورة بعد الأمر: .احفظ اسم (رد على الصورة)');
       if (!ctx.quoted) return ctx.reply('ردّ على الصورة أو الفيديو واكتب: .احفظ <الاسم>');
-      const kind = mediaTypeOf(ctx.quoted);
+      const vault = ctx.runtime?.viewOnceVault;
+      const captured = ctx.getCapturedViewOnce?.(ctx.quotedId) || vault?.getCaptured?.(ctx.quotedId) || null;
+      const quotedKind = mediaTypeOf(ctx.quoted);
+      let kind = quotedKind || captured?.kind || null;
       if (!kind || kind === 'document') {
         return ctx.reply('الرسالة المردود عليها ما فيها صورة أو فيديو أقدر أحفظه.');
       }
-      const media = await ctx.downloadMedia('quoted');
-      if (!media?.buffer) {
-        return ctx.reply(
-          mediaDownloadErrorText(media, 'تعذّر تنزيل الصورة — الوسائط انتهت صلاحيتها أو ما نزلت، رد على الرسالة بسرعة.')
-        );
+      let buffer = captured?.buffer || null;
+      let mimetype = String(captured?.mimetype || '').toLowerCase();
+      if (!buffer) {
+        const media = await downloadReplyMedia(ctx);
+        if (!media?.buffer) {
+          return ctx.reply(
+            mediaDownloadErrorText(media, 'تعذّر تنزيل الصورة — الوسائط انتهت صلاحيتها أو ما نزلت، رد على الرسالة بسرعة.')
+          );
+        }
+        buffer = media.buffer;
+        if (media.kind && media.kind !== 'document') kind = media.kind;
+        if (!mimetype) mimetype = String(media.mimetype || '').toLowerCase();
       }
       const raw = ctx.quoted?.[`${kind}Message`] || {};
-      const mimetype = String(raw.mimetype || defaultMime(kind)).toLowerCase();
-      const saved = ctx.images.save(name, media.buffer, { mimetype, savedBy: ctx.sender });
+      if (!mimetype) mimetype = String(raw.mimetype || defaultMime(kind)).toLowerCase();
+      const saved = ctx.images.save(name, buffer, { mimetype, savedBy: ctx.sender });
       if (!saved.ok) return ctx.reply(`تعذّر الحفظ: ${saved.error}`);
       return ctx.panel('✅ تم حفظ الصورة', [
         kv('الاسم', name),
         kv('النوع', kindLabel(kind)),
-        kv('الحجم', `${Math.round(media.buffer.length / 1024)} كيلوبايت`),
+        kv('الحجم', `${Math.round(buffer.length / 1024)} كيلوبايت`),
         DIVIDER,
         `لإرسالها: .صورة ${name}`
       ], {

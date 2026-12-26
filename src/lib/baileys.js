@@ -19,4 +19,5 @@ export const fetchLatestBaileysVersion = baileysExport('fetchLatestBaileysVersio
 export const fetchLatestWaWebVersion = baileysExport('fetchLatestWaWebVersion');
 export const getContentType = baileysExport('getContentType');
 export const downloadMediaMessage = baileysExport('downloadMediaMessage');
+export const downloadContentFromMessage = baileysExport('downloadContentFromMessage');
 export const getInteractiveResponse = baileysExport('getInteractiveResponse');
