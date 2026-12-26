@@ -22,6 +22,7 @@ import { DIVIDER, kv } from '../lib/frames.js';
 import { formatNumber, normalizeArabic, truncate } from '../lib/text.js';
 import { mediaTypeOf, isViewOnceWrapper, mediaCaption, resolveInnerMedia, describeMediaKeys } from '../lib/viewonce.js';
 import { shortStack } from '../lib/media-download.js';
+import { runRandomImage } from './dazai-api.js';
 
 /** هل يسمح المالك لغير المالك بعرض الصور المحفوظة؟ (الافتراضي: نعم) */
 export function canViewSavedImages(ctx) {
@@ -267,20 +268,18 @@ export const imageCommands = [
     name: 'صوره',
     aliases: ['صورة', 'عرض', 'عرض_صوره', 'اعرض', 'image', 'send_image'],
     category: 'stickers',
-    description: 'إرسال صورة محفوظة بالاسم',
-    usage: '.صورة اسم | .عرض اسم',
+    description: 'إرسال صورة محفوظة بالاسم، أو صورة عشوائية بلا اسم',
+    usage: '.صورة اسم | .عرض اسم | .صورة',
     async run(ctx) {
       if (!canViewSavedImages(ctx)) {
         return ctx.reply('عرض الصور المحفوظة للمالك فقط حاليًا.');
       }
-      if (!ctx.images) return ctx.reply('مخزن الصور غير متاح.');
       const name = String(ctx.rest || '').trim();
+      // 1.10.7: «.صورة» بلا اسم تجيب صورة عشوائية من Dazai API
       if (!name) {
-        return ctx.panel('🖼️ الصور المحفوظة', [
-          'اكتب اسم الصورة بعد الأمر: .صورة اسم',
-          'وتشوف القائمة كاملة بـ .صوري'
-        ]);
+        return runRandomImage(ctx);
       }
+      if (!ctx.images) return ctx.reply('مخزن الصور غير متاح.');
       const found = ctx.images.get(name);
       if (!found) {
         return ctx.reply(`ما لقيت صورة باسم «${name}». اكتب .صوري لعرض الأسماء المحفوظة.`);
