@@ -1,6 +1,6 @@
 /**
  * ملف: src/data/access.js
- * الوظيفة: قوائم التحكم بالوصول (المسموإون/المجفورون) وإعدادات الحماية،
+ * الوظيفة: قوائم التحكم بالوصول (المسموحون/المحظورون) وإعدادات الحماية،
  *         تُخزَّن في data/access.json. يتحكم بها المالك فقط:
  *         - blacklist: أرقام أو جهات (أعضاء/مجموعات) لا يستجيب لها البوت.
  *         - whitelist: عند تفعيل «قائمة السماح» لا يستخدم البوت إلا المالك والمسموحون.
@@ -10,25 +10,21 @@
 
 import path from 'node:path';
 import { AtomicJsonStore } from '../lib/store.js';
-import { jidUser } from '../lib/text.js';
-import { canonicalPhone } from '../lib/permissions.js';
+import { jidUser, normalizeDigits } from '../lib/text.js';
 
-/**
- * يوحّد صيغة أي جهة: رقم هاتف بأرقام لاتينية دولية (967...) أو معرّف JID كامل.
- * أي صيغة عند القراءة (+967… / 00967… / أرقام عربية) تتحول هنا إلى 967… فقط.
- */
+/** يوحّد صيغة أي جهة: رقم هاتف (أرقام فقط) أو معرّف JID كامل */
 export function normalizeAccessEntry(input) {
   const raw = String(input ?? '').trim();
   if (!raw) return null;
   if (raw.includes('@')) return raw;
-  const digits = canonicalPhone(raw);
+  const digits = normalizeDigits(raw).replace(/\D/g, '');
   if (digits.length < 6 || digits.length > 16) return null;
   return digits;
 }
 
 /** هل العضو أو الجهة موجود في القائمة؟ يقارن الأرقام للهواتف والمعرّف الكامل للجهات */
 export function entryMatches(entry, { jid, sender } = {}) {
-  const e = String(entry ?? '').trim();
+  const e = String(entry ?? '');
   if (!e) return false;
   const targets = [jid, sender].filter(Boolean);
   for (const t of targets) {
@@ -37,8 +33,8 @@ export function entryMatches(entry, { jid, sender } = {}) {
     if (e.includes('@')) {
       if (jidUser(e) === jidUser(tj)) return true;
     } else {
-      const user = canonicalPhone(jidUser(tj) || tj);
-      if (user && canonicalPhone(e) === user) return true;
+      const user = normalizeDigits(jidUser(tj)).replace(/\D/g, '');
+      if (e === user) return true;
     }
   }
   return false;
@@ -162,8 +158,8 @@ export class AccessStore {
 
   /**
    * هل يُسمح لهذا المرسل باستخدام البوت؟
-   * المالك دائمًا مسموح. المجموعة يُرفض دائميًا. عضيفية قائمة السماح
-   * يُطلب أن يكون اللرسإ أو اللحادة في القائمة.
+   * المالك دائمًا مسموح. المحظور يُرفض دائمًا. عند تفعيل قائمة السماح
+   * يُطلب أن يكون المرسل أو المحادثة في القائمة.
    */
   isAllowed({ jid, sender, isOwner = false } = {}) {
     if (isOwner) return true;
