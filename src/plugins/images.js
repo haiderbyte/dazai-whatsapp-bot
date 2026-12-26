@@ -118,6 +118,15 @@ export function buildViewOnceDiagnostics(ctx, media = {}, extra = {}) {
 }
 
 /** 1.10.6: نص الخطأ المختصر لاستثناء غير متوقع داخل الأمر */
+/** 1.10.9: تنبيه المالك لو الرسالة وصلت قبل التحديث وما انلتقطت وقتها */
+export const NOT_CAPTURED_NOTE =
+  'ما التقطتها وقت وصولها؛ من الحين ألتقطها — حدّث البوت وأرسل «عرض مرة واحدة» جديد وجرّب .شوف عليه.';
+
+export function notCapturedNote(captured, quotedSource) {
+  if (captured?.buffer) return '';
+  return isViewOnceWrapper(quotedSource) ? NOT_CAPTURED_NOTE : '';
+}
+
 export function thrownDiagnostics(err) {
   const lines = ['— تشخيص للمالك —', 'error: exception'];
   lines.push(`exception: ${String(err?.name || 'Error')}: ${String(err?.message || err)}`);
@@ -163,7 +172,8 @@ export const imageCommands = [
             : 'الرسالة المردود عليها ما فيها صورة أو فيديو أقدر أعرضه.';
           if (!ctx.isOwner) return ctx.reply(baseText);
           const diag = buildViewOnceDiagnostics(ctx, { error: 'no_media', reason: isViewOnceWrapper(quotedSource) ? 'no_inner_media' : 'not_media' }, { captured: Boolean(captured) });
-          return ctx.reply(`${baseText}\n\n${diag}`);
+          const note = notCapturedNote(captured, quotedSource);
+          return ctx.reply(`${baseText}\n\n${diag}${note ? `\n${note}` : ''}`);
         }
         let buffer = captured?.buffer || null;
         let mimetype = String(captured?.mimetype || inner?.mimetype || '').toLowerCase();
@@ -186,7 +196,8 @@ export const imageCommands = [
             const baseText = mediaDownloadErrorText(media, 'تعذّر تنزيل الوسائط — الوسائط انتهت صلاحيتها أو ما نزلت، رد على الرسالة بسرعة.');
             if (!ctx.isOwner) return ctx.reply(baseText);
             const diag = buildViewOnceDiagnostics(ctx, media, { captured: Boolean(captured) });
-            return ctx.reply(`${baseText}\n\n${diag}`);
+            const note = notCapturedNote(captured, quotedSource);
+            return ctx.reply(`${baseText}\n\n${diag}${note ? `\n${note}` : ''}`);
           }
           buffer = media.buffer;
           if (media.kind && (media.kind === 'image' || media.kind === 'video' || media.kind === 'audio')) kind = media.kind;
