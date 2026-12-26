@@ -45,6 +45,14 @@ function formatErrorInfo(info) {
   return parts.join(' ');
 }
 
+/** مختصر stack الخطأ للسجلات وتشخيص المالك (أول 4 أسطر وبحد 400 حرف) */
+export function shortStack(err, maxLines = 4, maxLength = 400) {
+  if (!err) return '';
+  const raw = String(err.stack || err.message || err);
+  const lines = raw.split('\n').slice(0, maxLines).join(' | ');
+  return lines.length > maxLength ? lines.slice(0, maxLength) : lines;
+}
+
 /**
  * ينزّل وسائط هدف (انظر buildQuotedMediaTarget / buildOwnMediaTarget).
  * @param {object} args
@@ -97,7 +105,7 @@ export async function downloadTargetMedia({
       details.push(`${label}: empty result`);
     } catch (err) {
       const info = errorInfo(err);
-      details.push(`${label}: ${formatErrorInfo(info)}`);
+      details.push(`${label}: ${formatErrorInfo(info)} | stack: ${shortStack(err)}`);
       logger?.debug?.({ err: info.message, status: info.status }, 'فشل تنزيل الوسائط');
     }
     return null;
@@ -114,7 +122,7 @@ export async function downloadTargetMedia({
       details.push(`${label}: empty result`);
     } catch (err) {
       const info = errorInfo(err);
-      details.push(`${label}: ${formatErrorInfo(info)}`);
+      details.push(`${label}: ${formatErrorInfo(info)} | stack: ${shortStack(err)}`);
       logger?.debug?.({ err: info.message, status: info.status }, 'فشل التنزيل المباشر لمحتوى الوسائط');
     }
     return null;
@@ -248,7 +256,7 @@ export async function downloadInnerContent({
     details.push('content: empty result');
   } catch (err) {
     const info = errorInfo(err);
-    details.push(`content: ${formatErrorInfo(info)}`);
+    details.push(`content: ${formatErrorInfo(info)} | stack: ${shortStack(err)}`);
     logger?.debug?.(
       { err: info.message, status: info.status, type: contentType },
       'فشل تنزيل المحتوى الداخلي عبر downloadContentFromMessage'
