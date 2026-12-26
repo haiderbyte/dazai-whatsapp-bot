@@ -4,10 +4,13 @@
  *         Stellar Labs (src/lib/providers.js): .تيك | .انستا | .بينترست،
  *         مع كشف المنصّة تلقائيًا من الرابط لأمر .تحميل، وإرسال أول فيديو
  *         (أو مستند عند فشل الفيديو) ثم الصور، ورسائل عربية واضحة للأخطاء.
+ * إضافة 1.10.7: تيك توك يروح أولًا إلى Dazai API (/api/dl/tiktok) إن وُجد
+ *               المفتاح DAZAI_API_KEY، وإلا يرجع لمزوّد Stellar القديم.
  */
 
 import { errFrame } from '../lib/frames.js';
 import { truncate } from '../lib/text.js';
+import { dazaiErrorText, dazaiGetFor, hasDazaiKey, notifyMissingKey } from '../lib/dazai-api.js';
 
 /** منصّات Stellar المدعومة في أوامر التحميل */
 export const STELLAR_CMD_PLATFORMS = ['tiktok', 'instagram', 'pinterest'];
@@ -105,6 +108,42 @@ async function sendStellarMedia(ctx, out, platform) {
 }
 
 /**
+ * تحميل تيك توك عبر Dazai API الخاص بالمالك (/api/dl/tiktok).
+ * يرسل الفيديو من رابط data.video، ولول فشل الإرسال يرسله كمستند ثم كنص رابط.
+ */
+export async function runDazaiTiktok(ctx, link) {
+  await ctx.outbound?.typing?.(ctx.jid);
+  const res = await dazaiGetFor(ctx, '/api/dl/tiktok', { url: link });
+  if (!res.ok || !res.data?.video) {
+    ctx.logger?.warn?.({ err: res.error?.message }, 'فشل تحميل تيك توك من Dazai API');
+    return ctx.reply(errFrame(dazaiErrorText(res.error), 'تحميل'));
+  }
+  const d = res.data;
+  const caption = `🎵 تيك توك${d.title ? ` — ${truncate(d.title, 80)}` : ''}`;
+  try {
+    await ctx.outbound.send(
+      ctx.jid,
+      { video: { url: d.video }, mimetype: 'video/mp4', caption },
+      { quoted: ctx.msg }
+    );
+    return null;
+  } catch (err) {
+    ctx.logger?.warn?.({ err: err?.message }, 'فشل إرسال فيديو تيك توك، نجرب كمستند');
+    try {
+      await ctx.outbound.send(
+        ctx.jid,
+        { document: { url: d.video }, mimetype: 'video/mp4', fileName: 'tiktok.mp4', caption },
+        { quoted: ctx.msg }
+      );
+      return null;
+    } catch (e2) {
+      ctx.logger?.warn?.({ err: e2?.message }, 'فشل إرسال مستند تيك توك');
+      return ctx.reply(`ما قدرت أرسل الفيديو مباشرة، هذا رابط التحميل:\n${d.video}`);
+    }
+  }
+}
+
+/**
  * يشغّل تحميل Stellar لمنصّة معيّنة. يستخدم مزوّدات ctx.ai.providers
  * مباشرة حتى تصل رموز الأخطاء (missing_key/http/empty…) ونترجمها لعربي.
  */
@@ -121,6 +160,14 @@ export async function runPlatformDownload(ctx, rawInput, { platformHint = null }
   const platform = platformHint || detectPlatform(link);
   if (!platform || !STELLAR_CMD_PLATFORMS.includes(platform)) {
     return ctx.reply('الروابط المدعومة هنا: تيك توك، إنستغرام، بينترست.');
+  }
+
+  // 1.10.7: تيك توك على Dazai API أولًا، وإن غاب المفتاح نرجع لـ Stellar
+  if (platform === 'tiktok') {
+    if (hasDazaiKey(ctx.cfg, ctx.env || process.env)) {
+      return runDazaiTiktok(ctx, link);
+    }
+    await notifyMissingKey(ctx);
   }
 
   const providers = ctx.ai?.providers;
