@@ -32,6 +32,14 @@
 - [TobyG74/ChisatoBOT](https://github.com/TobyG74/ChisatoBOT): فكرة رسالة الوداع عند خروج عضو (`setleave` / welcome-leave) → أُضيفت `.وداع` مع إعداد `goodbye`/`goodbyeText` وربطها بحدث خروج الأعضاء.
 - [zelvarys/incognito-bot](https://github.com/zelvarys/incognito-bot): فكرة أمر البث للمالك (`broadcast`) → أُضيف `.بث` (للمالك فقط) لإرسال رسالة لكل المجموعات التي فيها البوت.
 
+## إصلاح `.شوف` (1.10.3)
+
+إصلاح فشل فتح «العرض مرة واحدة» على صورة حقيقية بعد أن صار واتساب يرسل اقتباس الرسالة بمفتاح `mediaKey` فارغ أحيانًا:
+
+- [GataNina-Li/GataBot-MD — `plugins/_antiviewonce.js`](https://github.com/GataNina-Li/GataBot-MD/blob/master/plugins/_antiviewonce.js): أسلوب تنزيل الوسائط من محتوى الرسالة الداخلية مباشرة عبر `downloadContentFromMessage(msg[type], ...)` بعد فك غلاف `viewOnceMessageV2`، بدل الاعتماد على الرسالة المغلفة. أُعيد كتابة الأسلوب في `src/lib/media-download.js` كمسار تنزيل مباشر احتياطي (`downloadContent`).
+- [WhiskeySockets/Baileys — توثيق الرسائل الإعلامية](https://baileys.wiki/messaging/media-messages): تمرير `reuploadRequest: sock.updateMediaMessage` إلى `downloadMediaMessage` حتى تطلب المكتبة إعادة رفع الوسائط عند 404/410، واستعمال `sock.updateMediaMessage` لإعادة الرفع ثم التنزيل من جديد.
+- [WhiskeySockets/Baileys#2930](https://github.com/WhiskeySockets/Baileys/issues/2930) و[#3210](https://github.com/WhiskeySockets/Baileys/issues/3210): توثيق تغيّر واتساب حيث يصل اقتباس «العرض مرة واحدة» بمفتاح `mediaKey` فارغ فيفشل التنزيل برسالة `Cannot derive from empty media key`. لذلك صار البوت يلتقط وسائط العرض مرة واحدة لحظة وصولها في مخزن مؤقت (`ViewOnceCache` في `src/lib/viewonce.js`)، ويختار النسخة الأصلية من الرسالة المردود عليها إن كان الاقتباس ناقصًا، ويسجّل سبب الفشل الدقيق (`reason` + `details`).
+
 ## المزوّدات الموصولة (src/lib/providers.js)
 
 بعد فحص حيّ لنقاط النهاية في 24 ديسمبر 2026 لم يبقَ شغّالًا إلا مزوّدان مجانيان بلا مفتاح. الترتيب: أولًا Worker محمد (`POST /chat` و`POST /transcribe`)، ثم هذه المزوّدات بالترتيب المضبوط في `config.json → providers`، ويُتخطى المزوّد الفاشل تلقائيًا.
@@ -65,7 +73,7 @@
 - **دردشة:** `starlight-gemini` (رد خطأ)، `delirius-gptweb` (لا يستجيب)، `tanakadomp-deepseek` (لا يستجيب)، `vihangayt-chatgpt` (لا يستجيب)، `akuari-gpt` (نطاق تحوّل لصفحة أخرى)، `lolhuman-openai` (الخدمة غير موجودة)، `luminai` (لا يستجيب).
 - **ترجمة:** `lolhuman-translate` (الخدمة غير موجودة).
 - **صور:** `eliasar-text2img` (يعيد صفحة تحويل HTML بدل صورة).
-- **تحميل يوتيوب:** `delirius-ytmp3` و`delirius-ytmp4` (لا يستجيب)، `stellar-ytmp3` و`stellar-ytmp4` (الخدمة غير موجودة)، `neoxr-ytmp3` و`neoxr-ytmp4` (المفتاح العام تجاوز الحصة)، `siputzx-ytmp4` (كل العقد غير سليمة 503).
+- **تحميل يوتيوب:** `delirius-ytmp3` و`delirius-ytmp4` (لا يستجيب)، `stellar-ytmp3` و`stellar-ytmp4` (الخدمة غير موجودة)، `neoxr-ytmp3` (المفتاح العام تجاوز الحصة)، `siputzx-ytmp4` (كل العقد غير سليمة 503).
 - **تحميل فيسبوك:** `dorratz-facebook` (الخدمة غير موجودة)، `delirius-facebook` (لا يستجيب)، `agatz-facebook` (نطاق منتهي/صفحة غير ذات صلة)، `neoxr-facebook` (المفتاح العام تجاوز الحصة).
 - **بحث:** `delirius-google` (لا يستجيب).
 
