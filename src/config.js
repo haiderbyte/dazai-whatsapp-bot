@@ -115,6 +115,11 @@ export function validateConfig(cfg) {
   // شخصية البوت (تحددها «.شخصيه» من المالك وتُضاف لتعليمات الذكاء)
   cfg.personality = String(cfg.personality || '').slice(0, 300);
 
+  // Dazai API الخاص بالمالك (1.10.7): الرابط والمفتاح (DAZAI_API_KEY في .env)
+  cfg.dazaiApiUrl = String(cfg.dazaiApiUrl || 'https://dazai-api.vercel.app').trim().replace(/\/+$/, '');
+  if (!isHttpUrl(cfg.dazaiApiUrl)) cfg.dazaiApiUrl = 'https://dazai-api.vercel.app';
+  cfg.dazaiApiKey = String(cfg.dazaiApiKey || '').trim().slice(0, 300);
+
   cfg.ai = cfg.ai || {};
   if (!isHttpUrl(cfg.ai.baseUrl)) {
     throw new Error('ai.baseUrl لازم يبدأ بـ https:// ويكون رابطًا صالحًا');
@@ -223,6 +228,8 @@ export function loadConfig({ root = ROOT } = {}) {
   if (process.env.DZAI_AI_URL) cfg.ai.baseUrl = process.env.DZAI_AI_URL;
   if (process.env.DZAI_AI_KEY) cfg.ai.apiKey = process.env.DZAI_AI_KEY;
   if (process.env.DZAI_MODEL) cfg.ai.model = process.env.DZAI_MODEL;
+  if (process.env.DAZAI_API_KEY) cfg.dazaiApiKey = process.env.DAZAI_API_KEY;
+  if (process.env.DAZAI_API_URL) cfg.dazaiApiUrl = process.env.DAZAI_API_URL;
   if (process.env.DASHBOARD_TOKEN) cfg.dashboard.token = process.env.DASHBOARD_TOKEN;
   if (process.env.DASHBOARD_PORT) cfg.dashboard.port = Number(process.env.DASHBOARD_PORT);
   if (process.env.DASHBOARD_HOST) cfg.dashboard.host = process.env.DASHBOARD_HOST;
@@ -279,6 +286,7 @@ export function saveConfig(configPath, cfg) {
 export function redactConfig(cfg) {
   const copy = JSON.parse(JSON.stringify(cfg));
   if (copy.ai) copy.ai.apiKey = copy.ai.apiKey ? '••••' : '';
+  if (copy.dazaiApiKey) copy.dazaiApiKey = '••••';
   if (copy.dashboard) copy.dashboard.token = copy.dashboard.token ? '••••' : '';
   if (copy.providers?.stellar) copy.providers.stellar.key = copy.providers.stellar.key ? '••••' : '';
   return copy;
@@ -288,6 +296,7 @@ export function redactConfig(cfg) {
 export function configForDisk(cfg) {
   const copy = JSON.parse(JSON.stringify(cfg));
   if (process.env.DZAI_AI_KEY) copy.ai.apiKey = '';
+  if (process.env.DAZAI_API_KEY) copy.dazaiApiKey = '';
   if (process.env.DASHBOARD_TOKEN) copy.dashboard.token = '';
   if (process.env.BOT_PHONE) copy.phone = '';
   if (process.env.STELLAR_KEY && copy.providers?.stellar) copy.providers.stellar.key = '';
