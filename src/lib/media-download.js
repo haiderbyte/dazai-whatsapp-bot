@@ -182,3 +182,77 @@ export async function downloadTargetMedia({
   }
   return { buffer, tooBig: false, error: null, reason: null, details, source };
 }
+
+/**
+ * إضافة 1.10.4: يجمع بثّ downloadContentFromMessage في Buffer مع حد أقصى للحجم.
+ */
+export async function collectStreamToBuffer(stream, { maxBytes = Infinity } = {}) {
+  if (!stream) return { buffer: Buffer.alloc(0), tooBig: false };
+  if (Buffer.isBuffer(stream)) {
+    if (stream.length > maxBytes) return { buffer: null, tooBig: true };
+    return { buffer: stream, tooBig: false };
+  }
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of stream) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    if (total + buf.length > maxBytes) return { buffer: null, tooBig: true };
+    chunks.push(buf);
+    total += buf.length;
+  }
+  return { buffer: Buffer.concat(chunks), tooBig: false };
+}
+
+/**
+ * إضافة 1.10.4 — الأساس الجديد لأمر `.شوف` (نفس أسلوب GataBot-MD `_antiviewonce.js`
+ * وBot.medo `_antiviewonce.js`): تنزيل المحتوى الداخلي مباشرة عبر
+ * `downloadContentFromMessage(inner, type.split('/')[0])`، حيث inner هو
+ * imageMessage/videoMessage/audioMessage من الاقتباس، ثم إرجاع Buffer.
+ * @param {object} args
+ * @param {object} args.media محتوى الوسائط الداخلي (imageMessage/videoMessage/audioMessage)
+ * @param {string} args.type نوع Baileys: image | video | audio (من mimetype.split('/')[0])
+ * @param {(media: object, type: string) => Promise<AsyncIterable|Buffer>} args.downloadContent
+ */
+export async function downloadInnerContent({
+  inner,
+  media,
+  type,
+  maxBytes = Infinity,
+  timeoutMs = 45000,
+  downloadContent,
+  logger = null
+} = {}) {
+  const details = [];
+  const fail = (error, reason, extra = {}) => ({ buffer: null, tooBig: false, error, reason, details, source: null, ...extra });
+  const body = media || inner;
+  if (!body || typeof body !== 'object' || typeof downloadContent !== 'function') {
+    details.push('content: invalid inner media or downloadContent');
+    return fail('invalid', 'invalid_target');
+  }
+  const declared = body.fileLength ? Number(body.fileLength) : 0;
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    details.push(`declared size ${declared} > ${maxBytes}`);
+    return { buffer: null, tooBig: true, error: 'too_big', reason: 'too_big', details, source: null };
+  }
+  const contentType = String(type || 'image').toLowerCase();
+  try {
+    const stream = await withTimeout(downloadContent(body, contentType), timeoutMs, 'content_timeout');
+    const collected = await collectStreamToBuffer(stream, { maxBytes });
+    if (collected.tooBig) {
+      details.push('actual size > maxBytes');
+      return { buffer: null, tooBig: true, error: 'too_big', reason: 'too_big', details, source: null };
+    }
+    if (collected.buffer.length) {
+      return { buffer: collected.buffer, tooBig: false, error: null, reason: null, details, source: 'content' };
+    }
+    details.push('content: empty result');
+  } catch (err) {
+    const info = errorInfo(err);
+    details.push(`content: ${formatErrorInfo(info)}`);
+    logger?.debug?.(
+      { err: info.message, status: info.status, type: contentType },
+      'فشل تنزيل المحتوى الداخلي عبر downloadContentFromMessage'
+    );
+  }
+  return fail('failed', 'content_failed');
+}
