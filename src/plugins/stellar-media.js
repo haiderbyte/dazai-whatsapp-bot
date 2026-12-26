@@ -167,7 +167,6 @@ export async function runVocal(ctx, rest) {
   const raw = String(rest ?? ctx.rest ?? (ctx.args || []).join(' '));
   const url = pickUrl(raw);
   if (!url) return ctx.reply('أرسل رابط ملف صوتي مع الأمر: .غنا <رابط>');
-  // الافتراضي: العزف (بلا غناء). إذا طلب الغناء صراحة يرجع المسار الغنائي
   const wantsVocal = /(^|\s)(غنا|غناء|vocal)(\s|$)/i.test(raw.replace(url, ' ').trim());
   const mode = wantsVocal ? 'vocal' : 'instrumental';
   const res = await dazaiGetFor(ctx, '/api/vocal', { url, mode });
@@ -201,12 +200,12 @@ export async function runTextSticker(ctx, rest) {
   return runMedia(ctx, {
     path: '/api/attp',
     params: { text },
-    caption: `➨ ${truncate(text, 60)}`,
-    emptyReply: 'ما قدرت أرسل الستكر, جرّب بعد لحظات.',
+    caption: `✨ ${truncate(text, 60)}`,
+    emptyReply: 'ما قدرت أرسل الستكر، جرّب بعد لحظات.',
   });
 }
 
-/** «.كيي <نص>»: رمز QR عبر Ptellar أولى ثم المصدر القديم */
+/** «.كيو <نص>»: رمز QR عبر Stellar أولًا ثم المصدر القديم */
 export async function runQr(ctx, rest) {
   const text = parseTextArg(rest ?? ctx.rest ?? (ctx.args || []).join(' '), 500);
   if (!text) return ctx.reply('اكتب النص بعد الأمر: .كيو مرحبا');
@@ -220,7 +219,7 @@ export async function runQr(ctx, rest) {
     if (sent) return null;
   }
   const res = await dazaiGetFor(ctx, '/api/qr', { text, size: 512 });
-  if (!res.ok || !res.data?.url) return ctx.reply(errFrame(dazaiErrorText(res.error), 'Stellar'));
+  if (!res.ok || !res.data?.url) return ctx.reply(errFrame(dazaiErrorText(res?.error), 'Stellar'));
   if (typeof ctx.sendImageUrl === 'function') {
     await ctx.sendImageUrl(res.data.url, `🔳 QR: ${truncate(text, 60)}`);
     return null;
@@ -231,7 +230,7 @@ export async function runQr(ctx, rest) {
 export const stellarMediaCommands = [
   {
     id: 'brat',
-    name: 'برات ',
+    name: 'برات',
     aliases: ['برت', 'brat'],
     category: 'stickers',
     description: 'يحوّل نصك إلى فيديو «برات» قصير',
