@@ -14,6 +14,8 @@
  *               about.js متاحًا للجميع ويرسل بطاقة جهة الاتصال.
  * ملاحظة 1.10.7: أوامر Dazai API الجديدة في src/plugins/dazai-api.js.
  * ملاحظة 1.10.10: بحث الصور «.صور» في src/plugins/image-search.js.
+ * ملاحظة 1.10.11: أوامر Stellar القصيرة (برات، دمج، سكرين، كلم، غنا، ستكر،
+ *               كيو) في src/plugins/stellar-media.js.
  */
 
 import { normalizeArabic } from '../lib/text.js';
@@ -36,6 +38,7 @@ import { devCommands } from '../plugins/dev-commands.js';
 import { worldCommands } from '../plugins/world.js';
 import { dazaiApiCommands } from '../plugins/dazai-api.js';
 import { imageSearchCommands } from '../plugins/image-search.js';
+import { stellarMediaCommands } from '../plugins/stellar-media.js';
 
 /**
  * يبني السجل من كل الأوامر (مع إمكانية تمرير أوامر إضافية للاختبارات).
@@ -68,6 +71,7 @@ export function buildRegistry(extraCommands = []) {
     ...worldCommands,
     ...dazaiApiCommands,
     ...imageSearchCommands,
+    ...stellarMediaCommands,
     ...extraCommands
   ];
   const byName = new Map();
