@@ -1,0 +1,24 @@
+name: w12 assemble
+on:
+  push:
+    branches: [welcome-1.10.12]
+permissions:
+  contents: write
+jobs:
+  assemble:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tmp-w12-assemble.mjs
+      - name: commit
+        run: |
+          git config user.name "Osamu Dazai"
+          git config user.email "dzarix34@gmail.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "1.10.12: ترحيب الأعضاء الجدد بصورة welcome2 مع منشن العضو"
+          git pull --rebase
+          git push
