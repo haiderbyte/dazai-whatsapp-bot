@@ -242,7 +242,7 @@ test('.شوف يرسل الصورة بلا اقتباس (quoted: null) بعد ن
   assert.deepEqual(calls[0].opts, { quoted: null });
 });
 
-test('.شوف يستخدم احتياط forward عند فشل كل مسارات التنزيل', async () => {
+test('1.10.6: .شوف يرد بالنص عند فشل التنزيل ولا يستخدم forward الصامت', async () => {
   const cmd = imageCommands.find((c) => c.id === 'see');
   const calls = [];
   let forwarded = 0;
@@ -277,8 +277,10 @@ test('.شوف يستخدم احتياط forward عند فشل كل مسارات 
     }
   };
   await cmd.run(ctx);
-  assert.equal(forwarded, 1);
-  assert.equal(calls.length, 0);
+  assert.equal(forwarded, 0);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].type, 'text');
+  assert.ok(calls[0].text.includes('تشخيص للمالك'));
 });
 
 test('buildViewOnceDiagnostics يعرض error وreason وdetails ومفاتيح الرسالة للمالك', () => {
@@ -347,7 +349,6 @@ test('.شوف يرسل التشخيص الكامل للمالك عند فشل ا
   assert.ok(calls[0].includes('reason: content_failed'));
   assert.ok(calls[0].includes('mediaKey=لا'));
   assert.ok(calls[0].includes('type=imageMessage'));
-  assert.ok(calls[0].includes('forward: boom forward'));
 });
 
 test('.شوف لا يعرض التشخيص لغير المالك', async () => {
