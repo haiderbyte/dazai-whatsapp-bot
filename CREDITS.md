@@ -40,6 +40,17 @@
 - [WhiskeySockets/Baileys — توثيق الرسائل الإعلامية](https://baileys.wiki/messaging/media-messages): تمرير `reuploadRequest: sock.updateMediaMessage` إلى `downloadMediaMessage` حتى تطلب المكتبة إعادة رفع الوسائط عند 404/410، واستعمال `sock.updateMediaMessage` لإعادة الرفع ثم التنزيل من جديد.
 - [WhiskeySockets/Baileys#2930](https://github.com/WhiskeySockets/Baileys/issues/2930) و[#3210](https://github.com/WhiskeySockets/Baileys/issues/3210): توثيق تغيّر واتساب حيث يصل اقتباس «العرض مرة واحدة» بمفتاح `mediaKey` فارغ فيفشل التنزيل برسالة `Cannot derive from empty media key`. لذلك صار البوت يلتقط وسائط العرض مرة واحدة لحظة وصولها في مخزن مؤقت (`ViewOnceCache` في `src/lib/viewonce.js`)، ويختار النسخة الأصلية من الرسالة المردود عليها إن كان الاقتباس ناقصًا، ويسجّل سبب الفشل الدقيق (`reason` + `details`).
 
+## اعتمادات التحميل بلا مفاتيح (1.10.8)
+
+في 1.10.8 أُزيل اعتماد مفتاح Stellar Labs من أوامر التحميل، وصارت `.تيك` و`.انستا` و`.بينترست` و`.يوتيوب` و`.تحميل` تعمل بمصادر مجانية بلا أي مفتاح:
+
+- [elrebelde21/LoliBot-MD — `lib/scraper.js` (قسم pinterest)](https://github.com/elrebelde21/LoliBot-MD/blob/main/lib/scraper.js): أُعيد كتابة أسلوب جلب وسائط بينترست من مورد Pinterest العام (`/resource/PinResource/get/` مع كوكيز الصفحة الرئيسية) في `fetchPinterest` داخل `src/plugins/downloads.js`.
+- [elrebelde21/LoliBot-MD — `lib/scraper.js` (قسم ytdown)](https://github.com/elrebelde21/LoliBot-MD/blob/main/lib/scraper.js): أُعيد كتابة أسلوب يوتيوب عبر `p.oceansaver.in/ajax/download.php` ثم متابعة `progress.php` حتى رابط التحميل (`fetchYoutubeLink`)، ويشمل تحميل الصوت (mp3) بأمر `.تحميل صوت <رابط>`.
+- [elrebelde21/LoliBot-MD — `plugins/descargas-ig.js`](https://github.com/elrebelde21/LoliBot-MD/blob/main/plugins/descargas-ig.js): أُخذت فكرة محاولات التحميل المتعددة، والمنفّذ هنا مصدر واحد عام بلا مفتاح (`api.siputzx.my.id/api/d/igdl`) في `fetchInstagram`.
+- تيك توك: Dazai API الخاص بالمالك (`/api/dl/tiktok`) بلا مفتاح، ثم TikWM العامة (`tikwm.com/api`) كبديل مباشر.
+
+> ملاحظة: هذه المصادر المجانية قد تتوقف أو تحدّ الطلبات من وقت لآخر؛ عند فشلها يرد البوت برسالة عربية واضحة بدل تعطيل الأمر. لا توجد في الكود أي مفاتيح خاصة منسوخة من المستودعات المصدرية.
+
 ## المزوّدات الموصولة (src/lib/providers.js)
 
 بعد فحص حيّ لنقاط النهاية في 24 ديسمبر 2026 لم يبقَ شغّالًا إلا مزوّدان مجانيان بلا مفتاح. الترتيب: أولًا Worker محمد (`POST /chat` و`POST /transcribe`)، ثم هذه المزوّدات بالترتيب المضبوط في `config.json → providers`، ويُتخطى المزوّد الفاشل تلقائيًا.
@@ -63,7 +74,7 @@
 ### الدردشة والتحميل والبحث
 
 - **الدردشة:** Worker محمد (`dazai-chat`) فقط؛ لا يوجد مزوّد دردشة عام احتياطي شغّال.
-- **التحميل:** أمر `.تحميل` يخبر المستخدم أن الخدمة غير متاحة حاليًا (لا مزوّد تحميل شغّال).
+- **التحميل:** تيك توك وإنستغرام وبينترست ويوتيوب تعمل بلا مفاتيح عبر `src/plugins/downloads.js` (1.10.8)؛ فيسبوك غير مدعوم حاليًا.
 - **البحث:** `.بحث` يعتمد على ويكيبيديا فقط بعد إزالة مزوّد البحث العام المتوقف.
 
 ## ملاحظة إزالة المزوّدات غير الموثوقة (24 ديسمبر 2026)
