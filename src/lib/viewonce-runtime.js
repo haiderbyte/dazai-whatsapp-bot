@@ -6,9 +6,13 @@
  *   - تحتفظ بالرسالة الأصلية لكل عرض مرة واحدة (لمقارنتها مع اقتباس الرد).
  *   - تبني هدف التنزيل لردّ المستخدم: تستخدم النسخة الأصلية إن كان الاقتباس
  *     ناقصًا، وتضبط fromMe عند الرد على رسالة البوت نفسه (view once copy).
- *   - تنزّل بعدة مسارات (downloadMediaMessage ← downloadContentFromMessage
- *     المباشر بأسلوب GataBot-MD ← updateMediaMessage ثم إعادة التنزيل) وتسجّل
- *     سبب الفشل الدقيق (reason/details/target) في السجلات.
+ *   - إضافة 1.10.4: الأساس صار أسلوب كود الإضافة الجاهز في بوتات Baileys
+ *     (GataBot-MD وBot.medo): أخذ المحتوى الداخلي
+ *     (quoted.viewOnce ? quoted : quoted.mediaMessage?.imageMessage|videoMessage|audioMessage)
+ *     وتنزيله مباشرة عبر downloadContentFromMessage(inner, type.split('/')[0])
+ *     ثم إرجاع Buffer يُرسل كصورة/فيديو/صوت عادي. وبعدها مسارات احتياطية:
+ *     downloadMediaMessage ← updateMediaMessage (media retry) ← إعادة توجيه
+ *     الرسالة نفسها عبر forward. مع تسجيل مفاتيح الرسالة للتشخيص.
  */
 
 import { downloadMediaMessage, downloadContentFromMessage } from './baileys.js';
@@ -20,12 +24,14 @@ import {
   buildQuotedMediaTarget,
   chooseQuotedMediaMessage,
   describeTarget,
+  describeMediaKeys,
+  resolveInnerMedia,
   downloadTypeOf,
   mediaCaption,
   mediaTypeOf,
   ViewOnceCache
 } from './viewonce.js';
-import { downloadTargetMedia } from './media-download.js';
+import { downloadTargetMedia, downloadInnerContent } from './media-download.js';
 
 function sameJidUser(a, b) {
   const ua = jidUser(a);
@@ -34,10 +40,18 @@ function sameJidUser(a, b) {
 }
 
 export class ViewOnceVault {
-  constructor({ sock = null, cfg = {}, logger = null } = {}) {
+  constructor({
+    sock = null,
+    cfg = {},
+    logger = null,
+    downloadContent = downloadContentFromMessage,
+    downloadMedia = downloadMediaMessage
+  } = {}) {
     this.sock = sock;
     this.cfg = cfg;
     this.logger = logger;
+    this.downloadContent = downloadContent;
+    this.downloadMedia = downloadMedia;
     this.cache = new ViewOnceCache({
       maxEntries: 20,
       maxTotalBytes: 30 * 1024 * 1024,
@@ -98,6 +112,33 @@ export class ViewOnceVault {
     }
   }
 
+  /**
+   * تنزيل مباشر من المحتوى الداخلي عبر downloadContentFromMessage(inner, type)
+   * — أسلوب GataBot-MD/Bot.medo (أساس 1.10.4).
+   */
+  async _downloadInner(source, { timeoutMs = 20000 } = {}) {
+    const info = resolveInnerMedia(source);
+    const keys = describeMediaKeys(source);
+    if (!info) {
+      this.logger?.debug?.({ keys }, 'لا يوجد محتوى وسائط داخلي صالح للتنزيل');
+      return { buffer: null, tooBig: false, error: 'invalid', reason: 'no_media', details: ['no inner media'], source: null, info: null };
+    }
+    this.logger?.debug?.({ keys }, 'محاولة تنزيل وسائط «العرض مرة واحدة» عبر downloadContentFromMessage');
+    const res = await downloadInnerContent({
+      inner: info.inner,
+      media: info.media,
+      type: info.type,
+      maxBytes: this.cfg?.limits?.maxMediaBytes ?? Infinity,
+      timeoutMs,
+      downloadContent:
+        typeof this.downloadContent === 'function'
+          ? (media, type) => this.downloadContent(media, type, {})
+          : null,
+      logger: this.logger
+    });
+    return { ...res, info };
+  }
+
   /** ينزّل وسائط رسالة «عرض مرة واحدة» الواردة ويحفظها في المخزن المؤقت */
   async captureMessage(msg) {
     const jid = msg?.key?.remoteJid;
@@ -109,9 +150,21 @@ export class ViewOnceVault {
     this.rememberOriginal(jid, msg.key.id, msg.message);
     const existing = this.cache.get(msg.key.id);
     if (existing?.buffer) return existing;
-    const target = buildOwnMediaTarget(msg);
-    const dl = await this._downloadTarget(target, { timeoutMs: 20000, contentTimeoutMs: 20000 });
-    if (!dl?.buffer) return null;
+
+    // 1) الأساس: تنزيل المحتوى الداخلي مباشرة (أسلوب المستودعات)
+    let dl = await this._downloadInner(msg.message, { timeoutMs: 20000 });
+    // 2) احتياطي: مسار downloadMediaMessage ثم إعادة الرفع
+    if (!dl?.buffer) {
+      const target = buildOwnMediaTarget(msg);
+      dl = await this._downloadTarget(target, { timeoutMs: 20000, contentTimeoutMs: 20000 });
+    }
+    if (!dl?.buffer) {
+      this.logger?.warn?.(
+        { msgId: msg.key.id, keys: describeMediaKeys(msg.message), reason: dl?.reason, details: dl?.details },
+        'فشل التقاط وسائط عرض مرة واحدة'
+      );
+      return null;
+    }
     const entry = {
       buffer: dl.buffer,
       kind: info.kind,
@@ -136,10 +189,15 @@ export class ViewOnceVault {
     return false;
   }
 
+  /** يختار الرسالة المردود عليها: الاقتباس أو الأصل الكامل المحفوظ */
+  _chooseReplyMessage(ctx = {}) {
+    const original = this.getOriginal(ctx.jid, ctx.quotedId);
+    return chooseQuotedMediaMessage(ctx.quotedRaw || ctx.quoted, original);
+  }
+
   /** يبني هدف التنزيل لرسالة مردود عليها (يستخدم الأصل إن كان الاقتباس ناقصًا) */
   buildReplyTarget(ctx = {}) {
-    const original = this.getOriginal(ctx.jid, ctx.quotedId);
-    const quotedMessage = chooseQuotedMediaMessage(ctx.quotedRaw || ctx.quoted, original);
+    const quotedMessage = this._chooseReplyMessage(ctx);
     return buildQuotedMediaTarget({
       jid: ctx.jid,
       quotedMessage,
@@ -168,32 +226,102 @@ export class ViewOnceVault {
         };
       }
     }
-    const target = this.buildReplyTarget(ctx);
+    const chosen = this._chooseReplyMessage(ctx);
+    const innerInfo = resolveInnerMedia(chosen);
+    const keys = describeMediaKeys(chosen || ctx.quotedRaw || ctx.quoted);
+    this.logger?.debug?.({ quotedId: id, hasQuoted: Boolean(chosen), keys }, 'تشخيص اقتباس «العرض مرة واحدة»');
+
+    // 1) الأساس (1.10.4): downloadContentFromMessage على المحتوى الداخلي
+    if (innerInfo) {
+      const direct = await this._downloadInner(chosen, { timeoutMs: 30000 });
+      if (direct?.buffer) {
+        return {
+          buffer: direct.buffer,
+          tooBig: false,
+          error: null,
+          reason: null,
+          details: direct.details || [],
+          source: 'content',
+          kind: innerInfo.kind,
+          mimetype: innerInfo.mimetype,
+          caption: innerInfo.caption
+        };
+      }
+    }
+
+    // 2) احتياطي: downloadMediaMessage ← إعادة الرفع (updateMediaMessage)
+    const target = buildQuotedMediaTarget({
+      jid: ctx.jid,
+      quotedMessage: chosen,
+      quotedId: ctx.quotedId,
+      quotedParticipant: ctx.quotedParticipant,
+      fromMe: this.isQuotedFromMe(ctx)
+    });
     if (!target) {
-      this.logger?.warn?.(
-        { quotedId: id, hasQuoted: Boolean(ctx.quotedRaw || ctx.quoted) },
-        'تعذّر بناء هدف تنزيل الرسالة المردود عليها'
-      );
+      this.logger?.warn?.({ quotedId: id, hasQuoted: Boolean(chosen), keys }, 'تعذّر بناء هدف تنزيل الرسالة المردود عليها');
+      const problem = innerInfo ? null : 'no_media';
       return {
         buffer: null,
         tooBig: false,
-        error: 'invalid',
-        reason: 'invalid_target',
+        error: problem ? 'failed' : 'expired',
+        reason: problem || (keys.hasMediaKey ? 'download_failed' : keys.mediaKeyLength === 0 ? 'empty_media_key' : 'missing_media_key'),
         details: [],
         source: null,
-        kind: mediaTypeOf(ctx.quoted) || null,
-        mimetype: '',
-        caption: ''
+        kind: mediaTypeOf(ctx.quoted) || innerInfo?.kind || null,
+        mimetype: innerInfo?.mimetype || '',
+        caption: innerInfo?.caption || ''
       };
     }
     const res = await this._downloadTarget(target);
-    const chosen = target.inner || unwrapViewOnce(target.message);
+    const fallbackChosen = target.inner || unwrapViewOnce(target.message);
+    const finalInfo = resolveInnerMedia({ [target.mediaKey]: target.media }) || innerInfo;
+    if (!res?.buffer) {
+      this.logger?.warn?.(
+        { quotedId: id, keys, target: describeTarget(target), reason: res?.reason, details: res?.details },
+        'فشل تنزيل وسائط الرسالة المردود عليها بكل المسارات'
+      );
+    }
     return {
       ...res,
-      kind: target.kind || mediaTypeOf(chosen),
-      mimetype: String(target.media?.mimetype || '').toLowerCase(),
-      caption: mediaCaption(chosen)
+      kind: target.kind || finalInfo?.kind || mediaTypeOf(fallbackChosen),
+      mimetype: finalInfo?.mimetype || String(target.media?.mimetype || '').toLowerCase(),
+      caption: finalInfo?.caption || mediaCaption(fallbackChosen)
     };
+  }
+
+  /**
+   * احتياطي أخير (1.10.4): إعادة توجيه الرسالة المردود عليها نفسها عبر
+   * `sock.sendMessage(jid, { forward: messageObj, force: true })` — بلا تنزيل.
+   * ملاحظة: يعمل فقط لو المحتوى ما زال يحمل مفتاح mediaKey/رابطًا صالحين.
+   */
+  async forwardForReply(ctx = {}) {
+    if (typeof this.sock?.sendMessage !== 'function') {
+      return { ok: false, error: 'no_send' };
+    }
+    const jid = ctx.jid;
+    const id = ctx.quotedId;
+    const chosen = this._chooseReplyMessage(ctx);
+    const info = resolveInnerMedia(chosen);
+    if (!jid || !id || !info?.media) return { ok: false, error: 'no_media' };
+    const cleanMedia = { ...info.media };
+    delete cleanMedia.viewOnce;
+    delete cleanMedia.contextInfo;
+    const fromMe = this.isQuotedFromMe(ctx);
+    const key = {
+      remoteJid: jid,
+      id: String(id),
+      fromMe: Boolean(fromMe),
+      ...(!fromMe && ctx.quotedParticipant ? { participant: String(ctx.quotedParticipant) } : {})
+    };
+    const messageObj = { key, message: { [info.mediaKey]: cleanMedia } };
+    try {
+      const sent = await this.sock.sendMessage(jid, { forward: messageObj, force: true });
+      this.logger?.debug?.({ quotedId: id, kind: info.kind }, 'أُعيد توجيه وسائط العرض مرة واحدة كاحتياط');
+      return { ok: true, message: sent, kind: info.kind, mimetype: info.mimetype, caption: info.caption };
+    } catch (err) {
+      this.logger?.warn?.({ err: err?.message, quotedId: id }, 'فشل احتياط إعادة التوجيه لوسائط العرض مرة واحدة');
+      return { ok: false, error: String(err?.message || err) };
+    }
   }
 
   async _downloadTarget(target, { timeoutMs, contentTimeoutMs } = {}) {
@@ -203,9 +331,9 @@ export class ViewOnceVault {
     const maxBytes = this.cfg?.limits?.maxMediaBytes ?? Infinity;
     const canUpdate = typeof this.sock?.updateMediaMessage === 'function';
     const downloadContent =
-      typeof downloadContentFromMessage === 'function'
+      typeof this.downloadContent === 'function'
         ? async ({ media, mediaKey }) => {
-            const stream = await downloadContentFromMessage(media, downloadTypeOf(mediaKey), {});
+            const stream = await this.downloadContent(media, downloadTypeOf(mediaKey), {});
             const chunks = [];
             let total = 0;
             for await (const chunk of stream) {
@@ -226,7 +354,7 @@ export class ViewOnceVault {
     const res = await downloadTargetMedia({
       target,
       download: (waMessage) =>
-        downloadMediaMessage(
+        this.downloadMedia(
           waMessage,
           'buffer',
           {},
