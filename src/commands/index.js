@@ -13,6 +13,7 @@
  * ملاحظة 1.10.1: حُذف أمر «المطور» القديم من owner.js، فبقي الوحيد في
  *               about.js متاحًا للجميع ويرسل بطاقة جهة الاتصال.
  * ملاحظة 1.10.7: أوامر Dazai API الجديدة في src/plugins/dazai-api.js.
+ * ملاحظة 1.10.10: بحث الصور «.صور» في src/plugins/image-search.js.
  */
 
 import { normalizeArabic } from '../lib/text.js';
@@ -34,12 +35,18 @@ import { plusCommands } from '../plugins/plus.js';
 import { devCommands } from '../plugins/dev-commands.js';
 import { worldCommands } from '../plugins/world.js';
 import { dazaiApiCommands } from '../plugins/dazai-api.js';
+import { imageSearchCommands } from '../plugins/image-search.js';
 
 /**
  * يبني السجل من كل الأوامر (مع إمكانية تمرير أوامر إضافية للاختبارات).
  * يرمي خطأ عند تكرار معرّف أو اسم أمر.
  */
 export function buildRegistry(extraCommands = []) {
+  // 1.10.10: «.صور» صار أمر بحث الصور (image-search.js)، و«صوري/الصور» تبقى
+  // لقائمة الصور المحفوظة، فنستثني مرادف «صور» من أمر images هنا بلا تعديل ملفه.
+  const imageListCommands = imageCommands.map((c) =>
+    c.id === 'images' ? { ...c, aliases: (c.aliases || []).filter((a) => a !== 'صور') } : c
+  );
   const list = [
     ...generalCommands,
     ...funCommands,
@@ -55,11 +62,12 @@ export function buildRegistry(extraCommands = []) {
     ...aboutCommands,
     ...quoteCommands,
     ...extrasCommands,
-    ...imageCommands,
+    ...imageListCommands,
     ...plusCommands,
     ...devCommands,
     ...worldCommands,
     ...dazaiApiCommands,
+    ...imageSearchCommands,
     ...extraCommands
   ];
   const byName = new Map();

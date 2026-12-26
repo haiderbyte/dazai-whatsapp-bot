@@ -121,6 +121,8 @@ export const COMMAND_EMOJIS = {
   // إضافات 1.10.0
   goodbye: '👋',
   broadcast: '📣',
+  // 1.10.10
+  imageSearch: '🔍',
   // مالك
   developer: '👑',
   devCommands: '👑',
