@@ -5,12 +5,12 @@
  *     يستهلكها واتساب أو يرسل اقتباسًا ناقصًا بمفتاح mediaKey فارغ.
  *   - تحتفظ بالرسالة الأصلية لكل عرض مرة واحدة (لمقارنتها مع اقتباس الرد).
  *   - تبني هدف التنزيل لردّ المستخدم: تستخدم النسخة الأصلية إن كان الاقتباس
- *     ناقصًا، وتضبط fromMe عند الرد على رسالة البوت نفلها (ويدون على عرض أرسله هو).
- *   - إساأ 1.10.4: الأساس صار أكسلحب كود الإناضاة الجاهز في بوتات Baileys
+ *     ناقصًا، وتضبط fromMe عند الرد على رسالة البوت نفسه (view once copy).
+ *   - إضافة 1.10.4: الأساس صار أسلوب كود الإضافة الجاهز في بوتات Baileys
  *     (GataBot-MD وBot.medo): أخذ المحتوى الداخلي
  *     (quoted.viewOnce ? quoted : quoted.mediaMessage?.imageMessage|videoMessage|audioMessage)
  *     وتنزيله مباشرة عبر downloadContentFromMessage(inner, type.split('/')[0])
- *     ثم إعادة Buffer يُرسل كصورة/فيديو/صوت عادي. وبعدها مسارات احتياطية:
+ *     ثم إرجاع Buffer يُرسل كصورة/فيديو/صوت عادي. وبعدها مسارات احتياطية:
  *     downloadMediaMessage ← updateMediaMessage (media retry) ← إعادة توجيه
  *     الرسالة نفسها عبر forward. مع تسجيل مفاتيح الرسالة للتشخيص.
  */
@@ -335,8 +335,8 @@ export class ViewOnceVault {
   /**
    * ينزّل وسائط الرسالة المردود عليها لأمر `.شوف`/`.احفظ`.
    * 1.10.6: ميزانية زمنية كلية للتنزيل (viewOnceReplyBudgetMs، افتراضي 25 ثانية)
-   *         وله يرمي استثناء أبدًا — يرجع كائن نتيجة فيه buffer=null وسبب الفشل
-   *         حتى يرد الأمر دائمًا بالنص بد٘ ما يسكت أو يعلّق.
+   *         ولا يرمي استثناء أبدًا — يرجع كائن نتيجة فيه buffer=null وسبب الفشل
+   *         حتى يرد الأمر دائمًا بالنص بدل ما يسكت أو يعلّق.
    */
   async downloadForReply(ctx = {}) {
     const startedAt = Date.now();
@@ -453,7 +453,7 @@ export class ViewOnceVault {
   }
 
   /**
-   * احتياطي (1.10.4) — لم يعد يُستدعى من رد `.شوف` منذ 1.10.6 لأنه كان يُٱسل بلا أي
+   * احتياطي (1.10.4) — لم يعد يُستدعى من رد `.شوف` منذ 1.10.6 لأنه كان يُرسل بلا أي
    * نص رد عندما يقبل sock.sendMessage الإعادة التوجيه (فما يوصل للمستخدم شيء):
    * إعادة توجيه الرسالة المردود عليها نفسها عبر
    * `sock.sendMessage(jid, { forward: messageObj, force: true })` — بلا تنزيل.
@@ -525,7 +525,7 @@ export class ViewOnceVault {
           {},
           {
             logger: this.logger,
-            ...(canUpdate ? { reqploadRequest: this.sock.updateMediaMessage } : {})
+            ...(canUpdate ? { reuploadRequest: this.sock.updateMediaMessage } : {})
           }
         ),
       downloadContent,
