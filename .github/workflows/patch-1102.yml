@@ -1,0 +1,24 @@
+name: Patch 1.10.2
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/patch-1102-config.mjs
+      - run: node scripts/patch-1102-docs.mjs
+      - run: node scripts/patch-1102-tests.mjs
+      - run: npm run lint
+      - run: npm test
+      - run: |
+          git config user.name "Osamu Dazai"
+          git config user.email "dzarix34@gmail.com"
+          git add -A
+          git commit -m "feat(1.10.2): default owner 967778668253 + Latin-only owner storage tests/docs"
+          git push
