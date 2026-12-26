@@ -12,6 +12,7 @@ import { matchOwner, senderIdentifiers, isGroupAdmin, isBotAdmin, sameUser } fro
 import { frame, errFrame } from './lib/frames.js';
 import { extractViewOnceMedia, unwrapViewOnce, buildQuotedMediaTarget, buildOwnMediaTarget } from './lib/viewonce.js';
 import { downloadTargetMedia } from './lib/media-download.js';
+import { buildWelcomeImage } from './lib/stellar-media.js';
 
 const { getContentType, downloadMediaMessage } = baileys;
 
@@ -75,6 +76,8 @@ export class MessageHandler {
     this.active = 0;
     this.replyCache = new LruCache(600);
     this.rawCache = new LruCache(400);
+    // آخر أسماء عرض معروفة لكل مرسل (لصورة الترحيب ومنشن العضو الجديد)
+    this.pushNames = new LruCache(400);
   }
 
   /** يُستخدم من Baileys لإعادة إرسال الرسائل وفك تشفير الردود */
@@ -139,6 +142,7 @@ export class MessageHandler {
     const isGroup = jid.endsWith('@g.us');
     const sender = isGroup ? key.participant || msg.participant : jid;
     if (!sender) return;
+    if (msg.pushName) this.pushNames.set(sender, String(msg.pushName).slice(0, 60));
     const contentInfo = getContextInfo(msg.message);
     // الرسالة المردود عليها: نفكّ غلاف «العرض مرة واحدة» إن كانت مغلّفة
     const quotedRaw = contentInfo?.quotedMessage || null;
@@ -680,6 +684,33 @@ export class MessageHandler {
     }
   }
 
+  /** اسم العرض لعضو جديد: من حدث المشاركين، أو آخر pushName محفوظ، أو الرقم */
+  _memberName(jid, participant) {
+    const p = participant && typeof participant === 'object' ? participant : null;
+    const fromEvent = p && (p.notify || p.name || p.pushName);
+    if (fromEvent) return String(fromEvent);
+    const cached = this.pushNames?.get?.(jid);
+    if (cached) return String(cached);
+    return jidUser(jid);
+  }
+
+  /** رابط صورة العضو إن توفرت (لصورة الترحيب welcome2) — بمهلة قصيرة */
+  async _profilePicture(jid) {
+    try {
+      if (typeof this.sock?.profilePictureUrl !== 'function') return '';
+      let timer = null;
+      const timeout = new Promise((resolve) => {
+        timer = setTimeout(() => resolve(''), 2500);
+        if (typeof timer?.unref === 'function') timer.unref();
+      });
+      const url = await Promise.race([this.sock.profilePictureUrl(jid, 'image'), timeout]);
+      clearTimeout(timer);
+      return typeof url === 'string' ? url : '';
+    } catch {
+      return '';
+    }
+  }
+
   async onParticipants({ id, participants = [], action }) {
     if (!id || !id.endsWith('@g.us')) return;
     const isAdd = action === 'add';
@@ -690,11 +721,47 @@ export class MessageHandler {
     const template = isAdd
       ? settings.welcomeText || 'أهلًا {name}'
       : settings.goodbyeText || 'مع السلامة {name} 👋';
+
+    // اسم المجموعة وعدد الأعضاء لصورة الترحيب welcome2 (تُقرأ مرة لكل حدث)
+    let groupName = '';
+    let memberCount = participants.length;
+    if (isAdd) {
+      const meta = await this._groupMetadata(id);
+      groupName = meta?.subject || '';
+      if (Array.isArray(meta?.participants) && meta.participants.length) {
+        memberCount = meta.participants.length;
+      }
+    }
+
     for (const p of participants) {
       const jid = typeof p === 'string' ? p : p.id;
       if (!jid) continue;
       const nameTag = `@${jidUser(jid)}`;
       const text = String(template).replace(/\{name\}/g, nameTag);
+
+      // ترحيب الأعضاء الجدد: صورة welcome2 من Dazai API مع منشن العضو
+      if (isAdd) {
+        try {
+          const avatar = await this._profilePicture(jid);
+          const image = await buildWelcomeImage(
+            { cfg: this.cfg },
+            { name: this._memberName(jid, p), group: groupName, count: memberCount, avatar },
+          );
+          if (image.ok) {
+            await this.services.outbound.sendImage(
+              id,
+              image.buffer,
+              text,
+              image.contentType || 'image/png',
+              { mentions: [jid] },
+            );
+            continue;
+          }
+        } catch (err) {
+          this.logger?.warn?.({ err: err?.message }, 'فشل إرسال صورة الترحيب');
+        }
+      }
+
       try {
         await this.services.outbound.sendText(id, text, { mentions: [jid] });
       } catch (err) {
