@@ -3,6 +3,8 @@
   "menuImage": "assets/menu.jpg",
   "menuImageUrl": "",
   "personality": "",
+  "dazaiApiUrl": "https://dazai-api.vercel.app",
+  "dazaiApiKey": "",
   "prefixes": [
     ".",
     "!",
