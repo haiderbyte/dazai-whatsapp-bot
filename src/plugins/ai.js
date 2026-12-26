@@ -4,12 +4,15 @@
  *         بحث ويب احتياطي)، تفريغ صوتي، تعديل الصور «فوتوشوب»، توليد صور
  *         «رسم»، وتحويل النص إلى صوت «صوت». كل الردود بإطارات البوت.
  * ملاحظة أمان: مخرجات الذكاء تُعرض كنص فقط ولا تُنفَّذ كأوامر.
+ * إضافة 1.10.7: «.ترجمه/.ترجم» و«.بحث/.ويكي» على Dazai API أولًا، مع
+ *               الرجوع لخدمة الذكاء عند غياب المفتاح أو الفشل.
  */
 
 import { errFrame } from '../lib/frames.js';
 import { normalizeArabic, truncate } from '../lib/text.js';
 import { extractMessageText } from '../lib/safety.js';
-import { AIError, buildChatSystemPrompt, buildSummarizePrompt } from '../lib/ai.js';
+import { AIError, detectArabic, buildChatSystemPrompt, buildSummarizePrompt } from '../lib/ai.js';
+import { dazaiErrorText, dazaiGetFor, hasDazaiKey, missingKeyMessage, notifyMissingKey } from '../lib/dazai-api.js';
 
 /** يترجم رموز أخطاء خدمة الذكاء إلى رسائل عربية واضحة */
 function humanError(err) {
@@ -181,10 +184,35 @@ export const aiCommands = [
     description: 'ترجمة نص (عربي ↔ إنجليزي، أو إلى لغة تحددها مثل .ترجمه en)',
     usage: '.ترجمه النص | .ترجمه en النص',
     async run(ctx) {
-      if (!ctx.ai.enabled) return ctx.reply(errFrame(humanError(new AIError('ai_disabled'))));
       const { option, text } = splitOptionArg(ctx, (w) => /^[a-z]{2}$/i.test(w));
       const source = option ? text : getReplySource(ctx);
       if (!source) return ctx.reply('اكتب النص المطلوب ترجمته، أو رد على رسالة.');
+      const target = option || (detectArabic(source) ? 'en' : 'ar');
+      let apiErr = null;
+      // 1.10.7: Dazai API أولًا
+      if (hasDazaiKey(ctx.cfg, ctx.env || process.env)) {
+        const res = await dazaiGetFor(ctx, '/api/translate', { text: source, to: target });
+        if (res.ok && typeof res.data?.translatedText === 'string' && res.data.translatedText) {
+          const out = res.data.translatedText;
+          rememberAnswer(ctx, out);
+          return ctx.panel('🌐 الترجمة', [truncate(out, ctx.cfg.limits?.maxMessageLength || 3500)], {
+            buttons: [
+              { id: 'ai:voice', text: 'اسمعها' },
+              { id: 'ai:summarize', text: 'اختصر' },
+              { id: 'ai:again', text: 'سؤال جديد' }
+            ]
+          });
+        }
+        apiErr = res.error;
+        ctx.logger?.warn?.({ err: apiErr?.message }, 'فشل ترجمة Dazai API، نجرب خدمة الذكاء');
+      } else if (ctx.ai.enabled) {
+        await notifyMissingKey(ctx);
+      }
+      if (!ctx.ai.enabled) {
+        if (apiErr) return ctx.reply(errFrame(dazaiErrorText(apiErr)));
+        if (!hasDazaiKey(ctx.cfg, ctx.env || process.env)) return ctx.reply(errFrame(missingKeyMessage()));
+        return ctx.reply(errFrame(humanError(new AIError('ai_disabled'))));
+      }
       if (!aiLimit(ctx)) return;
       await ctx.outbound.typing(ctx.jid);
       try {
@@ -206,12 +234,32 @@ export const aiCommands = [
   {
     id: 'wiki',
     name: 'بحث',
-    aliases: ['ويكيبيديا', 'ابحث', 'wiki'],
+    aliases: ['ويكيبيديا', 'ابحث', 'ويكي', 'wiki'],
     category: 'ai',
     description: 'بحث سريع من ويكيبيديا',
-    usage: '.بحث موضوع',
+    usage: '.بحث موضوع | .ويكي موضوع',
     async run(ctx) {
       if (!ctx.rest) return ctx.reply(`اكتب وش تبي تبحث عنه، مثال: \`${ctx.cfg.prefixes[0]}بحث صنعاء القديمة\``);
+      let apiErr = null;
+      // 1.10.7: Dazai API أولًا
+      if (hasDazaiKey(ctx.cfg, ctx.env || process.env)) {
+        const res = await dazaiGetFor(ctx, '/api/wiki', { q: ctx.rest });
+        if (res.ok && res.data?.extract) {
+          const r = res.data;
+          rememberAnswer(ctx, r.extract || '');
+          return ctx.panel('🔎 نتيجة البحث', [truncate(r.extract, 1400), `المصدر: ${r.url || r.title || ''}`], {
+            buttons: [
+              { id: 'ai:summarize', text: 'اختصر' },
+              { id: 'ai:translate', text: 'ترجم' },
+              { id: 'ai:again', text: 'سؤال جديد' }
+            ]
+          });
+        }
+        apiErr = res.error;
+        ctx.logger?.warn?.({ err: apiErr?.message }, 'فشل بحث Dazai API، نجرب ويكيبيديا مباشرة');
+      } else {
+        await notifyMissingKey(ctx);
+      }
       try {
         const r = await ctx.ai.wikiSearch(ctx.rest);
         rememberAnswer(ctx, r.extract || '');
@@ -223,7 +271,7 @@ export const aiCommands = [
           ]
         });
       } catch (err) {
-        return ctx.reply(errFrame(humanError(err)));
+        return ctx.reply(errFrame(apiErr ? dazaiErrorText(apiErr) : humanError(err)));
       }
     }
   },
