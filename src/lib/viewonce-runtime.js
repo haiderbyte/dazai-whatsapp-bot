@@ -5,12 +5,12 @@
  *     يستهلكها واتساب أو يرسل اقتباسًا ناقصًا بمفتاح mediaKey فارغ.
  *   - تحتفظ بالرسالة الأصلية لكل عرض مرة واحدة (لمقارنتها مع اقتباس الرد).
  *   - تبني هدف التنزيل لردّ المستخدم: تستخدم النسخة الأصلية إن كان الاقتباس
- *     ناقصًا، وتضبط fromMe عند الرد على رسالة البوت نفسه (view once copy).
- *   - إضافة 1.10.4: الأساس صار أسلوب كود الإضافة الجاهز في بوتات Baileys
+ *     ناقصًا، وتضبط fromMe عند الرد على رسالة البوت نفلها (ويدون على عرض أرسله هو).
+ *   - إساأ 1.10.4: الأساس صار أكسلحب كود الإناضاة الجاهز في بوتات Baileys
  *     (GataBot-MD وBot.medo): أخذ المحتوى الداخلي
  *     (quoted.viewOnce ? quoted : quoted.mediaMessage?.imageMessage|videoMessage|audioMessage)
  *     وتنزيله مباشرة عبر downloadContentFromMessage(inner, type.split('/')[0])
- *     ثم إرجاع Buffer يُرسل كصورة/فيديو/صوت عادي. وبعدها مسارات احتياطية:
+ *     ثم إعادة Buffer يُرسل كصورة/فيديو/صوت عادي. وبعدها مسارات احتياطية:
  *     downloadMediaMessage ← updateMediaMessage (media retry) ← إعادة توجيه
  *     الرسالة نفسها عبر forward. مع تسجيل مفاتيح الرسالة للتشخيص.
  */
@@ -19,6 +19,7 @@ import { downloadMediaMessage, downloadContentFromMessage } from './baileys.js';
 import { jidUser } from './text.js';
 import {
   extractViewOnceMedia,
+  isViewOnceWrapper,
   unwrapViewOnce,
   buildOwnMediaTarget,
   buildQuotedMediaTarget,
@@ -57,6 +58,14 @@ export class ViewOnceVault {
       maxTotalBytes: 30 * 1024 * 1024,
       ttlMs: 12 * 60 * 60 * 1000
     });
+    // 1.10.9: مخزن قصير للصور العادية (10 دقائق، 50 نسخة) حتى يعمل `.شوف`
+    // والرد على صورة عادية مقتبسة بعد وصولها.
+    this.mediaCache = new ViewOnceCache({
+      maxEntries: 50,
+      maxTotalBytes: 30 * 1024 * 1024,
+      ttlMs: 10 * 60 * 1000
+    });
+    this.aliases = new Map();
     this.originals = new Map();
     this.pending = new Set();
   }
@@ -65,13 +74,60 @@ export class ViewOnceVault {
     this.sock = sock;
   }
 
-  rememberOriginal(jid, id, message) {
-    if (!jid || !id || !message) return;
-    const key = `${jid}:${id}`;
-    if (this.originals.has(key)) this.originals.delete(key);
-    this.originals.set(key, message);
-    while (this.originals.size > 300) {
+  rememberOriginal(jid, idOrIds, message) {
+    if (!jid || !message) return;
+    const ids = (Array.isArray(idOrIds) ? idOrIds : [idOrIds])
+      .map((v) => (typeof v === 'string' ? v.trim() : ''))
+      .filter(Boolean);
+    if (!ids.length) return;
+    ids.forEach((id, index) => {
+      const key = `${jid}:${id}`;
+      // المُعرّف الأساسي (msg.key.id) يُحدَّث دائمًا؛ أما alias الـ stanzaId فلا
+      // يطمس رسالة أقدم محفوظة تحته.
+      if (index > 0 && this.originals.has(key)) return;
+      if (this.originals.has(key)) this.originals.delete(key);
+      this.originals.set(key, message);
+    });
+    while (this.originals.size > 600) {
       this.originals.delete(this.originals.keys().next().value);
+    }
+  }
+
+  /** يُجمِّع معرّفات الرسالة: key.id وأي stanzaId داخلها (بلا quotedMessage) */
+  _messageIds(msg) {
+    const ids = new Set();
+    const add = (v) => {
+      if (typeof v === 'string' && v.trim()) ids.add(v.trim());
+    };
+    add(msg?.key?.id);
+    const seen = new Set();
+    const walk = (node, depth) => {
+      if (!node || typeof node !== 'object' || depth > 5 || seen.has(node)) return;
+      seen.add(node);
+      if (typeof node.stanzaId === 'string') add(node.stanzaId);
+      if (node.contextInfo && typeof node.contextInfo === 'object') {
+        if (typeof node.contextInfo.stanzaId === 'string') add(node.contextInfo.stanzaId);
+        return;
+      }
+      for (const key of Object.keys(node)) {
+        if (key === 'quotedMessage' || key === 'mentionedJid') continue;
+        const val = node[key];
+        if (val && typeof val === 'object') walk(val, depth + 1);
+      }
+    };
+    walk(msg?.message, 0);
+    return [...ids];
+  }
+
+  _linkAliases(ids, primaryId) {
+    if (!primaryId) return;
+    for (const id of ids || []) {
+      if (!id || id === primaryId) continue;
+      if (this.aliases.has(id)) this.aliases.delete(id);
+      this.aliases.set(id, primaryId);
+    }
+    while (this.aliases.size > 1000) {
+      this.aliases.delete(this.aliases.keys().next().value);
     }
   }
 
@@ -89,26 +145,59 @@ export class ViewOnceVault {
   }
 
   getCaptured(id) {
-    return id ? this.cache.get(id) : null;
+    if (!id) return null;
+    const key = String(id);
+    const alias = this.aliases.get(key);
+    const hit = this.cache.get(key) || this.mediaCache.get(key);
+    if (hit) return hit;
+    if (alias) return this.cache.get(alias) || this.mediaCache.get(alias);
+    return null;
   }
 
   /** مستمع messages.upsert: يبدأ الالتقاط دون تعطيل بقية المعالجة */
   async onUpsert({ messages = [], type } = {}) {
     if (type && type !== 'notify' && type !== 'append') return;
+    const jobs = [];
     for (const msg of messages || []) {
       if (!msg?.message || !msg?.key?.id) continue;
-      const info = extractViewOnceMedia(msg.message);
-      if (!info) continue;
       const jid = msg.key.remoteJid;
-      if (jid && !jid.endsWith('@broadcast')) {
-        this.rememberOriginal(jid, msg.key.id, msg.message);
+      if (!jid || jid === 'status@broadcast' || jid.endsWith('@broadcast')) continue;
+      // 1.10.9: نلتقط «العرض مرة واحدة» للرسائل الواردة والمرسلة من رقم المالك نفسه
+      // (fromMe=true — البوت يعمل على رقمه، والرد قد يكون على عرض أرسله هو).
+      if (isViewOnceWrapper(msg.message)) {
+        if (!extractViewOnceMedia(msg.message)) continue;
+        this.rememberOriginal(jid, this._messageIds(msg), msg.message);
+        jobs.push(this._captureSafely(msg, 'viewonce'));
+        continue;
       }
-      if (msg.key.fromMe) continue;
-      if (this.cache.get(msg.key.id) || this.pending.has(msg.key.id)) continue;
-      this.pending.add(msg.key.id);
-      this.captureMessage(msg)
-        .catch((err) => this.logger?.warn?.({ err: err?.message, msgId: msg.key.id }, 'فشل التقاط عرض مرة واحدة'))
-        .finally(() => this.pending.delete(msg.key.id));
+      // صورة عادية: التقاط قصير حتى يعمل الرد عليها بـ `.شوف`/`.احفظ`.
+      const info = resolveInnerMedia(msg.message);
+      if (info && info.kind === 'image') {
+        this.rememberOriginal(jid, this._messageIds(msg), msg.message);
+        jobs.push(this._captureSafely(msg, 'ordinary'));
+      }
+    }
+    if (jobs.length) await Promise.allSettled(jobs);
+  }
+
+  async _captureSafely(msg, kind) {
+    const id = msg?.key?.id;
+    if (!id) return null;
+    const pendingKey = `${kind}:${id}`;
+    if (this.pending.has(pendingKey)) return null;
+    if (this.getCaptured(id)?.buffer) return this.getCaptured(id);
+    this.pending.add(pendingKey);
+    try {
+      const entry = kind === 'ordinary' ? await this.captureOrdinary(msg) : await this.captureMessage(msg);
+      if (entry) {
+        this.logger?.debug?.({ msgId: id, kind, fromMe: Boolean(msg.key.fromMe) }, 'اكتمل التقاط الوسائط');
+      }
+      return entry;
+    } catch (err) {
+      this.logger?.warn?.({ err: err?.message, msgId: id, kind }, 'فشل التقاط وسائط الرسالة');
+      return null;
+    } finally {
+      this.pending.delete(pendingKey);
     }
   }
 
@@ -145,12 +234,12 @@ export class ViewOnceVault {
   async captureMessage(msg) {
     const jid = msg?.key?.remoteJid;
     if (!msg?.message || !msg?.key?.id || !jid) return null;
-    if (msg.key.fromMe) return null;
     if (jid === 'status@broadcast' || jid.endsWith('@broadcast')) return null;
     const info = extractViewOnceMedia(msg.message);
     if (!info) return null;
-    this.rememberOriginal(jid, msg.key.id, msg.message);
-    const existing = this.cache.get(msg.key.id);
+    const ids = this._messageIds(msg);
+    this.rememberOriginal(jid, ids, msg.message);
+    const existing = this.getCaptured(msg.key.id);
     if (existing?.buffer) return existing;
 
     // 1) الأساس: تنزيل المحتوى الداخلي مباشرة (أسلوب المستودعات)
@@ -176,10 +265,44 @@ export class ViewOnceVault {
       at: Date.now()
     };
     this.cache.set(msg.key.id, entry);
+    this._linkAliases(ids, msg.key.id);
     this.logger?.debug?.(
-      { msgId: msg.key.id, kind: info.kind, size: dl.buffer.length, source: dl.source },
+      { msgId: msg.key.id, fromMe: Boolean(msg.key.fromMe), kind: info.kind, size: dl.buffer.length, source: dl.source },
       'التُقطت وسائط عرض مرة واحدة'
     );
+    return entry;
+  }
+
+  /** 1.10.9: التقاط صورة عادية (بلا غلاف عرض مرة واحدة) بمخزن قصير 10 دقائق */
+  async captureOrdinary(msg) {
+    const jid = msg?.key?.remoteJid;
+    if (!msg?.message || !msg?.key?.id || !jid) return null;
+    if (jid === 'status@broadcast' || jid.endsWith('@broadcast')) return null;
+    if (isViewOnceWrapper(msg.message)) return null;
+    const info = resolveInnerMedia(msg.message);
+    if (!info || info.kind !== 'image') return null;
+    const ids = this._messageIds(msg);
+    this.rememberOriginal(jid, ids, msg.message);
+    const existing = this.getCaptured(msg.key.id);
+    if (existing?.buffer) return existing;
+    let dl = await this._downloadInner(msg.message, { timeoutMs: 15000 });
+    if (!dl?.buffer) {
+      dl = await this._downloadTarget(buildOwnMediaTarget(msg), { timeoutMs: 15000, contentTimeoutMs: 15000 });
+    }
+    if (!dl?.buffer) {
+      this.logger?.debug?.({ msgId: msg.key.id, reason: dl?.reason }, 'تعذّر التقاط الصورة العادية');
+      return null;
+    }
+    const entry = {
+      buffer: dl.buffer,
+      kind: info.kind,
+      mimetype: String(info.media?.mimetype || 'image/jpeg').toLowerCase(),
+      caption: info.caption || '',
+      msgId: msg.key.id,
+      at: Date.now()
+    };
+    this.mediaCache.set(msg.key.id, entry);
+    this._linkAliases(ids, msg.key.id);
     return entry;
   }
 
@@ -212,8 +335,8 @@ export class ViewOnceVault {
   /**
    * ينزّل وسائط الرسالة المردود عليها لأمر `.شوف`/`.احفظ`.
    * 1.10.6: ميزانية زمنية كلية للتنزيل (viewOnceReplyBudgetMs، افتراضي 25 ثانية)
-   *         ولا يرمي استثناء أبدًا — يرجع كائن نتيجة فيه buffer=null وسبب الفشل
-   *         حتى يرد الأمر دائمًا بالنص بدل ما يسكت أو يعلّق.
+   *         وله يرمي استثناء أبدًا — يرجع كائن نتيجة فيه buffer=null وسبب الفشل
+   *         حتى يرد الأمر دائمًا بالنص بد٘ ما يسكت أو يعلّق.
    */
   async downloadForReply(ctx = {}) {
     const startedAt = Date.now();
@@ -235,7 +358,7 @@ export class ViewOnceVault {
     try {
       const id = ctx.quotedId;
       if (id) {
-        const captured = this.cache.get(id);
+        const captured = this.getCaptured(id);
         if (captured?.buffer) {
           return {
             buffer: captured.buffer,
@@ -330,7 +453,7 @@ export class ViewOnceVault {
   }
 
   /**
-   * احتياطي (1.10.4) — لم يعد يُستدعى من رد `.شوف` منذ 1.10.6 لأنه كان يُرسل بلا أي
+   * احتياطي (1.10.4) — لم يعد يُستدعى من رد `.شوف` منذ 1.10.6 لأنه كان يُٱسل بلا أي
    * نص رد عندما يقبل sock.sendMessage الإعادة التوجيه (فما يوصل للمستخدم شيء):
    * إعادة توجيه الرسالة المردود عليها نفسها عبر
    * `sock.sendMessage(jid, { forward: messageObj, force: true })` — بلا تنزيل.
@@ -402,7 +525,7 @@ export class ViewOnceVault {
           {},
           {
             logger: this.logger,
-            ...(canUpdate ? { reuploadRequest: this.sock.updateMediaMessage } : {})
+            ...(canUpdate ? { reqploadRequest: this.sock.updateMediaMessage } : {})
           }
         ),
       downloadContent,
