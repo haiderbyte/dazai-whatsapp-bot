@@ -1,15 +1,11 @@
+
 /**
  * ملف: src/plugins/stellar-media.js
- * الوظيفة: أوامر 1.10.11 التي تعتمد على Stellar Labs عبر Dazai API
- *          (https://dazai-api.vercel.app). كلها أسماء قصيرة بلا همزات:
- *          - «.برات <نص>»        → /api/brat (فيديو برات)
- *          - «.دمج <إيموجي1> <إيموجي2>» → /api/emoji/mix (دمج إيموجيين)
- *          - «.صور <كلمة>»       → /api/img/gsearch (بحث صور جوجل، وبديل ويكيميديا)
- *          - «.سكرين <رابط>»     → /api/ssweb (لقطة شاشة)
- *          - «.صوت <نص>»         → /api/tts (رسالة صوتية)
- *          - «.غنا <رابط>»       → /api/vocal (إزالة الغناء أو العزف)
- *          - «.ستكر <نص>»        → /api/attp (ستكر نص متحرك)
- *          - «.كيو <نص>»         → /api/qr/stellar (رمز QR)
+ * الوظيفة: أوامر Stellar (عبر Dazai API: https://dazai-api.vercel.app).
+ *          أسماء قصيرة بلا همزات:
+ *          «.برات» فيديو برات، «.دمج» دمج إيموجيين، «.سكرين» لقطة موقع،
+ *          «.كلم» رسالة صوتية، «.غنا» عزل الغناء/العزف، «.ستكر» ستكر نص متحرك،
+ *          «.كيو» رمز QR. (البحث «.صور» في image-search.js، والترحيب في handler.)
  *          المفتاح ساكن في الـAPI، فالبوت ينادي بلا مفتاح.
  */
 
@@ -31,7 +27,7 @@ export function parseBratText(raw) {
     .slice(0, BRAT_MAX_CHARS);
 }
 
-/** ينظّف نص الأوامر النصية (صوت/ستكر/كيو/صور) */
+/** ينظّف نص الأوامر النصية */
 export function parseTextArg(raw, max = 120) {
   return String(raw ?? '')
     .replace(/\s+/g, ' ')
@@ -39,11 +35,7 @@ export function parseTextArg(raw, max = 120) {
     .slice(0, max);
 }
 
-/**
- * يقرأ إيموجيين من نص الأمر:
- *   «😀 😍» أو «😀😍» أو «😀+😍» أو نقاط شيفرة مثل «1f600 1f60d».
- * يرجع [e1, e2] أو null.
- */
+/** يقرأ إيموجيين من نص الأمر: «😀 😍» أو «😀😍» أو «😀+😍» أو «1f600 1f60d» */
 export function parseEmojiPair(raw) {
   const text = normalizeDigits(String(raw ?? '')).trim();
   if (!text) return null;
@@ -149,10 +141,10 @@ export async function runScreenshot(ctx, rest) {
   });
 }
 
-/** «.صوت <نص>»: رسالة صوتية */
+/** «.كلم <نص>»: رسالة صوتية */
 export async function runTts(ctx, rest) {
   const text = parseTextArg(rest ?? ctx.rest ?? (ctx.args || []).join(' '), 300);
-  if (!text) return ctx.reply('اكتب النص بعد الأمر: .صوت مرحبا');
+  if (!text) return ctx.reply('اكتب النص بعد الأمر: .كلم مرحبا');
   const lang = /[\u0600-\u06FF]/.test(text) ? 'ar' : 'en';
   return runMedia(ctx, {
     path: '/api/tts',
@@ -183,7 +175,6 @@ export async function runVocal(ctx, rest) {
       const buffer = Buffer.from(await direct.arrayBuffer());
       if (buffer.length) {
         if (typeof ctx.sendAudio === 'function') await ctx.sendAudio(buffer, 'audio/mpeg');
-        else await ctx.sendVideo?.(buffer, '', 'audio/mpeg');
         return null;
       }
     }
@@ -220,29 +211,25 @@ export async function runQr(ctx, rest) {
   }
   const res = await dazaiGetFor(ctx, '/api/qr', { text, size: 512 });
   if (!res.ok || !res.data?.url) return ctx.reply(errFrame(dazaiErrorText(res?.error), 'Stellar'));
-  if (typeof ctx.sendImageUrl === 'function') {
-    await ctx.sendImageUrl(res.data.url, `🔳 QR: ${truncate(text, 60)}`);
-    return null;
-  }
   return ctx.reply(`🔳 QR: ${res.data.url}`);
 }
 
 export const stellarMediaCommands = [
   {
-    id: 'brat',
+    id: 'stellarBrat',
     name: 'برات',
-    aliases: ['برت', 'brat'],
+    aliases: ['برت'],
     category: 'stickers',
-    description: 'يحوّل نصك إلى فيديو «برات» قصير',
+    description: 'يحوّل نصك إلى فيديو برات قصير',
     usage: '.برات دزاي',
     async run(ctx) {
       return runBrat(ctx);
     },
   },
   {
-    id: 'emojimix',
+    id: 'stellarEmojiMix',
     name: 'دمج',
-    aliases: ['مكس', 'دمج_ايموجي', 'emojimix'],
+    aliases: ['مكس'],
     category: 'stickers',
     description: 'يدمج إيموجيين في صورة واحدة',
     usage: '.دمج 😀 😍',
@@ -251,9 +238,9 @@ export const stellarMediaCommands = [
     },
   },
   {
-    id: 'ssweb',
+    id: 'stellarScreen',
     name: 'سكرين',
-    aliases: ['شاشه', 'لقطه', 'سكرينشوت', 'ssweb'],
+    aliases: ['شاشه', 'لقطه'],
     category: 'tools',
     description: 'لقطة شاشة لأي موقع (اكتب موبايل بعد الرابط للجوال)',
     usage: '.سكرين example.com',
@@ -262,31 +249,31 @@ export const stellarMediaCommands = [
     },
   },
   {
-    id: 'tts',
-    name: 'صوت',
-    aliases: ['نطق', 'كلم', 'tts'],
+    id: 'stellarTts',
+    name: 'كلم',
+    aliases: ['نطقي', 'صوتي'],
     category: 'ai',
     description: 'يحوّل نصك إلى رسالة صوتية',
-    usage: '.صوت مرحبا بالجميع',
+    usage: '.كلم مرحبا بالجميع',
     async run(ctx) {
       return runTts(ctx);
     },
   },
   {
-    id: 'vocal',
+    id: 'stellarVocal',
     name: 'غنا',
-    aliases: ['عزف', 'vocal', 'موسيقى'],
+    aliases: ['عزف', 'موسيقى'],
     category: 'tools',
-    description: 'يزيل الغناء من مقطع (أو العزف إذا كتبت «غنا»)',
+    description: 'يزيل الغناء من مقطع صوتي (والعزف إذا كتبت غنا)',
     usage: '.غنا <رابط ملف صوتي>',
     async run(ctx) {
       return runVocal(ctx);
     },
   },
   {
-    id: 'attp',
+    id: 'stellarSticker',
     name: 'ستكر',
-    aliases: ['اتتب', 'ستكر_نص', 'attp'],
+    aliases: ['اتتب'],
     category: 'stickers',
     description: 'ستكر نص متحرك من كلامك',
     usage: '.ستكر دزاي',
@@ -295,9 +282,9 @@ export const stellarMediaCommands = [
     },
   },
   {
-    id: 'qr',
+    id: 'stellarQr',
     name: 'كيو',
-    aliases: ['كيوار', 'qr', 'كود', 'باركود'],
+    aliases: ['كود', 'باركود'],
     category: 'tools',
     description: 'رمز QR لأي نص',
     usage: '.كيو مرحبا',
@@ -307,8 +294,8 @@ export const stellarMediaCommands = [
   },
 ];
 
-/** زر القائمة مشترك (يستخدمه أي أمر يحتاج زران) */
+/** زر القائمة مشترك */
 export const STELLAR_MEDIA_BUTTONS = QUICK_BUTTONS;
 
-/** فاصل مشترك للاستخدام في الأقسام إن احتاج الأمر */
+/** فاصل مشترك */
 export const STELLAR_MEDIA_DIVIDER = DIVIDER;
