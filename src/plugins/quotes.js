@@ -50,6 +50,39 @@ export async function translateToArabic(ctx, text) {
   return isArabicText(out) ? out : null;
 }
 
+/**
+ * يجلب اقتباسًا عربيًا: Dazai API أولًا (مع ترجمة إن لزم) وإلا من دفتر دزاري.
+ * يرجع { text, author, source }.
+ */
+export async function fetchArabicQuote(ctx) {
+  if (hasDazaiKey(ctx.cfg, ctx.env || process.env)) {
+    const res = await dazaiGetFor(ctx, '/api/quote', {});
+    if (res.ok && res.data?.text) {
+      const rawText = String(res.data.text).trim();
+      const rawAuthor = res.data.author ? String(res.data.author).trim() : '';
+      const arText = await translateToArabic(ctx, rawText);
+      if (arText) {
+        const arAuthor = rawAuthor ? await translateToArabic(ctx, rawAuthor) : null;
+        return {
+          text: arText,
+          author: arAuthor || '',
+          source: 'Dazai API'
+        };
+      }
+      ctx.logger?.warn?.({}, 'تعذّرت ترجمة الاقتباس إلى العربية، نعرض من دفتر دزاري');
+    } else {
+      ctx.logger?.warn?.({ err: res.error?.message }, 'فشل جلب اقتباس من Dazai API، نجرب المحلي');
+    }
+  } else {
+    await notifyMissingKey(ctx);
+  }
+  return {
+    text: pickRandom(QUOTES),
+    author: '',
+    source: `دفتر ${ctx.cfg?.botName || 'دزاري'}`
+  };
+}
+
 export const quoteCommands = [
   {
     id: 'quote',
@@ -63,37 +96,13 @@ export const quoteCommands = [
         { id: 'cmd:quote', text: 'قول آخر' },
         { id: 'cmd:menu', text: 'القائمة' }
       ];
-      const localQuote = () =>
-        ctx.panel('📜 قول اليوم', [pickRandom(QUOTES)], {
-          footer: `من دفتر ${ctx.cfg.botName}`,
-          buttons
-        });
-
-      if (hasDazaiKey(ctx.cfg, ctx.env || process.env)) {
-        const res = await dazaiGetFor(ctx, '/api/quote', {});
-        if (res.ok && res.data?.text) {
-          const rawText = String(res.data.text).trim();
-          const rawAuthor = res.data.author ? String(res.data.author).trim() : '';
-          const arText = await translateToArabic(ctx, rawText);
-          if (arText) {
-            const lines = [arText];
-            if (rawAuthor) {
-              const arAuthor = await translateToArabic(ctx, rawAuthor);
-              if (arAuthor) lines.push(`— ${arAuthor}`);
-            }
-            return ctx.panel('📜 قول اليوم', lines, {
-              footer: 'المصدر: Dazai API',
-              buttons
-            });
-          }
-          ctx.logger?.warn?.({}, 'تعذّرت ترجمة الاقتباس إلى العربية، نعرض من دفتر دزاري');
-        } else {
-          ctx.logger?.warn?.({ err: res.error?.message }, 'فشل جلب اقتباس من Dazai API، نجرب المحلي');
-        }
-      } else {
-        await notifyMissingKey(ctx);
-      }
-      return localQuote();
+      const q = await fetchArabicQuote(ctx);
+      const lines = [q.text];
+      if (q.author) lines.push(`— ${q.author}`);
+      return ctx.panel('📜 قول اليوم', lines, {
+        footer: q.source === 'Dazai API' ? 'المصدر: Dazai API' : `من ${q.source}`,
+        buttons
+      });
     }
   }
 ];
