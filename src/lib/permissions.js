@@ -160,18 +160,104 @@ export function isOwner(owners, sender) {
   return matchOwner(owners, ids).isOwner;
 }
 
-/** هل المرسل مشرف في المجموعة (أو مالكها)؟ */
-export function isGroupAdmin(metadata, senderJid) {
-  if (!metadata || !Array.isArray(metadata.participants)) return false;
-  if (metadata.owner && sameUser(metadata.owner, senderJid)) return true;
-  const p = metadata.participants.find((x) => sameUser(x.id, senderJid) || sameUser(x.phoneNumber, senderJid));
-  if (!p) return false;
-  return p.admin === 'admin' || p.admin === 'superadmin';
+/**
+ * كل معرّفات عضو المجموعة المحتملة: id قد يكون @lid أو رقماً، ومع Baileys 7.3
+ * تأتي phoneNumber/lid/jid/pn منفصلة. نطابق أياً منها.
+ */
+export function participantIdentifiers(p) {
+  if (!p) return [];
+  if (typeof p === 'string') return jidCandidates(p);
+  const out = [];
+  const add = (v) => {
+    if (!v) return;
+    const s = typeof v === 'string' ? v : v.jid || v.id || '';
+    if (!s) return;
+    for (const c of jidCandidates(s)) out.push(c);
+  };
+  add(p.id);
+  add(p.lid);
+  add(p.jid);
+  add(p.phoneNumber);
+  add(p.pn);
+  add(p.participantPn);
+  add(p.participantAlt);
+  return [...new Set(out)];
 }
 
-/** هل البوت نفسه مشرف في المجموعة؟ */
+/**
+ * معرّفات البوت نفسه من sock.user (أو كائن/نص/مصفوفة):
+ * id وlid وjid وphoneNumber، مع لاحقة الجهاز أو بدونها.
+ */
+export function botIdentifiers(user) {
+  if (!user) return [];
+  if (Array.isArray(user)) {
+    const out = [];
+    for (const u of user) {
+      if (typeof u === 'string') out.push(...jidCandidates(u));
+      else if (u && typeof u === 'object') out.push(...participantIdentifiers(u));
+    }
+    return [...new Set(out)];
+  }
+  if (typeof user === 'string') return jidCandidates(user);
+  return participantIdentifiers(user);
+}
+
+function anySameUser(listA, listB) {
+  for (const a of listA) {
+    for (const b of listB) {
+      if (sameUser(a, b)) return true;
+    }
+  }
+  return false;
+}
+
+/** هل للمشارك صلاحية مشرف؟ (admin/superadmin أو الحقول البديلة) */
+function participantIsAdmin(p) {
+  if (!p || typeof p !== 'object') return false;
+  const admin = String(p.admin || '').toLowerCase();
+  return admin === 'admin' || admin === 'superadmin' || p.isAdmin === true || p.isSuperAdmin === true;
+}
+
+/** هل المرسل مشرف في المجموعة (أو مالكها)؟ يقبل نصاً أو مصفوفة معرّفات */
+export function isGroupAdmin(metadata, senderJid) {
+  if (!metadata || !Array.isArray(metadata.participants)) return false;
+  const targets = botIdentifiers(senderJid);
+  if (!targets.length) return false;
+  if (metadata.owner || metadata.ownerPn) {
+    const ownerIds = [
+      ...(metadata.owner ? jidCandidates(metadata.owner) : []),
+      ...(metadata.ownerPn ? jidCandidates(metadata.ownerPn) : [])
+    ];
+    if (anySameUser(ownerIds, targets)) return true;
+  }
+  for (const raw of metadata.participants) {
+    const p = typeof raw === 'string' ? { id: raw } : raw || {};
+    const ids = participantIdentifiers(p);
+    if (!ids.length) continue;
+    if (anySameUser(ids, targets)) return participantIsAdmin(p);
+  }
+  return false;
+}
+
+// معرّفات جلسة البوت الحالية (تُسجَّل من bot.js عند الاتصال: sock.user.id/lid/jid)
+let activeBotIds = [];
+
+/** نسجّل معرّفات البوت من sock.user أو من creds.me (id/lid/jid/phoneNumber) */
+export function setBotIdentity(user) {
+  activeBotIds = botIdentifiers(user || {});
+  return activeBotIds;
+}
+
+/** نرجع معرّفات البوت المسجّلة (للتشخيص والاختبار) */
+export function getBotIdentity() {
+  return [...activeBotIds];
+}
+
+/** هل البوت نفسه مشرف في المجموعة؟ يقبل sock.user أو نصاً أو مصفوفة معرّفات */
 export function isBotAdmin(metadata, botJid) {
-  return isGroupAdmin(metadata, botJid);
+  const ids = [...botIdentifiers(botJid), ...activeBotIds];
+  if (!ids.length) return false;
+  return isGroupAdmin(metadata, ids);
 }
 
 /**
