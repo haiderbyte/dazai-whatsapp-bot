@@ -166,6 +166,34 @@ export class ImageStore {
       .sort((a, b) => Number(b.at || 0) - Number(a.at || 0));
   }
 
+  /**
+   * يحذف الصور التلقائية (العرض مرة واحدة) الأقدم من المدة المحددة
+   * ويحرر مساحتها — صور المستخدم المحفوظة يدويًا لا تُمسّ.
+   * @returns {{ files: number, bytes: number }}
+   */
+  removeAutoOlderThan(ageMs, now = Date.now()) {
+    const cutoff = now - Math.max(0, Number(ageMs) || 0);
+    let files = 0;
+    let bytes = 0;
+    const images = this.store.data.images;
+    for (const [key, rec] of Object.entries(images)) {
+      if (!rec?.auto) continue;
+      const when = Number(rec.updatedAt || rec.at || 0);
+      if (when && when > cutoff) continue;
+      try {
+        const st = fs.statSync(this._filePath(rec));
+        bytes += Number(st.size) || 0;
+      } catch {
+        // الملف غير موجود — نكمل حذف السجل
+      }
+      this._removeFile(rec);
+      delete images[key];
+      files += 1;
+    }
+    if (files) this.store.markDirty();
+    return { files, bytes };
+  }
+
   /** يحذف صورة بالاسم */
   remove(name) {
     const key = imageKey(name);

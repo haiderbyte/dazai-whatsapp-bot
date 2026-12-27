@@ -149,6 +149,7 @@ export const COMMAND_EMOJIS = {
   dua: '🤲',
   decide: '🎯',
   // مالك
+  cleanup: '🧹',
   developer: '👑',
   devCommands: '👑',
   personality: '🎭',

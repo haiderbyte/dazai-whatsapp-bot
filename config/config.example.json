@@ -17,6 +17,11 @@
   "session": {
     "dbPath": "session/baileys.db"
   },
+  "cleanup": {
+    "enabled": true,
+    "intervalHours": 6,
+    "maxAgeHours": 24
+  },
   "ai": {
     "enabled": true,
     "baseUrl": "https://dazai-chat.dzarix34.workers.dev",

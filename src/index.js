@@ -19,6 +19,7 @@ import { SlidingWindowLimiter, Cooldowns } from './lib/ratelimit.js';
 import { createBot } from './bot.js';
 import { startDashboard } from './dashboard.js';
 import { prefetchMenuImage, resolveMenuImageUrl } from './lib/menu-image.js';
+import { startAutoCleanup } from './lib/cleanup.js';
 
 async function main() {
   const { config: cfg, configPath, root } = loadConfig();
@@ -73,6 +74,10 @@ async function main() {
   const bot = createBot({ cfg, root, logger, services });
   const dashboard = startDashboard({ cfg, configPath, services, logger });
 
+  // 1.10.24: تنظيف تلقائي للملفات المؤقتة الأقدم من 24 ساعة عند التشغيل
+  // وكل 6 ساعات (قابل للتعطيل من config.cleanup) حتى لا تثقل الجلسة والسيرفر.
+  const stopCleanup = startAutoCleanup({ root, images, cfg: cfg.cleanup, logger });
+
   logger.info(
     { bot: cfg.botName, prefixes: cfg.prefixes, ai: cfg.ai.enabled, aiUrl: cfg.ai.baseUrl, providers: cfg.providers?.enabled },
     'بدء تشغيل بوت واتساب دزاري'
@@ -98,6 +103,7 @@ async function main() {
     shuttingDown = true;
     logger.info({ sig }, 'إيقاف البوت...');
     try {
+      stopCleanup();
       await bot.stop();
       economy.close();
       groups.close();
