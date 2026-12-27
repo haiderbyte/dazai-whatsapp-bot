@@ -31,10 +31,49 @@ function targetOf(ctx) {
   });
 }
 
+/**
+ * إشارات أعضاء المجموعة متوافقة مع Baileys 7.3 و@lid:
+ * كل عضو في GroupParticipant له phoneNumber@s.whatsapp.net وlid@ وid (وقد يكون id نفسه @lid).
+ * المعرّف الذي يُكتب في نص الرسالة (@<رقم>) لازم يكون نفسه في mentions حتى يترجمه واتساب
+ * إلى اسم بدل طباعة رقم LID خام؛ فنفضّل phoneNumber لأنه اللي يعرفه واتساب باسم جهة الاتصال،
+ * ثم lid ثم id. ترجع عناصر بلا تكرار: { jid, user, lid, phone, id, admin }.
+ */
+export function participantMentions(metadata) {
+  const list = metadata?.participants || [];
+  const out = [];
+  const seen = new Set();
+  for (const raw of list) {
+    const p = typeof raw === 'string' ? { id: raw } : raw || {};
+    const candidates = [p.phoneNumber, p.lid, p.id, p.jid].filter(Boolean).map(String);
+    const jid = candidates.find((c) => /@s\.whatsapp\.net$/i.test(c)) || candidates[0] || '';
+    if (!jid) continue;
+    const keys = new Set(candidates.map((c) => jidUser(c)).filter(Boolean));
+    if (!keys.size) continue;
+    if ([...keys].some((k) => seen.has(k))) continue;
+    for (const k of keys) seen.add(k);
+    out.push({
+      jid,
+      user: jidUser(jid),
+      id: p.id ? String(p.id) : null,
+      lid: p.lid ? String(p.lid) : (/@lid$/i.test(jid) ? jid : null),
+      phone: /@s\.whatsapp\.net$/i.test(jid) ? jid : null,
+      admin: p.admin || (p.isAdmin ? 'admin' : null) || (p.isSuperAdmin ? 'superadmin' : null)
+    });
+  }
+  return out;
+}
+
 /** كل معرّفات أعضاء المجموعة من بيانات المجموعة */
 function participantIds(ctx) {
-  const list = ctx.metadata?.participants || [];
-  return list.map((p) => (typeof p === 'string' ? p : p.id)).filter(Boolean);
+  return participantMentions(ctx.metadata).map((m) => m.jid);
+}
+
+/** يقسّم قائمة الإشارات إلى دفعات حتى لا تتجاوز الرسالة حدود واتساب */
+export function chunkMentions(mentions = [], maxPerChunk = 40) {
+  const size = Math.max(1, Number(maxPerChunk) || 40);
+  const chunks = [];
+  for (let i = 0; i < mentions.length; i += size) chunks.push(mentions.slice(i, i + size));
+  return chunks;
 }
 
 export const adminCommands = [
@@ -284,19 +323,21 @@ export const adminCommands = [
     ...adminGuard,
     async run(ctx) {
       const m = ctx.metadata || {};
-      const participants = m.participants || [];
-      const admins = participants.filter((p) => p.admin);
-      const owner = m.owner || participants.find((p) => p.admin === 'superadmin')?.id;
+      const members = participantMentions(m);
+      const adminMentions = members.filter((p) => p.admin);
+      const ownerEntry = members.find(
+        (p) => sameUser(p.jid, m.owner || '') || (m.ownerPn && sameUser(p.jid, m.ownerPn))
+      );
       const lines = [
         kv('الاسم', m.subject || 'بدون اسم'),
         kv('الوصف', String(m.desc || 'لا يوجد').slice(0, 200)),
-        kv('الأعضاء', `${participants.length}`),
-        kv('المشرفون', `${admins.length}`),
-        owner ? kv('المالك', mention(owner)) : null,
-        admins.length ? `المشرفون: ${admins.map((a) => mention(a.id)).join(' ')}` : null
+        kv('الأعضاء', `${members.length}`),
+        kv('المشرفون', `${adminMentions.length}`),
+        ownerEntry ? kv('المالك', `@${ownerEntry.user}`) : null,
+        adminMentions.length ? `المشرفون: ${adminMentions.map((a) => `@${a.user}`).join(' ')}` : null
       ].filter(Boolean);
       return ctx.reply(frame('📊 معلومات المجموعة', lines), {
-        mentions: [owner, ...admins.map((a) => a.id)].filter(Boolean)
+        mentions: [ownerEntry?.jid, ...adminMentions.map((a) => a.jid)].filter(Boolean)
       });
     }
   },
@@ -309,11 +350,23 @@ export const adminCommands = [
     usage: '.تاك_الكل اجتماع الليلة 8',
     ...adminGuard,
     async run(ctx) {
-      const ids = participantIds(ctx);
-      if (!ids.length) return ctx.reply('ما لقيت أعضاء المجموعة.');
+      const members = participantMentions(ctx.metadata);
+      if (!members.length) return ctx.reply('ما لقيت أعضاء المجموعة.');
       const note = (ctx.rest || '📣 تنبيه للجميع').trim();
-      const lines = [note, DIVIDER, ids.map((id) => mention(id)).join(' ')];
-      return ctx.reply(frame('📣 تنبيه', lines), { mentions: ids });
+      const chunks = chunkMentions(members, 40);
+      for (let i = 0; i < chunks.length; i += 1) {
+        const part = chunks[i];
+        const ids = part.map((m) => m.jid);
+        const lines = [
+          i === 0 ? note : `${note} (${i + 1}/${chunks.length})`,
+          DIVIDER,
+          part.map((m) => `@${m.user}`).join(' ')
+        ];
+        const body = frame('📣 تنبيه', lines);
+        if (i === 0) await ctx.reply(body, { mentions: ids });
+        else await ctx.outbound.sendText(ctx.jid, body, { quoted: ctx.msg, mentions: ids });
+      }
+      return null;
     }
   },
   {
@@ -326,7 +379,9 @@ export const adminCommands = [
     ...adminGuard,
     async run(ctx) {
       const ids = participantIds(ctx);
+      if (!ids.length) return ctx.reply('ما لقيت أعضاء المجموعة.');
       const note = (ctx.rest || '👀').trim();
+      // منشن مخفي: النص عادي بلا @ ظاهرة، والإشارات في mentions فتُنبَّه الأجهزة
       return ctx.reply(note, { mentions: ids });
     }
   },
