@@ -26,7 +26,14 @@ export function defaultUser() {
     warns: 0,
     warnsAt: 0,
     inventory: {},
-    name: ''
+    name: '',
+    // 1.10.23: نقاط التفاعل وتقدّم أوامر الأعضاء الجديدة (تُخزَّن مع حساب العضو)
+    points: 0,
+    streak: 0,
+    lastStreak: 0,
+    bestStreak: 0,
+    played: 0,
+    wins: 0
   };
 }
 
@@ -168,6 +175,34 @@ export class EconomyStore {
     u.xp = Math.max(0, (u.xp || 0) + Math.trunc(delta));
     this.store.markDirty();
     return u.xp;
+  }
+
+  /** هل للعضو حساب محفوظ أصلًا؟ */
+  hasUser(groupId, userId) {
+    const g = this.store.data.groups?.[groupId];
+    return Boolean(g?.users && g.users[userId]);
+  }
+
+  /** يضيف (أو يخصم) نقاط التفاعل الخاصة بأوامر الأعضاء */
+  addPoints(groupId, userId, delta) {
+    const u = this.getUser(groupId, userId, { create: true });
+    u.points = Math.max(0, (u.points || 0) + Math.trunc(delta));
+    this.store.markDirty();
+    return u.points;
+  }
+
+  /** ترتيب الأعضاء حسب نقاط التفاعل (ثم الخبرة) */
+  pointsLeaderboard(groupId, limit = 10) {
+    const g = this._group(groupId);
+    const list = Object.entries(g.users || {}).map(([jid, u]) => ({
+      jid,
+      points: u.points || 0,
+      xp: u.xp || 0,
+      wins: u.wins || 0,
+      streak: u.streak || 0
+    }));
+    list.sort((a, b) => b.points - a.points || b.xp - a.xp);
+    return list.slice(0, limit);
   }
 
   /** هل يملك حماية فعّالة الآن؟ */
