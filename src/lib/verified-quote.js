@@ -1,8 +1,10 @@
 /**
  * ملف: src/lib/verified-quote.js
- * الوظيفة: بناء الاقتباس الموثّق «𝐃𝐀𝐙𝐀𝐈 $» الذي يُرفق مع ردود البوت — نفس نسخة
- *         أمر .بروفايل (getVerified): key participants 0@s.whatsapp.net، fromMe false،
- *         id DAZAI_VERIFIED_<الوقت>، locationMessage باسم 𝐃𝐀𝐙𝐀𝐈 $ وصورة مصغرة
+ * الوظيفة: بناء الاقتباس الموثّق الذي يُرفق مع ردود البوت — نفس نسخة أمر .بروفايل
+ *         (getVerified) مع remoteJid status@broadcast حتى يطلع رأس الاقتباس
+ *         «واتساب للأعمال ✓ • الحالة» وتحته «DAZAI VERIFIED ✅»:
+ *         key participants 0@s.whatsapp.net، fromMe false، id DAZAI_VERIFIED_<الوقت>،
+ *         locationMessage باسم DAZAI VERIFIED ✅ وصورة مصغرة
  *         (من https://files.catbox.moe/80dv0b.jpg تُجلب وتُخزن مؤقتًا) وvCard.
  */
 import fs from 'node:fs';
@@ -28,7 +30,7 @@ X-WA-BIZ-DESCRIPTION:Official DAZAI Bot Verified Service
 X-WA-BIZ-NAME:𝐃𝐀𝐙𝐀𝐈 𝐁𝐎𝐓
 END:VCARD`;
 
-export const VERIFIED_NAME = '𝐃𝐀𝐙𝐀𝐈 $';
+export const VERIFIED_NAME = 'DAZAI VERIFIED ✅';
 
 let cachedThumb = null;
 let thumbRefreshStarted = false;
@@ -88,6 +90,7 @@ export function buildVerifiedQuote(now = Date.now()) {
   };
   return {
     key: {
+      remoteJid: 'status@broadcast',
       participants: '0@s.whatsapp.net',
       fromMe: false,
       id: `DAZAI_VERIFIED_${now}`
@@ -107,13 +110,14 @@ export function normalizeUserJid(id) {
 /**
  * سياق الاقتباس (contextInfo) الجاهز للاستخدام مع الرسائل المبنية يدويًا عبر
  * relayMessage أو المرفقة داخل محتوى أي رسالة — بنفس اقتباس .بروفايل الأصلي
- * (participant = 0@s.whatsapp.net).
+ * (remoteJid = status@broadcast وparticipant = 0@s.whatsapp.net).
  */
 export function verifiedQuoteContext(now = Date.now()) {
   const quote = buildVerifiedQuote(now);
   return {
     quotedMessage: quote.message,
     stanzaId: quote.key.id,
+    remoteJid: quote.key.remoteJid,
     participant: quote.participant
   };
 }
