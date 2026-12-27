@@ -105,7 +105,7 @@ export async function resolveLidsToPns(lids = [], sock = null, opts = {}) {
     }
   }
 
-  // الفردي: getPNForLID لكل lid لم يُ٭ل بعد
+  // الفردي: getPNForLID لكل lid لم يُحل بعد
   if (typeof mapping.getPNForLID === 'function') {
     for (const lid of missing) {
       if (result.has(lid)) continue;
