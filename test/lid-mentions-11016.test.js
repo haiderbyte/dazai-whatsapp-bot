@@ -272,7 +272,16 @@ test('groupMentionTargets يمنع التكرار ويرجع مشاركًا وا
       { id: '555@lid' }
     ]
   };
-  const list = await groupMentionTargets(meta, null);
+  const sock = {
+    signalRepository: {
+      lidMapping: {
+        async getPNForLID(lid) {
+          return lid === '555@lid' ? '967755555555@s.whatsapp.net' : null;
+        }
+      }
+    }
+  };
+  const list = await groupMentionTargets(meta, sock);
   assert.equal(list.length, 1);
   assert.equal(list[0].jid, '967755555555@s.whatsapp.net');
 });
