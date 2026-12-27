@@ -24,3 +24,5 @@ export const downloadContentFromMessage = baileysExport('downloadContentFromMess
 // (مُصدَّرة من baileys 7.3.0 عبر lib/Utils/messages.js؛ نتعامل مع غيابها بأمان)
 export const normalizeMessageContent = baileysExport('normalizeMessageContent');
 export const getInteractiveResponse = baileysExport('getInteractiveResponse');
+// 1.10.15: بناء رسائل واتساب كاملة (للأزرار cta_copy/cta_url والمنشن المخفي)
+export const generateWAMessageFromContent = baileysExport('generateWAMessageFromContent');
