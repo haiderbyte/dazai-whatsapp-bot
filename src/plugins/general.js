@@ -39,6 +39,7 @@ export const CATEGORY_LABELS = {
   ai: 'الذكاء',
   tools: 'الأدوات',
   admin: 'المجموعات',
+  member: 'أوامر الأعضاء',
   stickers: 'الصور والملصقات',
   owner: 'التحكم'
 };
@@ -51,6 +52,7 @@ export const CATEGORY_DESCRIPTIONS = {
   ai: 'دردشة، تلخيص، ترجمة، بحث، صوت، رسم وتعديل صور',
   tools: 'وقت، حاسبة، مورس، معلومات',
   admin: 'ترحيب، منع روابط، كشف محذوف، طرد، ترقية',
+  member: 'حب، توافق، نسبة، حروف، برج، أذكار، نصيحة، توب، ستريك، شارات',
   stickers: 'حفظ وإرسال الصور والملصقات وفتح «العرض مرة واحدة»',
   owner: 'المطور، الإعدادات، الحظر، الشخصية والتحديث (للمالك فقط)',
   general: 'الأوامر الأساسية والقائمة'
@@ -75,6 +77,10 @@ export const SECTION_MAP = {
   ادوات: 'tools',
   أدوات: 'tools',
   admin: 'admin',
+  member: 'member',
+  اعضاء: 'member',
+  الأعضاء: 'member',
+  اوامر_الاعضاء: 'member',
   ادارة: 'admin',
   إدارة: 'admin',
   مجموعات: 'admin',
@@ -105,6 +111,7 @@ export const SECTION_EMOJIS = {
   tools: '🛠️',
   stickers: '🎨',
   admin: '🛡️',
+  member: '👥',
   owner: '👑'
 };
 
@@ -162,7 +169,9 @@ export function groupAdminCommands(registry) {
 
 export function groupMemberCommands(registry) {
   return sortCommands(
-    registry.list.filter((c) => !c.hidden && c.groupOnly && !c.adminOnly && !c.ownerOnly)
+    registry.list.filter(
+      (c) => !c.hidden && !c.adminOnly && !c.ownerOnly && (c.groupOnly || c.category === 'member')
+    )
   );
 }
 
@@ -238,7 +247,7 @@ export function groupMenuSections(prefix = '.') {
         {
           id: 'menu:gmember',
           title: '👥 أوامر الأعضاء',
-          description: 'الأوامر المتاحة للأعضاء العاديين في المجموعة',
+          description: 'حب، توافق، نسبة، أذكار، توب، ستريك، شارات وأوامر ترفيه للأعضاء',
           hint: `${prefix}اوامر المجموعات اعضاء`
         }
       ]
