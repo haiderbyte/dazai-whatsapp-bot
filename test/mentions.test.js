@@ -81,26 +81,27 @@ test('chunkMentions يقسّم القوائم الكبيرة لدفعات', () =
   assert.deepEqual(chunks.map((c) => c.length), [40, 40, 15]);
 });
 
-test('.منشن يطبع @رقم مطابق لـmentions لكل الأعضاء (ويرجّع phoneNumber بدل LID خام)', async () => {
+test('.منشن (الكود الجديد) يستخدم p.id في mentions والنص معًا ويحفظ الإطار', async () => {
   const cmd = adminCommands.find((c) => c.id === 'tagAll');
   const { ctx, sends } = makeCtx({ metadata: LID_GROUP, rest: 'اجتماع الليلة' });
   await cmd.run(ctx);
   assert.equal(sends.length, 1);
   const { body, opts } = sends[0];
   assert.ok(body.includes('اجتماع الليلة'));
-  assert.ok(body.includes('@967711111111'));
-  assert.ok(body.includes('@967733333333'));
-  assert.ok(!body.includes('@111111111111111'), 'ما نطبع رقم LID خام لعضو له phoneNumber');
+  assert.ok(body.includes('╭━━━〔 📢 نداء للجميع 〕━━━╮'));
+  assert.ok(body.includes('╰━━━━━━━━━━━━━━━━━━━╯'));
+  assert.ok(body.includes('@111111111111111'));
+  assert.ok(body.includes('@444444444444444'));
   assert.deepEqual(opts.mentions, [
-    '967711111111@s.whatsapp.net',
-    '967722222222@s.whatsapp.net',
-    '967733333333@s.whatsapp.net',
+    '111111111111111@lid',
+    '222222222222222@lid',
+    '333333333333333@lid',
     '444444444444444@lid'
   ]);
   assertMentionsMatchText(body, opts.mentions);
 });
 
-test('.مخفي يرسل النص بلا @ ظاهرة لكن مع mentions لكل الأعضاء', async () => {
+test('.مخفي (الكود الجديد) يستخدم p.id في mentions بلا @ ظاهرة', async () => {
   const cmd = adminCommands.find((c) => c.id === 'hideTag');
   const { ctx, sends } = makeCtx({ metadata: LID_GROUP, rest: 'تنبيه سري' });
   await cmd.run(ctx);
@@ -108,7 +109,7 @@ test('.مخفي يرسل النص بلا @ ظاهرة لكن مع mentions لك�
   assert.equal(sends[0].body, 'تنبيه سري');
   assert.ok(!sends[0].body.includes('@'));
   assert.equal(sends[0].opts.mentions.length, 4);
-  assert.equal(sends[0].opts.mentions[0], '967711111111@s.whatsapp.net');
+  assert.equal(sends[0].opts.mentions[0], '111111111111111@lid');
 });
 
 test('.منشن مع مجموعة كبيرة يقسّم الإشارات لدفعات (40 في الرسالة)', async () => {
@@ -139,4 +140,36 @@ test('.معلومات_المجموعه تستخدم إشارات phoneNumber و�
   assert.ok(body.includes('@967722222222'));
   assert.ok(opts.mentions.includes('967711111111@s.whatsapp.net'));
   assertMentionsMatchText(body, opts.mentions);
+});
+
+test('.معلومات_المجموعه تستخدم اسم pushName/notify بدل رقم LID الخام وتحسب المشرفين صح', async () => {
+  const cmd = adminCommands.find((c) => c.id === 'groupInfo');
+  const meta = {
+    subject: 'مجموعة',
+    participants: [
+      { id: '111111111111111@lid', phoneNumber: '967711111111@s.whatsapp.net', admin: 'superadmin' },
+      { id: '174561094053905@lid', notify: 'مشرف بلا رقم', admin: 'admin' },
+      { id: '333333333333333@lid', notify: 'عضو عادي' }
+    ]
+  };
+  const { ctx, sends } = makeCtx({ metadata: meta });
+  await cmd.run(ctx);
+  const { body, opts } = sends[0];
+  assert.ok(body.includes('المشرفون: 2'));
+  assert.ok(body.includes('مشرف بلا رقم'));
+  assert.ok(!body.includes('174561094053905'), 'ما نطبع رقم LID الخام لعضو له اسم');
+  assert.ok(body.includes('@967711111111'));
+  assertMentionsMatchText(body, opts.mentions);
+});
+
+test('.معلومات_المجموعه يرسل صورة المجموعة إن وُجدت', async () => {
+  const cmd = adminCommands.find((c) => c.id === 'groupInfo');
+  const { ctx } = makeCtx({ metadata: LID_GROUP });
+  const sent = [];
+  ctx.groupPictureUrl = async () => 'https://example.test/group.jpg';
+  ctx.outbound.send = async (jid, content, opts) => sent.push({ jid, content, opts });
+  await cmd.run(ctx);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].content.image.url, 'https://example.test/group.jpg');
+  assert.ok(sent[0].content.caption.includes('معلومات المجموعة'));
 });
