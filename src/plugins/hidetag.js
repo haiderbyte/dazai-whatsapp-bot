@@ -91,14 +91,19 @@ export const hideTagCommand = {
       const content = buildHidetagMessage(note, participants, Date.now(), botJid);
       const relay = ctx.sock?.relayMessage;
       if (typeof relay === 'function') {
-        const built =
-          typeof generateWAMessageFromContent === 'function'
-            ? generateWAMessageFromContent(ctx.jid, content, { userJid: ctx.botJid || ctx.sock?.user?.id })
-            : { message: content, key: { id: `DAZAI-HIDE-${Date.now()}` } };
-        await relay(ctx.jid, built.message, { messageId: built.key?.id });
-        return null;
+        try {
+          const built =
+            typeof generateWAMessageFromContent === 'function'
+              ? generateWAMessageFromContent(ctx.jid, content, { userJid: ctx.botJid || ctx.sock?.user?.id })
+              : { message: content, key: { id: `DAZAI-HIDE-${Date.now()}` } };
+          await relay(ctx.jid, built.message, { messageId: built.key?.id });
+          return null;
+        } catch (err) {
+          ctx.logger?.warn?.({ err: err?.message }, 'تعذّر إرسال المنشن المخفي عبر relayMessage، نرجع لرسالة عادية');
+        }
       }
-      // احتياطي إن لم يتوفر relayMessage: رسالة عادية مع mentions مخفية
+      // احتياطي إن لم يتوفر relayMessage أو فشل: رسالة عادية مع mentions مخفية
+      // (نفس أسلوب LoliBot-MD: sendMessage مع contextInfo/mentions)
       return ctx.reply(note, { mentions: participants });
     }
 };

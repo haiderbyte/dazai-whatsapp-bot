@@ -1,70 +1,47 @@
 /**
  * ملف: src/plugins/tagall.js
- * الوظيفة: منشن جميع أعضاء المجموعة.
- * Baileys 7: دعم @lid وتحويله إلى @s.whatsapp.net.
+ * الوظيفة: منشن جميع أعضاء المجموعة (.منشن).
+ * 1.10.23: أُعيدت كتابته على أسلوب GataBot-MD وLoliBot-MD الذي يعمل مع @lid:
+ *   - المعرّف المستخدم في mentionedJid هو نفس p.id الموجود في بيانات المجموعة
+ *     (LID في المجموعات التي تعمل بـLID، ورقم الهاتف في القديمة) — لا نحوّله
+ *     إلى رقم هاتف، لأن واتساب صار يعتبر LID هو المعرّف الحقيقي، وتحويله
+ *     يفشل غالبًا (خريطة Baileys لا تعرف كل الأزواج) أو لا يطابق أي مشارك
+ *     فتضيع الإشارة.
+ *   - نص الرسالة يحمل @<نفس المعرّف> الموجود في mentionedJid حتى يترجمه
+ *     واتساب إلى اسم العضو.
+ *   - يُرسل عبر sendMessage مع mentions/contextInfo.mentionedJid (وعبر relay
+ *     في .مخفي) — وهو النمط الذي تستخدمه المستودعات المرجعية.
  */
-
 import { jidUser } from '../lib/text.js';
-import {
-  resolveLidsToPns,
-  normalizePnJid
-} from '../lib/lid-resolver.js';
 
-const PHONE_RE = /@s\.whatsapp\.net$/i;
-const LID_RE = /@lid$/i;
+const MENTION_SERVERS = /@(lid|hosted\.lid|s\.whatsapp\.net|hosted)$/i;
 
-function cleanJid(value) {
+/** يطبّع معرّف عضو للإشارة: يبقي اللاحقة كما هي ويزيل لاحقة الجهاز (:رقم) */
+export function normalizeMentionJid(value) {
   if (!value) return null;
-  const jid = String(value).trim();
-  if (!jid || !jid.includes('@')) return null;
-  return jid;
+  const raw = String(value).trim().replace(/:\d+@/, '@');
+  if (!raw || !raw.includes('@')) return null;
+  return MENTION_SERVERS.test(raw) ? raw : null;
 }
 
-function getMapValue(map, key) {
-  if (!map || !key) return null;
-  if (typeof map.get === 'function') {
-    return map.get(key) || map.get(key.toLowerCase()) || null;
-  }
-  if (typeof map === 'object') {
-    return map[key] || map[key.toLowerCase()] || null;
-  }
-  return null;
-}
-
-export async function groupMentionTargets(metadata, sock = null) {
+/**
+ * يبني قائمة أهداف المنشن من بيانات المجموعة:
+ * participants.map(p => p.id) مع احتياطات (lid/phoneNumber/jid إن غاب id)،
+ * بلا تكرار، ويحتفظ بكل الأعضاء (بما فيهم المرسل والبوت).
+ * @returns {Promise<Array<{jid:string,user:string,phone:string|null,lid:string|null,id:string|null,name:string,mention:string}>>}
+ */
+export async function groupMentionTargets(metadata, sock = null) { // eslint-disable-line no-unused-vars
   const participants = metadata?.participants || [];
-  const entries = [];
-  for (const raw of participants) {
-    const p = typeof raw === 'string' ? { id: raw } : raw || {};
-    const candidates = [p.phoneNumber, p.lid, p.id, p.jid].map(cleanJid).filter(Boolean);
-    const explicitPhone = candidates.find(jid => PHONE_RE.test(jid)) || null;
-    const lid = cleanJid(p.lid) || candidates.find(jid => LID_RE.test(jid)) || null;
-    const id = cleanJid(p.id) || cleanJid(p.jid) || candidates[0] || null;
-    const phone = explicitPhone || candidates.find(jid => PHONE_RE.test(jid)) || null;
-    if (!id && !lid && !phone) continue;
-    entries.push({
-      id, lid, phone,
-      name: String(p.notify || p.name || p.pushName || '').slice(0, 60)
-    });
-  }
-  const neededLids = [...new Set(entries.filter(e => !e.phone && e.lid).map(e => e.lid))];
-  if (neededLids.length && sock) {
-    try {
-      const mapping = await resolveLidsToPns(neededLids, sock);
-      for (const entry of entries) {
-        if (entry.phone || !entry.lid) continue;
-        const mapped = getMapValue(mapping, entry.lid);
-        const pn = normalizePnJid(mapped);
-        if (pn && PHONE_RE.test(pn)) entry.phone = pn;
-      }
-    } catch (error) {
-      console.error('[TAGALL] LID resolution failed:', error?.message || error);
-    }
-  }
   const result = [];
   const seen = new Set();
-  for (const entry of entries) {
-    const jid = cleanJid(entry.phone || entry.id || entry.lid);
+  for (const raw of participants) {
+    const p = typeof raw === 'string' ? { id: raw } : raw || {};
+    // p.id أولًا (الطريقة المعتمدة في LID)، ثم lid ثم phoneNumber ثم jid
+    const jid =
+      normalizeMentionJid(p.id) ||
+      normalizeMentionJid(p.lid) ||
+      normalizeMentionJid(p.phoneNumber) ||
+      normalizeMentionJid(p.jid);
     if (!jid) continue;
     const key = jid.toLowerCase();
     if (seen.has(key)) continue;
@@ -72,11 +49,12 @@ export async function groupMentionTargets(metadata, sock = null) {
     if (!user) continue;
     seen.add(key);
     result.push({
-      jid, user,
-      phone: entry.phone || null,
-      lid: entry.lid || null,
-      id: entry.id || null,
-      name: entry.name,
+      jid,
+      user,
+      phone: normalizeMentionJid(p.phoneNumber) || null,
+      lid: normalizeMentionJid(p.lid) || (/@lid$/i.test(jid) ? jid : null),
+      id: normalizeMentionJid(p.id) || null,
+      name: String(p.notify || p.name || p.pushName || '').slice(0, 60),
       mention: `@${user}`
     });
   }
@@ -101,21 +79,24 @@ export const tagAllCommand = {
     for (let i = 0; i < members.length; i += size) {
       const page = Math.floor(i / size) + 1;
       const chunk = members.slice(i, i + size);
-      const mentions = chunk.map(member => member.jid);
+      const mentions = chunk.map((member) => member.jid);
       const header = total > 1 ? `📢 نداء للجميع (${page}/${total})` : '📢 نداء للجميع';
       const lines = [
         `╭━━━〔 ${header} 〕━━━╮`,
         note ? `┃ ${note}` : null,
         '┃',
-        ...chunk.map(member => `┃ ${member.mention}`),
+        ...chunk.map((member) => `┃ ${member.mention}`),
         '╰━━━━━━━━━━━━━━━━━━╯'
       ].filter(Boolean);
       const body = lines.join('\n');
       try {
-        if (page === 1) await ctx.reply(body, { mentions });
-        else await ctx.outbound.sendText(ctx.jid, body, { quoted: ctx.msg, mentions });
+        if (page === 1) {
+          await ctx.reply(body, { mentions });
+        } else {
+          await ctx.outbound.sendText(ctx.jid, body, { quoted: ctx.msg, mentions });
+        }
       } catch (error) {
-        console.error(`[TAGALL] Failed at page ${page}:`, error?.message || error);
+        ctx.logger?.warn?.({ err: error?.message, page, total }, 'تعذّر إرسال دفعة المنشن');
         return ctx.reply(`⚠️ تعذر إرسال دفعة المنشن رقم ${page} من ${total}.`);
       }
     }
