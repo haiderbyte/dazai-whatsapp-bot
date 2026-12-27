@@ -54,6 +54,7 @@ export const COMMAND_EMOJIS = {
   inventory: '🎒',
   // ذكاء
   ask: '🤖',
+  dazari: '🕶️',
   summarize: '📝',
   translate: '🌐',
   wiki: '🔎',

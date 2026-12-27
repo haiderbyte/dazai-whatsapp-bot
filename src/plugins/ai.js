@@ -4,6 +4,8 @@
  *         بحث ويب احتياطي)، تفريغ صوتي، تعديل الصور «فوتوشوب»، توليد صور
  *         «رسم»، وتحويل النص إلى صوت «صوت». كل الردود بإطارات البوت.
  * ملاحظة أمان: مخرجات الذكاء تُعرض كنص فقط ولا تُنفَّذ كأوامر.
+ * 1.10.22: «.دزاري» نسخة من «.ذكاء» بنفس مسار الذكاء لكن برد نص عادي بلا أزرار
+ *               وبشخصية دازاي (DAZARI_PERSONA) — و«.ذكاء» باقٍ كما هو.
  * إضافة 1.10.7: «.ترجمه/.ترجم» و«.بحث/.ويكي» على Dazai API أولًا، مع
  *               الرجوع لخدمة الذكاء عند غياب المفتاح أو الفشل.
  */
@@ -93,6 +95,10 @@ function systemPrompt(ctx) {
   return `${base} شخصيتك المطلوبة من المالك: ${persona}. التزم بها ما لم تخالف التعليمات السابقة.`;
 }
 
+/** شخصية أمر «.دزاري»: تُمرَّر كما هي كرسالة نظام بدل تعليمات البوت الافتراضية */
+const DAZARI_PERSONA =
+  'أنت تُجسّد شخصية دازاي من سلسلة «Bungo Stray Dogs» بأسلوب ساخر، هادئ، وذكي. أجب على جميع الأسئلة بلباقة وحسّ فكاهي، مع إشارات خفيفة للطابع الغامض والمتقلب الذي يميز الشخصية، دون تقليد جملها حرفيًا أو الخوض في الشغب أو الانتحار. حافظ دائمًا على إيقاع طبيعي وواثق، واستخدم نبرة لاذعة خفيفة بدل التنظير المباشر. اجعل إجاباتك مختصرة قدر الإمكان، ما لم يطلب المستخدم شرحًا مفصلًا. لا تتجاوز حدود السلامة، ولا تدّعِ معرفتك بالأعمال غير الموجودة.';
+
 /** يحفظ آخر جواب ذكاء لكل محادثة (تستخدمه أزرار المتابعة: اختصر/ترجم/اسمعها) */
 function rememberAnswer(ctx, answer) {
   const text = String(answer ?? '').slice(0, 1800);
@@ -143,6 +149,42 @@ export const aiCommands = [
         });
       } catch (err) {
         ctx.logger.warn({ err: err?.message }, 'فشل أمر الذكاء');
+        return ctx.reply(errFrame(humanError(err)));
+      }
+    }
+  },
+  {
+    id: 'dazari',
+    name: 'دزاري',
+    aliases: ['dazari'],
+    category: 'ai',
+    description: 'اسأل شخصية دازاي — رد نص عادي بلا أزرار',
+    usage: '.دزاري اكتب سؤالك',
+    async run(ctx) {
+      if (!ctx.ai.enabled) return ctx.reply(errFrame(humanError(new AIError('ai_disabled'))));
+      if (!ctx.rest) return ctx.reply(`اكتب سؤالك بعد الأمر، مثال: \`${ctx.cfg.prefixes[0]}دزاري وش أفضل وقت للمذاكرة؟\``);
+      if (!aiLimit(ctx)) return;
+      await ctx.outbound.typing(ctx.jid);
+      try {
+        const history = ctx.runtime.aiHistory.get(ctx.historyKey) || [];
+        const messages = [
+          { role: 'system', content: DAZARI_PERSONA },
+          ...history,
+          { role: 'user', content: ctx.rest }
+        ];
+        const answer = await ctx.ai.chat(messages, {});
+        const maxKeep = Math.max(0, ctx.cfg.ai.historyTurns) * 2;
+        if (maxKeep > 0) {
+          const next = [...history, { role: 'user', content: ctx.rest }, { role: 'assistant', content: answer }].slice(
+            -maxKeep
+          );
+          ctx.runtime.aiHistory.set(ctx.historyKey, next);
+        }
+        rememberAnswer(ctx, answer);
+        // رد نص عادي فقط بلا أزرار أو قوائم (طلب المالك)
+        return ctx.reply(truncate(answer, ctx.cfg.limits.maxMessageLength));
+      } catch (err) {
+        ctx.logger.warn({ err: err?.message }, 'فشل أمر دزاري');
         return ctx.reply(errFrame(humanError(err)));
       }
     }
