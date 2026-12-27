@@ -1,106 +1,123 @@
 /**
  * ملف: src/plugins/tagall.js
- * الوظيفة: أمر «.منشن» (1.10.16) — منشن كل أعضاء المجموعة في رسالة واحدة
- *         (دفعات 40 إشارة). المشكلة القديمة: بعض مجموعات واتساب صارت تعطي
- *         المشاركين معرّف @lid فقط بلا رقم هاتف، وواتساب لا يترجم @lid إلى اسم
- *         فيطبع رقماً خاماً مثل @159266497376496. الحل: نحوّل كل @lid إلى رقم
- *         الهاتف (PN) عبر خريطة Baileys 7 (sock.signalRepository.lidMapping)
- *         مع ذاكرة مؤقتة (src/lib/lid-resolver.js)، ونستخدم الرقم نفسه في
- *         mentions وفي نص الرسالة (@رقم) فيظهر اسم العضو. أي lid ما ينحول
- *         يبقى بمعرّفه الأصلي بلا كسر.
+ * الوظيفة: منشن جميع أعضاء المجموعة.
+ * Baileys 7: دعم @lid وتحويله إلى @s.whatsapp.net.
  */
+
 import { jidUser } from '../lib/text.js';
-import { resolveLidsToPns, normalizePnJid } from '../lib/lid-resolver.js';
+import {
+  resolveLidsToPns,
+  normalizePnJid
+} from '../lib/lid-resolver.js';
 
 const PHONE_RE = /@s\.whatsapp\.net$/i;
 const LID_RE = /@lid$/i;
 
-/**
- * يبني قائمة الإشارات من بيانات المجموعة:
- * 1) phoneNumber الجاهز في العضو إن وُجد،
- * 2) وإلا تحويل lid إلى رقم هاتف عبر خريطة Baileys،
- * 3) وإلا يبقى id/lid الأصلي.
- * ترجع عناصر بلا تكرار: { jid, user, phone, lid, id, mention }.
- */
+function cleanJid(value) {
+  if (!value) return null;
+  const jid = String(value).trim();
+  if (!jid || !jid.includes('@')) return null;
+  return jid;
+}
+
+function getMapValue(map, key) {
+  if (!map || !key) return null;
+  if (typeof map.get === 'function') {
+    return map.get(key) || map.get(key.toLowerCase()) || null;
+  }
+  if (typeof map === 'object') {
+    return map[key] || map[key.toLowerCase()] || null;
+  }
+  return null;
+}
+
 export async function groupMentionTargets(metadata, sock = null) {
-  const list = metadata?.participants || [];
+  const participants = metadata?.participants || [];
   const entries = [];
-  const seen = new Set();
-  for (const raw of list) {
+  for (const raw of participants) {
     const p = typeof raw === 'string' ? { id: raw } : raw || {};
-    const cands = [p.phoneNumber, p.lid, p.id, p.jid].filter(Boolean).map(String);
-    const explicitPhone = cands.find((c) => PHONE_RE.test(c)) || null;
-    const lid = p.lid ? String(p.lid) : cands.find((c) => LID_RE.test(c)) || null;
-    const id = p.id ? String(p.id) : cands[0] || '';
-    const base = explicitPhone || id || lid;
-    if (!base) continue;
-    const keys = new Set([...cands, base].map((c) => jidUser(c)).filter(Boolean));
-    if (!keys.size) continue;
-    if ([...keys].some((k) => seen.has(k))) continue;
-    for (const k of keys) seen.add(k);
+    const candidates = [p.phoneNumber, p.lid, p.id, p.jid].map(cleanJid).filter(Boolean);
+    const explicitPhone = candidates.find(jid => PHONE_RE.test(jid)) || null;
+    const lid = cleanJid(p.lid) || candidates.find(jid => LID_RE.test(jid)) || null;
+    const id = cleanJid(p.id) || cleanJid(p.jid) || candidates[0] || null;
+    const phone = explicitPhone || candidates.find(jid => PHONE_RE.test(jid)) || null;
+    if (!id && !lid && !phone) continue;
     entries.push({
-      id: id || null,
-      lid,
-      phone: explicitPhone,
+      id, lid, phone,
       name: String(p.notify || p.name || p.pushName || '').slice(0, 60)
     });
   }
-  const need = entries.filter((e) => !e.phone && e.lid).map((e) => e.lid);
-  if (need.length && sock) {
-    const map = await resolveLidsToPns(need, sock);
-    for (const e of entries) {
-      if (e.phone || !e.lid) continue;
-      const pn = normalizePnJid(map?.get?.(e.lid) || map?.get?.(e.lid.toLowerCase()));
-      if (pn) e.phone = pn;
+  const neededLids = [...new Set(entries.filter(e => !e.phone && e.lid).map(e => e.lid))];
+  if (neededLids.length && sock) {
+    try {
+      const mapping = await resolveLidsToPns(neededLids, sock);
+      for (const entry of entries) {
+        if (entry.phone || !entry.lid) continue;
+        const mapped = getMapValue(mapping, entry.lid);
+        const pn = normalizePnJid(mapped);
+        if (pn && PHONE_RE.test(pn)) entry.phone = pn;
+      }
+    } catch (error) {
+      console.error('[TAGALL] LID resolution failed:', error?.message || error);
     }
   }
-  const out = [];
-  for (const e of entries) {
-    const jid = e.phone || e.id || e.lid;
+  const result = [];
+  const seen = new Set();
+  for (const entry of entries) {
+    const jid = cleanJid(entry.phone || entry.id || entry.lid);
     if (!jid) continue;
-    out.push({
-      jid,
-      user: jidUser(jid),
-      phone: e.phone || null,
-      lid: e.lid || null,
-      id: e.id || null,
-      name: e.name,
-      mention: e.phone ? `@${jidUser(e.phone)}` : `@${jidUser(jid)}`
+    const key = jid.toLowerCase();
+    if (seen.has(key)) continue;
+    const user = jidUser(jid);
+    if (!user) continue;
+    seen.add(key);
+    result.push({
+      jid, user,
+      phone: entry.phone || null,
+      lid: entry.lid || null,
+      id: entry.id || null,
+      name: entry.name,
+      mention: `@${user}`
     });
   }
-  return out;
+  return result;
 }
 
 export const tagAllCommand = {
   id: 'tagAll',
   name: 'منشن',
-  aliases: ['تاك_الكل', 'منشن_الكل', 'الكل', 'منشن', 'تاك_للكل', 'tagall'],
+  aliases: ['تاك_الكل', 'منشن_الكل', 'الكل', 'تاك_للكل', 'tagall'],
   category: 'admin',
-  description: 'منشن كل الأعضاء برسالة',
-  usage: '.تاك_الكل اجتماع الليلة 8',
+  description: 'منشن جميع أعضاء المجموعة برسائل مقسمة.',
+  usage: '.منشن اجتماع الليلة 8',
   groupOnly: true,
   adminOnly: true,
   async run(ctx) {
     const members = await groupMentionTargets(ctx.metadata, ctx.sock);
     if (!members.length) return ctx.reply('ما لقيت أعضاء المجموعة.');
-    const note = (ctx.rest || '📣 نداء للجميع').trim();
+    const note = String(ctx.rest || '📣 نداء للجميع').trim();
     const size = 40;
     const total = Math.ceil(members.length / size);
     for (let i = 0; i < members.length; i += size) {
       const page = Math.floor(i / size) + 1;
       const chunk = members.slice(i, i + size);
-      const ids = chunk.map((m) => m.jid);
+      const mentions = chunk.map(member => member.jid);
       const header = total > 1 ? `📢 نداء للجميع (${page}/${total})` : '📢 نداء للجميع';
       const lines = [
         `╭━━━〔 ${header} 〕━━━╮`,
         note ? `┃ ${note}` : null,
         '┃',
-        ...chunk.map((m) => `┃ ${m.mention}`),
+        ...chunk.map(member => `┃ ${member.mention}`),
         '╰━━━━━━━━━━━━━━━━━━╯'
       ].filter(Boolean);
       const body = lines.join('\n');
-      if (page === 1) await ctx.reply(body, { mentions: ids });
-      else await ctx.outbound.sendText(ctx.jid, body, { quoted: ctx.msg, mentions: ids });
+      try {
+        if (page === 1) await ctx.reply(body, { mentions });
+        else await ctx.outbound.sendText(ctx.jid, body, { quoted: ctx.msg, mentions });
+      } catch (error) {
+        console.error(`[TAGALL] Failed at page ${page}:`, error?.message || error);
+        return ctx.reply(`⚠️ تعذر إرسال دفعة المنشن رقم ${page} من ${total}.`);
+      }
     }
     return null;
   }
