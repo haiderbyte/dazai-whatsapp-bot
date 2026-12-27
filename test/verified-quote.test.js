@@ -4,14 +4,15 @@ import { buildVerifiedQuote, verifiedThumbnail, verifiedQuoteContext, normalizeU
 import { Outbound } from '../src/lib/outbound.js';
 import { buildHidetagMessage } from '../src/plugins/hidetag.js';
 
-test('الاقتباس الموثّق getVerified كما في .بروفايل: locationMessage باسم 𝐃𝐀𝐙𝐀𝐈 $ وvCard وصورة مصغرة', () => {
+test('الاقتباس الموثّق getVerified كما في .بروفايل: حالة status@broadcast وlocationMessage باسم DAZAI VERIFIED ✅ وvCard وصورة مصغرة', () => {
   const q = buildVerifiedQuote(123);
   assert.equal(q.key.id, 'DAZAI_VERIFIED_123');
+  assert.equal(q.key.remoteJid, 'status@broadcast');
   assert.equal(q.key.participants, '0@s.whatsapp.net');
   assert.equal(q.key.fromMe, false);
   assert.equal(q.participant, '0@s.whatsapp.net');
   assert.ok(q.message.locationMessage);
-  assert.equal(q.message.locationMessage.name, '𝐃𝐀𝐙𝐀𝐈 $');
+  assert.equal(q.message.locationMessage.name, 'DAZAI VERIFIED ✅');
   assert.equal(q.message.locationMessage.name, VERIFIED_NAME);
   assert.ok(q.message.locationMessage.vcard.startsWith('BEGIN:VCARD\nVERSION:3.0\n'));
   assert.ok(q.message.locationMessage.vcard.includes('FN:𝐃𝐀𝐙𝐀𝐈 𝐁𝐎𝐓'));
@@ -26,12 +27,12 @@ test('الاقتباس الموثّق getVerified كما في .بروفايل: l
   assert.ok(q.message.locationMessage.jpegThumbnail?.length > 0);
 });
 
-test('verifiedQuoteContext يستخدم participant 0@s.whatsapp.net بلا remoteJid ونفس محتوى getVerified', () => {
+test('verifiedQuoteContext يستخدم remoteJid status@broadcast وparticipant 0@s.whatsapp.net ونفس محتوى getVerified', () => {
   const ctx = verifiedQuoteContext(321);
   assert.equal(ctx.participant, '0@s.whatsapp.net');
   assert.equal(ctx.stanzaId, 'DAZAI_VERIFIED_321');
-  assert.equal(ctx.remoteJid, undefined);
-  assert.equal(ctx.quotedMessage.locationMessage.name, '𝐃𝐀𝐙𝐀𝐈 $');
+  assert.equal(ctx.remoteJid, 'status@broadcast');
+  assert.equal(ctx.quotedMessage.locationMessage.name, 'DAZAI VERIFIED ✅');
   assert.equal(ctx.quotedMessage.locationMessage.vcard, VERIFIED_VCARD);
   assert.equal(normalizeUserJid('967778668253:12@s.whatsapp.net'), '967778668253@s.whatsapp.net');
   assert.equal(normalizeUserJid(''), '');
@@ -43,12 +44,13 @@ test('attachVerifiedContext يدمج السياق في أي نوع محتوى و
   assert.ok(interactive.interactive);
   assert.equal(interactive.contextInfo.stanzaId, 'DAZAI_VERIFIED_10');
   assert.equal(interactive.contextInfo.participant, '0@s.whatsapp.net');
+  assert.equal(interactive.contextInfo.remoteJid, 'status@broadcast');
   const withAd = attachVerifiedContext(
     { text: 'مرحبا', contextInfo: { externalAdReply: { title: 'T' } } },
     ctx
   );
   assert.equal(withAd.contextInfo.externalAdReply.title, 'T');
-  assert.equal(withAd.contextInfo.quotedMessage.locationMessage.name, '𝐃𝐀𝐙𝐀𝐈 $');
+  assert.equal(withAd.contextInfo.quotedMessage.locationMessage.name, 'DAZAI VERIFIED ✅');
   assert.deepEqual(attachVerifiedContext({ delete: { id: '1' } }, ctx), { delete: { id: '1' } });
 });
 
@@ -74,12 +76,13 @@ test('Outbound يرفق اقتباس getVerified داخل المحتوى لكل 
   for (const item of sent) {
     const ci = item.content.contextInfo;
     assert.ok(ci, 'الاقتباس داخل المحتوى');
-    assert.equal(ci.quotedMessage.locationMessage.name, '𝐃𝐀𝐙𝐀𝐈 $');
+    assert.equal(ci.quotedMessage.locationMessage.name, 'DAZAI VERIFIED ✅');
     assert.ok(ci.quotedMessage.locationMessage.vcard.includes('𝐃𝐀𝐙𝐀𝐈 𝐁𝐎𝐓'));
     assert.equal(ci.participant, '0@s.whatsapp.net');
-    assert.equal(ci.remoteJid, undefined);
+    assert.equal(ci.remoteJid, 'status@broadcast');
+    assert.equal(item.opts.quoted.key.remoteJid, 'status@broadcast');
     assert.equal(item.opts.quoted.key.id.startsWith('DAZAI_VERIFIED_'), true);
-    assert.equal(item.opts.quoted.message.locationMessage.name, '𝐃𝐀𝐙𝐀𝐈 $');
+    assert.equal(item.opts.quoted.message.locationMessage.name, 'DAZAI VERIFIED ✅');
   }
   assert.deepEqual(sent[0].content.contextInfo.mentionedJid, ['1@lid']);
   assert.ok(sent[1].content.image);
@@ -106,10 +109,11 @@ test('Outbound لا يرفق التوثيق برسالة حذف', async () => {
   assert.equal(sent[0].opts, undefined);
 });
 
-test('buildHidetagMessage يحمل اقتباس getVerified مع participant 0@s.whatsapp.net', () => {
+test('buildHidetagMessage يحمل اقتباس getVerified مع status@broadcast وparticipant 0@s.whatsapp.net', () => {
   const msg = buildHidetagMessage('تنبيه', ['1@lid'], 5);
   assert.equal(msg.extendedTextMessage.contextInfo.participant, '0@s.whatsapp.net');
+  assert.equal(msg.extendedTextMessage.contextInfo.remoteJid, 'status@broadcast');
   assert.equal(msg.extendedTextMessage.contextInfo.stanzaId, 'DAZAI_VERIFIED_5');
-  assert.equal(msg.extendedTextMessage.contextInfo.quotedMessage.locationMessage.name, '𝐃𝐀𝐙𝐀𝐈 $');
+  assert.equal(msg.extendedTextMessage.contextInfo.quotedMessage.locationMessage.name, 'DAZAI VERIFIED ✅');
   assert.deepEqual(msg.extendedTextMessage.contextInfo.mentionedJid, ['1@lid']);
 });
