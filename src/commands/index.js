@@ -55,6 +55,7 @@ import { tagAllCommand } from '../plugins/tagall.js';
 import { groupInfoCommand } from '../plugins/groupinfo.js';
 import { updateCommand } from '../plugins/update.js';
 import { memberCommands } from '../plugins/member.js';
+import { cleanupCommand } from '../plugins/cleanup.js';
 
 /**
  * يبني السجل من كل الأوامر (مع إمكانية تمرير أوامر إضافية للاختبارات).
@@ -117,6 +118,7 @@ export function buildRegistry(extraCommands = []) {
     ...muteCommands,
     ...broadcastCommands,
     ...memberCommands,
+    cleanupCommand,
     ...extraCommands
   ];
   const byName = new Map();

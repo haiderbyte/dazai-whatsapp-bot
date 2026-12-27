@@ -194,6 +194,12 @@ export function validateConfig(cfg) {
   cfg.session = cfg.session || {};
   cfg.session.dbPath = String(cfg.session.dbPath || 'session/baileys.db');
 
+  // 1.10.24: تنظيف تلقائي للملفات المؤقتة (عند التشغيل ثم كل فترة)
+  cfg.cleanup = isPlainObject(cfg.cleanup) ? cfg.cleanup : {};
+  cfg.cleanup.enabled = cfg.cleanup.enabled !== false;
+  cfg.cleanup.intervalHours = toInt(cfg.cleanup.intervalHours, 6, 1, 168);
+  cfg.cleanup.maxAgeHours = toInt(cfg.cleanup.maxAgeHours, 24, 1, 720);
+
   return cfg;
 }
 
@@ -286,7 +292,7 @@ export function saveConfig(configPath, cfg) {
 export function redactConfig(cfg) {
   const copy = JSON.parse(JSON.stringify(cfg));
   if (copy.ai) copy.ai.apiKey = copy.ai.apiKey ? '••••' : '';
-  if (copy.dazaiApiKey) copy.dazaiApiKey = '••••';
+  if (copy.dazaiApiKey) copy.dazaiApiKey = copy.dazaiApiKey ? '••••' : '';
   if (copy.dashboard) copy.dashboard.token = copy.dashboard.token ? '••••' : '';
   if (copy.providers?.stellar) copy.providers.stellar.key = copy.providers.stellar.key ? '••••' : '';
   return copy;
