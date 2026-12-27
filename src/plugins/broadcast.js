@@ -10,6 +10,7 @@
 
 import { DIVIDER, kv } from '../lib/frames.js';
 import { formatNumber } from '../lib/text.js';
+import { attachVerifiedContext, buildVerifiedQuote, normalizeUserJid, verifiedQuoteContext } from '../lib/verified-quote.js';
 
 export const BROADCAST_BATCH_SIZE = 100;
 export const BROADCAST_MAX_CHATS = 2000;
@@ -74,7 +75,13 @@ async function sendToTarget(ctx, target, message) {
     : { text: message };
   const attempt = async () => {
     if (ctx.outbound?.send) return ctx.outbound.send(target.jid, content, target.isGroup ? { noVerify: false } : {});
-    return ctx.sock.sendMessage(target.jid, content);
+    // مسار احتياطي (بلا طابور الإرسال): نفس اقتباس DAZAI VERIFIED داخل المحتوى
+    const now = Date.now();
+    const participant = normalizeUserJid(ctx.botJid || ctx.sock?.user?.id) || '0@s.whatsapp.net';
+    const contextInfo = verifiedQuoteContext(now, participant);
+    if (target.isGroup && target.participants.length) contextInfo.mentionedJid = [...target.participants];
+    const payload = attachVerifiedContext(content, contextInfo);
+    return ctx.sock.sendMessage(target.jid, payload, { quoted: buildVerifiedQuote(now) });
   };
   try {
     await attempt();
