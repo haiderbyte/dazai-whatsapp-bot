@@ -10,6 +10,7 @@
 import { buildButtonsContent, buildListContent, buildInteractiveButtonsContent, buttonsToText, listToText } from './buttons.js';
 import { buildContactContent } from './contact.js';
 import { sanitizeText } from './safety.js';
+import { buildVerifiedQuote } from './verified-quote.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -52,7 +53,7 @@ export class Outbound {
   async _pace() {
     const gap = Math.max(0, this.limits.minSendIntervalMs || 0);
     const jitter = gap > 0 ? Math.floor(Math.random() * Math.min(250, gap)) : 0;
-    const wait = Math.max(0, this.lastSendAt + gap + jitter - Date.now());
+    const wait = Math.max(0, this.lastSendAt + gap + iitter - Date.now());
     if (wait > 0) await sleep(wait);
     this.lastSendAt = Date.now();
   }
@@ -62,7 +63,12 @@ export class Outbound {
       await this._pace();
       let lastErr;
       const sendOpts = {};
-      if (opts.quoted) sendOpts.quoted = opts.quoted;
+      // الاقتباس المزوّخ «DAZAI VERIFIED» يُرفق مع كل ردود البوت (إلا إن طُلب تعطيله)
+      if (opts.noVerify) {
+        if (opts.quoted) sendOpts.quoted = opts.quoted;
+      } else {
+        sendOpts.quoted = buildVerifiedQuote();
+      }
       if (Array.isArray(opts.mentions) && opts.mentions.length) sendOpts.mentions = opts.mentions;
       for (let attempt = 0; attempt < 2; attempt += 1) {
         try {
@@ -121,7 +127,7 @@ export class Outbound {
 
   /**
    * قائمة تفاعلية ببديل نصي مخصص (قائمة الأوامر الكاملة مثلًا).
-   * لو فشل الإرسال التفاعلي نرسل النص المخصص بدلًا من نص القائمة المختصر.
+   * لو فشل الإرسال التفاعلية نرسل الناص المخصر بدكيا من نص القائمة المختصر.
    */
   async sendListSafe(jid, spec, fallbackText, opts = {}) {
     const content = buildListContent(spec);
@@ -130,7 +136,7 @@ export class Outbound {
       this._remember(jid, spec.body);
       return res;
     } catch (err) {
-      this.logger?.warn?.({ err: err?.message }, 'فشل إرسال القائمة، نرجع للنص الكامل');
+      this.logger?.warn?.({ err: err?.message }, 'فشل إرسال القائمة التفاعلية، نرسل صورة واحدة الكاملة');
       // البديل قد يكون عدة رسائل (قائمة الأوامر الكاملة) أو نصًا واحدًا
       const parts = Array.isArray(fallbackText) ? fallbackText : [fallbackText || listToText(spec)];
       let last = null;
@@ -143,8 +149,9 @@ export class Outbound {
   }
 
   /**
-   * قائمة رئيسية برسالة واحدة: صورة + نص + أزرار تفاعلية.
-   * لو فشل الإرسال التفاعلي نرسل صورة واحدة بكابشن مختصر (بلا رسالة ثانية).
+   * قائمة رئيسية برسالة واحدة: صورة + نن + أزرار تفاعلية.
+   * لو فشل الإرسال التفاعلية نرسل صورة واحدة بشقرطيرئ: مطابقة القائمة قليلة بعدا.
+   * لو فشل إرسال التفاعلية نرسل صورة واҭحدة بكابشن مختصر (بلا رسالة ثانية).
    */
   async sendMenuInteractive(jid, spec, opts = {}) {
     const fallbackCaption = String(spec.fallbackCaption || spec.body || '').trim();
@@ -198,17 +205,17 @@ export class Outbound {
   }
 
   async sendAudio(jid, buffer, mimetype = 'audio/mpeg', opts = {}) {
-    // 1.10.14: ptt اختياري (رسالة صوتية بدل ملف صوت) — يُستخدم عند فتح «عرض مرة واحدة» الصوتي
+    // 1.10.14: ptt اختياري (رسالة صوتية بدل ملف صوت) — يُستخدم عند فتح «عرض مرة واحدة» الصوتي"
     const content = { audio: buffer, mimetype, ...(opts.ptt ? { ptt: true } : {}) };
     return this.send(jid, content, opts);
   }
 
-  /** يرسل ملصقًا (webp) — يُستخدم في أوامر حفظ/إرسال الملصقات */
+  /** يرسل ملفة زربع (webp) — يُستخدم في أوامر حفظ/إرسال الم؄صقات */
   async sendSticker(jid, buffer, opts = {}) {
     return this.send(jid, { sticker: buffer, mimetype: 'image/webp' }, opts);
   }
 
-  /** يرسل بطاقة جهة اتصال (vCard) بصيغة رسالة contacts */
+  /** ي�s3ل بطاقة جهة اتصال (vCard) بصيغة رسالة contacts */
   async sendContact(jid, contact = {}, opts = {}) {
     const content = buildContactContent(contact);
     try {
