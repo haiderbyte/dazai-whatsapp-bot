@@ -6,7 +6,7 @@
  *         إعادة التشغيل؛ كان سابقًا يعيد التشغيل فقط فتفشل المكتبات الجديدة.
  */
 import { spawnSync } from 'node:child_process';
-import { DEVELOPER, DIVIDER, kv } from '../lib/frames.js';
+import { DEVELOPER, DIVIDER, kv, frame } from '../lib/frames.js';
 import { autoRestartBot } from './owner.js';
 
 /** حدود واجهة GitHub العامة لآخر كوميت في المستودع */
@@ -85,7 +85,10 @@ export const updateCommand = {
       });
     } catch (err) {
       return ctx.reply(
-        `╭༺═━━━⌬〔 ✦ ⚠️ تحديث ✦ 〕⌬━━━═༻╮\n┃ • تعذّر جلب التحديث: ${String(err?.message || err).slice(0, 120)}\n┃ • المستودع: ${DEVELOPER.repo}\n╰༺═━━━⌬〔 ↗ محمد • haiderbyte ↙ 〕⌬━━━═༻╯`
+        frame('⚠️ تحديث', [
+          `تعذّر جلب التحديث: ${String(err?.message || err).slice(0, 120)}`,
+          `المستودع: ${DEVELOPER.repo}`
+        ])
       );
     }
   }

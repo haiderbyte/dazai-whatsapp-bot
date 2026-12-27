@@ -4,7 +4,7 @@
  *         البيع، استخدام الأغراض، والحقيبة. كلها بأزرار وقوائم تفاعلية.
  */
 
-import { DIVIDER, kv } from '../lib/frames.js';
+import { DIVIDER, kv, frame } from '../lib/frames.js';
 import { formatNumber, parsePositiveInt, normalizeArabic } from '../lib/text.js';
 import { formatDuration } from '../lib/ratelimit.js';
 import { rollDaily, rollMine, rollMystery } from '../data/economy.js';
@@ -170,7 +170,7 @@ export const shopCommands = [
     async run(ctx) {
       const item = itemFromText(ctx.rest);
       if (!item) {
-        return ctx.reply('╭༺═━━━⌬〔 ✦ 🛒 شراء ✦ 〕⌬━━━═༻╮\n┃ • ما لقيت هذا الصنف.\n┃ • اكتب .متجر لعرض الأصناف\n╰༺═━━━⌬〔 ↗ محمد • haiderbyte ↙ 〕⌬━━━═༻╯');
+        return ctx.reply(frame('🛒 شراء', ['ما لقيت هذا الصنف.', 'اكتب .متجر لعرض الأصناف']));
       }
       const u = ctx.economy.getUser(ctx.groupId, ctx.sender, { create: true });
       const now = ctx.now();
