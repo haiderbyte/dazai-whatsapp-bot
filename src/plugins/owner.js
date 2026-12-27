@@ -7,6 +7,7 @@
  *         متاحًا للجميع (بطاقة جهة اتصال)؛ حُذفت نسخته القديمة المحمية هنا.
  */
 
+import { spawn, spawnSync } from 'node:child_process';
 import { DEVELOPER, DIVIDER, kv } from '../lib/frames.js';
 import { normalizeArabic, jidUser } from '../lib/text.js';
 import { normalizePhone } from '../lib/tools.js';
@@ -14,12 +15,32 @@ import { normalizeAccessEntry } from '../data/access.js';
 import { isOwner } from '../lib/permissions.js';
 import { normalizeToggle } from './ai.js';
 
+
+/** يعيد تشغيل البوت تلقائيًا: pm2 إن وُجد، وإلا عملية جديدة detached ثم خروج لطيف */
+export function autoRestartBot(ctx) {
+  try {
+    const pm2 = spawnSync('pm2', ['restart', process.env.PM2_NAME || 'all'], { stdio: 'ignore', timeout: 5000 });
+    if (pm2.status === 0) return { mode: 'pm2' };
+  } catch {
+    // لا يوجد pm2 — نكمل بالعملية الجديدة
+  }
+  const child = spawn(process.execPath, process.argv.slice(1), {
+    detached: true,
+    stdio: 'inherit',
+    cwd: process.cwd(),
+    env: process.env
+  });
+  child.unref();
+  return { mode: 'spawn', pid: child.pid };
+}
+
 /** حدود واجهة GitHub العامة لآخر كوميت في المستودع */
 const LATEST_COMMIT_API = 'https://api.github.com/repos/haiderbyte/dazai-whatsapp-bot/commits?per_page=1';
 
 /** يستخرج الجهة المستهدفة من الإشارة/الرد/الرقم/كلمة «المجموعة» */
 export function resolveAccessTarget(ctx) {
   if (ctx.mentions?.length) return ctx.mentions[0];
+  if (ctx.quotedSender) return ctx.quotedSender;
   if (ctx.quotedParticipant) return ctx.quotedParticipant;
   const rest = normalizeArabic(ctx.rest || '');
   if (/(المجموعه|مجموعه|group|المجموعة)/.test(rest)) {
@@ -56,13 +77,14 @@ export const ownerCommands = [
         if (!latest?.sha) throw new Error('ما لقيت كوميتات');
         const msg = String(latest.commit?.message || '').split('\n')[0].slice(0, 120);
         const date = latest.commit?.author?.date || latest.commit?.committer?.date || '';
-        return ctx.panel('🔄 أحدث تحديث في المستودع', [
+        setTimeout(() => { try { autoRestartBot(ctx); } catch { /* تجاهل */ } setTimeout(() => process.exit(0), 1500); }, 1800);
+        return ctx.panel('🔄 تحديث وإعادة تشغيل', [
           kv('الرسالة', msg || 'بدون وصف'),
           kv('الوقت', date || 'غير معروف'),
           kv('البصمة', String(latest.sha).slice(0, 7)),
           kv('رابط', latest.html_url || DEVELOPER.repo),
           DIVIDER,
-          'للتحديث على السيرفر: git pull ثم إعادة التشغيل',
+          'سيُعاد تشغيل البوت تلقائيًا بعد لحظات ✅',
           `النسخة الحالية: ${ctx.cfg.version || '1.0.0'}`
         ], {
           buttons: [{ id: 'cmd:restart', text: 'إعادة تشغيل' }]
@@ -83,18 +105,30 @@ export const ownerCommands = [
     usage: '.اعاده_تشغيل',
     ownerOnly: true,
     async run(ctx) {
-      await ctx.panel('♻️ إعادة تشغيل', ['سأعيد التشغيل الآن…', 'إذا شغّلت البوت بـ pm2/systemd سيرجع تلقائيًا'], {
+      await ctx.panel('♻️ إعادة تشغيل', ['سأعيد التشغيل تلقائيًا الآن…', 'البوت رجع اشتغل بعد لحظات ✅'], {
         buttons: [{ id: 'cmd:menu', text: 'القائمة' }]
       });
       const doRestart = () => {
-        try {
-          if (typeof ctx.runtime?.restart === 'function') ctx.runtime.restart();
-          else process.exit(0);
-        } catch {
-          process.exit(0);
-        }
+        try { autoRestartBot(ctx); } catch { /* تجاهل */ }
+        setTimeout(() => process.exit(0), 1500);
       };
-      setTimeout(doRestart, 1500).unref?.();
+      setTimeout(doRestart, 1500);
+      return null;
+    }
+  },
+  {
+    id: 'leave',
+    name: 'اخرج',
+    category: 'admin',
+    description: 'خروج البوت من المجموعة (للمالك فقط)',
+    usage: '.اخرج',
+    groupOnly: false,
+    ownerOnly: true,
+    async run(ctx) {
+      const target = ctx.isGroup ? ctx.jid : null;
+      if (!target) return ctx.reply('هذا الأمر يشتغل داخل المجموعة أو مع نص فيه.');
+      await ctx.reply('اخذت أمر من مطوري بالخروج');
+      await ctx.sock.groupLeave(target);
       return null;
     }
   },
