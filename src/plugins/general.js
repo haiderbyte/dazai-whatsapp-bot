@@ -184,7 +184,7 @@ export function groupCategorySections(registry, category, { page = 1, prefix = '
       title: `〖 ${label}${totalPages > 1 ? ` ${current}/${totalPages}` : ''} 〗`,
       rows: slice.map((c) => ({
         id: `cmd:${c.id}`,
-        title: `${emojiForCommand(c)} ${String(c.name).replace(/_/g, ' ')}`,
+        title: (() => { const inv = String(c.name).replace(/_/g, ' '); return `${emojiForCommand(c)} ${inv} — ${prefix}${inv}`; })(),
         description: c.description,
         hint: `${prefix}${String(c.name).replace(/_/g, ' ')}`
       }))
@@ -216,7 +216,7 @@ export function buildGroupCategoryText(registry, category, { prefix = '.' } = {}
   if (!cmds.length) return frame(`👥 ${label}`, ['ما فيه أوامر في هذا القسم.']);
   const lines = [sectionBar(`👥 ${label}`)];
   for (const c of cmds) {
-    lines.push(`${ORN.bar} ${ORN.star} \`${prefix}${String(c.name).replace(/_/g, ' ')}\``);
+    lines.push(`${ORN.bar} ${ORN.star} ${String(c.name).replace(/_/g, ' ')} — \`${prefix}${String(c.name).replace(/_/g, ' ')}\``);
     lines.push(`${ORN.bar}  ${ORN.arrow} ${String(c.description || '').slice(0, 90)}`);
   }
   lines.push(sectionEnd(`${cmds.length} أوامر`));
@@ -282,7 +282,7 @@ export function categorySections(registry, category, { isOwner = false, isGroup 
       title: `〖 ${label}${totalPages > 1 ? ` ${current}/${totalPages}` : ''} 〗`,
       rows: slice.map((c) => ({
         id: `cmd:${c.id}`,
-        title: `${emojiForCommand(c)} ${String(c.name).replace(/_/g, ' ')}`,
+        title: (() => { const inv = String(c.name).replace(/_/g, ' '); return `${emojiForCommand(c)} ${inv} — ${prefix}${inv}`; })(),
         description: c.description,
         hint: `${prefix}${String(c.name).replace(/_/g, ' ')}`
       }))
@@ -310,7 +310,7 @@ export function buildCategoryText(registry, category, { isOwner = false, isGroup
   if (!cmds.length) return frame(`${emoji} ${label}`, ['ما فيه أوامر في هذا القسم.']);
   const lines = [sectionBar(`${emoji} ${label}`)];
   for (const c of cmds) {
-    lines.push(`${ORN.bar} ${ORN.star} \`${prefix}${String(c.name).replace(/_/g, ' ')}\``);
+    lines.push(`${ORN.bar} ${ORN.star} ${String(c.name).replace(/_/g, ' ')} — \`${prefix}${String(c.name).replace(/_/g, ' ')}\``);
     lines.push(`${ORN.bar}  ${ORN.arrow} ${String(c.description || '').slice(0, 90)}`);
   }
   lines.push(sectionEnd(`${cmds.length} أوامر`));
@@ -663,7 +663,12 @@ export const generalCommands = [
       const hostedUrl = resolveMenuImageUrl(ctx.cfg);
       let imageBuffer = null;
       let imageUrl = null;
-      if (image) {
+      // في المجموعات: صورة المجموعة أولًا، وإلا الصورة الافتراضية للقائمة (assets/menu.jpg)
+      const groupUrl =
+        ctx.isGroup && typeof ctx.groupPictureUrl === 'function' ? await ctx.groupPictureUrl() : '';
+      if (groupUrl) {
+        imageUrl = groupUrl;
+      } else if (image) {
         if (image.source === 'url' && hostedUrl) imageUrl = hostedUrl;
         else imageBuffer = image.buffer;
       } else if (resolveMenuImagePath(ctx.cfg)) {
@@ -686,8 +691,8 @@ export const generalCommands = [
   },
   {
     id: 'groupMenu',
-    name: 'اوامر_المجموعات',
-    aliases: ['اوامر المجموعات', 'اوامر_المجموعه', 'اوامر المجموعة', 'اوامر_القروب', 'قروب'],
+    name: 'قروب',
+    aliases: ['اوامر_المجموعات', 'اوامر المجموعات', 'اوامر_المجموعه', 'اوامر_المجموعة', 'اوامر_القروب'],
     category: 'general',
     description: 'أوامر المجموعات: قسم للمشرفين وقسم للأعضاء العاديين مع شرح كل أمر',
     usage: '.اوامر المجموعات | .اوامر المجموعات مشرفين | .اوامر المجموعات اعضاء',
@@ -866,8 +871,13 @@ export const generalCommands = [
     usage: '.جديد',
     async run(ctx) {
       const lines = [
-        `${ORN.star} النسخة: ${ctx.cfg.version || '1.10.13'}`,
+        `${ORN.star} النسخة: ${ctx.cfg.version || '1.10.15'}`,
         DIVIDER,
+        `${ORN.star} إصلاح تعرّف البوت على صلاحيته كمشرف في المجموعة مع معرّفات LID (id/lid/phoneNumber)`,
+        `${ORN.star} Resolver موحّد للأعضاء: يحوّل @lid إلى رقم الهاتف ويعرض الاسم بدل رقم LID في النقاط والرصيد والألعاب والتحذيرات والإدارة والمنشن`,
+        `${ORN.star} .منشن و.مخفي بالكود الجديد (p.id في الإشارات والنص، والوسائط مع المخفي)`,
+        `${ORN.star} .معلومات_المجموعه والقائمة الرئيسية في المجموعات بصورتها، وإن ما فيه صورة تُرسل صورة القائمة الافتراضية`,
+        `${ORN.star} .شوف يفتح «عرض مرة واحدة» (صورة/فيديو/صوت) بفكّ الأغلفة ثم تنزيل مباشر، مع الالتقاط احتياطًا`,
         `${ORN.star} زر «👥 أوامر المجموعات» في القائمة: قسم للمشرفين وقسم للأعضاء العاديين`,
         `${ORN.star} أمر .اوامر المجموعات [مشرفين|اعضاء] مع شرح كل أمر`,
         `${ORN.star} إصلاح .منشن و.مخفي و.معلومات_المجموعه للإشارات بمعرّفات LID (منشن 40 عضوًا في كل رسالة)`,
