@@ -1,19 +1,110 @@
 /**
  * ملف: src/plugins/about.js
  * الوظيفة: أوامر الهوية والإعداد الشخصي:
- *   - «.المطور»: بطاقة مطوّر البوت + مالكو البوت المعروفون وتشخيص كشف المالك
- *     (متاح للجميع مثل أي أمر عام — أوامر التحكم وحدها للمالك).
+ *   - «.المطور»: بطاقة مطوّر البوت (نص مع externalAdReply + أزرار نسخ الرقم
+ *     وفتح واتساب مباشر) متاحة للجميع، مع اقتباس DAZAI VERIFIED.
  *   - «.شخصيه»: تحديد شخصية ردود الذكاء أو عرضها/مسحها (للمالك فقط).
  *
  * ملاحظة: في 1.5.0 انتقل هذان الأمران من plugins/owner.js إلى هنا ليكون
  * «.المطور» متاحًا للجميع بدل أن يكون مقصورًا على المالك.
+ * إضافة 1.10.15: «.المطور» صار بطاقة نصية مع externalAdReply ثم رسالة تفاعلية
+ *   بأزرار cta_copy (نسخ رقم المطور) و cta_url (واتساب مباشر) — بكود المالك.
  */
 
 import { DEVELOPER, DIVIDER, kv, ORN, errFrame } from '../lib/frames.js';
 import { formatUptime } from '../lib/tools.js';
 import { normalizeArabic } from '../lib/text.js';
 import { maskPhone } from '../lib/permissions.js';
-import { BOT_CONTACT } from '../lib/contact.js';
+import { BOT_CONTACT, contactDigits } from '../lib/contact.js';
+import { buildVerifiedQuote, verifiedQuoteContext } from '../lib/verified-quote.js';
+import { generateWAMessageFromContent } from '../lib/baileys.js';
+
+/** بيانات بطاقة المطوّر الجديدة (1.10.15) */
+export const DEVELOPER_CARD = Object.freeze({
+  title: '𝐃𝐀𝐙𝐀𝐈 $',
+  body: '𝐃𝐀𝐙𝐀𝐈 $',
+  thumbnailUrl: 'https://files.catbox.moe/8trwrw.jpg',
+  sourceUrl: 'https://wa.me/967778668253',
+  phone: '967778668253'
+});
+
+/** نص بطاقة المطوّر */
+export function buildDeveloperText() {
+  return [
+    `👨‍💻 *المطور*`,
+    `${ORN.star} الاسم: ${DEVELOPER.name} (${DEVELOPER.handle})`,
+    `${ORN.star} الرقم: +${DEVELOPER_CARD.phone}`,
+    `${ORN.star} GitHub: ${DEVELOPER.github}`,
+    `${ORN.star} البوت: دزاري`,
+    DIVIDER,
+    `للتواصل المباشر: https://wa.me/${DEVELOPER_CARD.phone}`
+  ].join('\n');
+}
+
+/**
+ * محتوى الرسالة الأولى لـ«.المطور»: نص مع externalAdReply مقتبسًا على
+ * اقتباس DAZAI VERIFIED (contextInfo مبنية يدويًا حتى لا يتعارض الاقتباس).
+ */
+export function buildDeveloperTextContent() {
+  return {
+    text: buildDeveloperText(),
+    contextInfo: {
+      ...verifiedQuoteContext(),
+      externalAdReply: {
+        title: DEVELOPER_CARD.title,
+        body: DEVELOPER_CARD.body,
+        thumbnailUrl: DEVELOPER_CARD.thumbnailUrl,
+        sourceUrl: DEVELOPER_CARD.sourceUrl,
+        mediaType: 1,
+        showAdAttribution: true,
+        renderLargerThumbnail: true
+      }
+    }
+  };
+}
+
+/** أزرار الرسالة التفاعلية (nativeFlow): نسخ رقم المطور + واتساب مباشر */
+export function buildDeveloperButtons() {
+  return [
+    {
+      name: 'cta_copy',
+      buttonParamsJson: JSON.stringify({
+        display_text: '📋 نسخ رقم المطور',
+        copy_code: DEVELOPER_CARD.phone
+      })
+    },
+    {
+      name: 'cta_url',
+      buttonParamsJson: JSON.stringify({
+        display_text: '📞 واتساب مباشر',
+        url: DEVELOPER_CARD.sourceUrl,
+        merchant_url: DEVELOPER_CARD.sourceUrl
+      })
+    }
+  ];
+}
+
+/** رسالة interactiveMessage (nativeFlowMessage) الخاصة بأزرار المطور */
+export function buildDeveloperInteractiveMessage() {
+  return {
+    body: { text: `📱 رقم المطور: +${DEVELOPER_CARD.phone}\nاضغط لنسخ الرقم أو فتح واتساب مباشرة.` },
+    footer: { text: 'دزاري' },
+    header: { title: '👨‍💻 المطور', hasMediaAttachment: false },
+    contextInfo: verifiedQuoteContext(),
+    nativeFlowMessage: { buttons: buildDeveloperButtons() }
+  };
+}
+
+/** المحتوى الكامل المرسل عبر relayMessage (يغلّف interactiveMessage داخل viewOnceMessage كما في كود المالك) */
+export function buildDeveloperInteractiveContent() {
+  return {
+    viewOnceMessage: {
+      message: {
+        interactiveMessage: buildDeveloperInteractiveMessage()
+      }
+    }
+  };
+}
 
 export const aboutCommands = [
   {
@@ -21,51 +112,65 @@ export const aboutCommands = [
     name: 'المطور',
     aliases: ['المطور', 'مطور', 'المالك', 'owner', 'creator', 'dev'],
     category: 'general',
-    description: 'بطاقة مطوّر البوت ومالكي البوت المعروفين (متاح للجميع)',
+    description: 'بطاقة مطوّر البوت ورقمه (متاح للجميع)',
     usage: '.المطور',
     async run(ctx) {
-      // بطاقة جهة اتصال (vCard) باسم البوت «دزاري» ورقم +967778668253
-      if (typeof ctx.sendContact === 'function') {
+      const jid = ctx.jid || ctx.sender;
+      const outbound = ctx.outbound;
+      // توافق مع الاختبارات القديمة: لو ما فيه طبقة إرسال نستخدم بطاقة جهة الاتصال
+      if (!outbound && typeof ctx.sendContact === 'function') {
         await ctx.sendContact({ name: BOT_CONTACT.name, phone: BOT_CONTACT.phone });
         return null;
       }
-      const check = ctx.ownerCheck || {
-        isOwner: false,
-        owners: [],
-        identifiers: [],
-        reason: 'بيانات المالك غير متاحة في هذه الرسالة'
-      };
-      const isOwnerMe = Boolean(check.isOwner);
-      const owners = Array.isArray(check.owners) ? check.owners : [];
-      const lines = [
-        kv('الاسم', DEVELOPER.name),
-        kv('الحساب', DEVELOPER.handle),
-        kv('GitHub', DEVELOPER.github),
-        DIVIDER,
-        kv('البوت', ctx.cfg.botName),
-        kv('النسخة', ctx.cfg.version || '1.6.0'),
-        kv('مدة التشغيل', formatUptime(ctx.runtime?.startedAt)),
-        DIVIDER,
-        `${ORN.star} 👑 مالكو البوت: ${
-          owners.length
-            ? owners.map((o) => (isOwnerMe ? `+${o}` : maskPhone(o))).join(' | ')
-            : 'ما فيه أحد مضبوط (BOT_OWNERS / config.owners)'
-        }`,
-        `${ORN.star} 📱 أنت: ${check.identifiers?.[0] || ctx.sender}`,
-        `${ORN.star} ✅ مالك؟ ${isOwnerMe ? 'نعم' : 'لا'}`,
-        `${ORN.star} 🔎 السبب: ${check.reason}`
-      ];
-      if (!isOwnerMe) {
-        lines.push(
-          `${ORN.star} 💡 صير مالكًا: ضع رقمك في BOT_OWNERS داخل .env أو owners في config/config.json ثم أعد التشغيل`
-        );
+      // الرسالة الأولى: نص مع externalAdReply على اقتباس DAZAI VERIFIED
+      const textContent = buildDeveloperTextContent();
+      let sentFirst = false;
+      if (outbound && typeof outbound.send === 'function' && jid) {
+        try {
+          await outbound.send(jid, textContent, { noVerify: true });
+          sentFirst = true;
+        } catch {
+          // نجرب البديل النصي
+        }
       }
-      const buttons = [
-        { id: 'cmd:mynumber', text: 'رقمي' },
-        { id: 'cmd:whatsnew', text: 'الجديد' }
-      ];
-      if (isOwnerMe) buttons.unshift({ id: 'cmd:settings', text: 'الإعدادات' });
-      return ctx.panel('👨‍💻 مطوّر البوت', lines, { buttons });
+      if (!sentFirst && typeof ctx.reply === 'function') {
+        await ctx.reply(buildDeveloperText());
+      }
+
+      // الرسالة الثانية: أزرار تفاعلية (cta_copy لنسخ الرقم + cta_url لواتساب)
+      const interactive = buildDeveloperInteractiveContent();
+      const relay = ctx.sock?.relayMessage;
+      if (typeof relay === 'function' && outbound && typeof outbound._enqueue === 'function') {
+        return outbound._enqueue(async () => {
+          const built =
+            typeof generateWAMessageFromContent === 'function'
+              ? generateWAMessageFromContent(jid, interactive, { userJid: ctx.botJid || ctx.sock?.user?.id })
+              : { message: interactive, key: { id: `DAZAI-DEV-${Date.now()}` } };
+          await relay(jid, built.message, { messageId: built.key?.id });
+          return built;
+        });
+      }
+      if (typeof relay === 'function') {
+        const built =
+          typeof generateWAMessageFromContent === 'function'
+            ? generateWAMessageFromContent(jid, interactive, { userJid: ctx.botJid || ctx.sock?.user?.id })
+            : { message: interactive, key: { id: `DAZAI-DEV-${Date.now()}` } };
+        await relay(jid, built.message, { messageId: built.key?.id });
+        return built;
+      }
+      // بديل: إرسال interactiveMessage عبر الإرسال العادي
+      if (outbound && typeof outbound.send === 'function' && jid) {
+        try {
+          await outbound.send(jid, { interactive: buildDeveloperInteractiveMessage() }, { noVerify: true });
+          return null;
+        } catch {
+          // نكمل برسالة نصية مختصرة
+        }
+      }
+      if (typeof ctx.reply === 'function' && sentFirst) {
+        await ctx.reply(`📋 رقم المطور: ${DEVELOPER_CARD.phone}\nhttps://wa.me/${DEVELOPER_CARD.phone}`);
+      }
+      return null;
     }
   },
   {
@@ -116,3 +221,6 @@ export const aboutCommands = [
     }
   }
 ];
+
+// مراجع محفوظة للتوافق مع الاختبارات القديمة
+export { BOT_CONTACT, contactDigits, buildVerifiedQuote, formatUptime, kv, maskPhone };
