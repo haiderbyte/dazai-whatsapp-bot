@@ -4,10 +4,18 @@
  *         فهرسين: بالاسم العربي المُطبَّع وبالمعرّف الإنجليزي.
  * إضافة أمر جديد = إضافته في ملف plugin وتسجيله هنا.
  *
- * ملاحظة 1.10.15: أوامر جديدة في ملفات مستقلة — «.بروفايل» (profile.js)،
- *   «.لرابط» (upload.js)، «.كتم/.فك_كتم» (mute.js)، «.نشر» (broadcast.js)،
- *   «.شوف» (see.js)، «.معلومات» (info.js)، «.مخفي» (hidetag.js) — مع
- *   تجاوزات في السجل تُبقي الملفات القديمة كما هي.
+ * ملاحظة 1.5.0: «.المطور» و«.شخصيه» انتقلا إلى src/plugins/about.js
+ * (ليكون «.المطور» متاحًا للجميع)، و«.قول» في src/plugins/quotes.js.
+ * ملاحظة 1.7.0: أوامر Stellar في src/plugins/downloads.js.
+ * ملاحظة 1.8.0: الإضافات في src/plugins/extras.js.
+ * ملاحظة 1.9.0: الصور و«العرض مرة واحدة» في src/plugins/images.js،
+ *               والإضافات المستوحاة من مستودعين عربيين في src/plugins/plus.js.
+ * ملاحظة 1.10.1: حُذف أمر «المطور» القديم من owner.js، فبقي الوحيد في
+ *               about.js متاحًا للجميع ويرسل بطاقة جهة الاتصال.
+ * ملاحظة 1.10.7: أوامر Dazai API الجديدة في src/plugins/dazai-api.js.
+ * ملاحظة 1.10.10: بحث الصور «.صور» في src/plugins/image-search.js.
+ * ملاحظة 1.10.11: أوامر Stellar القصيرة (برات، دمج، سكرين، كلم، غنا، ستكر،
+ *               كيو) في src/plugins/stellar-media.js.
  */
 
 import { normalizeArabic } from '../lib/text.js';
@@ -39,27 +47,38 @@ import { broadcastCommands } from '../plugins/broadcast.js';
 import { seeCommand } from '../plugins/see.js';
 import { infoCommand } from '../plugins/info.js';
 import { hideTagCommand } from '../plugins/hidetag.js';
+import { tagAllCommand } from '../plugins/tagall.js';
+import { groupInfoCommand } from '../plugins/groupinfo.js';
+import { updateCommand } from '../plugins/update.js';
 
 /**
  * يبني السجل من كل الأوامر (مع إمكانية تمرير أوامر إضافية للاختبارات).
  * يرمي خطأ عند تكرار معرّف أو اسم أمر.
  */
 export function buildRegistry(extraCommands = []) {
-  // 1.10.10: «.صور» صار أمر بحث الصور، و«صوري/الصور» تبقى لقائمة الصور المحفوظة.
-  // 1.10.15: «.شوف» من see.js، «.معلومات» من info.js، «.مخفي» من hidetag.js،
-  // «.بروفايل» من profile.js، «.كود/.باركود» اسم أمر QR، واسم أمر رابط المجموعة «.الرابط».
+  // 1.10.10: «.صور» صار أمر بحث الصور (image-search.js)، و«صوري/الصور» تبقى
+  // لقائمة الصور المحفوظة، فنستثني مرادف «صور» من أمر images هنا بلا تعديل ملفه.
   const imageListCommands = imageCommands
     .filter((c) => c.id !== 'see')
     .map((c) =>
       c.id === 'images' ? { ...c, aliases: (c.aliases || []).filter((a) => a !== 'صور') } : c
     );
+  // 1.10.15: تجاوزات في السجل بلا تعديل الملفات القديمة:
+  // - «.بروفايل» من profile.js بدل نسخة economy.js القديمة
+  // - «.معلومات» من info.js، «.شوف» من see.js، «.مخفي» من hidetag.js
+  // - «.كود/.باركود» اسم أمر الـQR، واسم أمر رابط المجموعة «.الرابط»
+  // 1.10.16: «.منشن» من tagall.js، «.معلومات_المجموعه» من groupinfo.js،
+  // و«.تحديث» من update.js (يشغّل npm install قبل إعادة التشغيل)
   const economyListCommands = economyCommands.filter((c) => c.id !== 'profile');
   const toolsListCommands = toolsCommands.filter((c) => c.id !== 'info');
   const adminListCommands = adminCommands.map((c) => {
     if (c.id === 'hideTag') return hideTagCommand;
+    if (c.id === 'tagAll') return tagAllCommand;
+    if (c.id === 'groupInfo') return groupInfoCommand;
     if (c.id === 'groupLink') return { ...c, name: 'الرابط' };
     return c;
   });
+  const ownerListCommands = ownerCommands.map((c) => (c.id === 'update' ? updateCommand : c));
   const stellarListCommands = stellarMediaCommands.map((c) =>
     c.id === 'stellarQr' ? { ...c, name: 'كود', aliases: ['باركود', 'كيو'] } : c
   );
@@ -73,7 +92,8 @@ export function buildRegistry(extraCommands = []) {
     ...downloadCommands,
     ...adminListCommands,
     ...stickerCommands,
-    ...ownerCommands,
+    // «المطور» في about.js وحده (متاح للجميع) — لا نسخة محمية له في owner.js
+    ...ownerListCommands,
     ...aboutCommands,
     ...quoteCommands,
     ...extrasCommands,
