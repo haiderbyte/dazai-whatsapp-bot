@@ -148,6 +148,18 @@ export const COMMAND_EMOJIS = {
   badges: '🎖️',
   dua: '🤲',
   decide: '🎯',
+  // 1.10.25: أوامر جديدة
+  speed: '⚡',
+  hat: '💬',
+  // أدوات ومساعدات Dazai API
+  dict: '📖',
+  shorten: '🔗',
+  currency: '💱',
+  goldPrice: '🥇',
+  news: '📰',
+  // تحميل
+  youtube: '▶️',
+  facebook: '📘',
   // مالك
   developer: '👑',
   devCommands: '👑',
