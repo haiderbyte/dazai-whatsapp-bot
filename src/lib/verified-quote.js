@@ -53,4 +53,15 @@ export function buildVerifiedQuote(now = Date.now()) {
   };
 }
 
+/** سياق الاقتباس (contextInfo) الجاهز للاستخدام مع الرسائل المبنية يدويًا عبر relayMessage */
+export function verifiedQuoteContext(now = Date.now()) {
+  const quote = buildVerifiedQuote(now);
+  return {
+    quotedMessage: quote.message,
+    stanzaId: quote.key.id,
+    participant: '0@s.whatsapp.net',
+    remoteJid: quote.key.remoteJid
+  };
+}
+
 export { ROOT };
