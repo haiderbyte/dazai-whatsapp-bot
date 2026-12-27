@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { AtomicJsonStore } from '../lib/store.js';
 
-const FIELDS = ['welcome', 'welcomeText', 'goodbye', 'goodbyeText', 'antilink', 'antilinkAction', 'warnsToKick', 'revealDeleted'];
+const FIELDS = ['welcome', 'welcomeText', 'goodbye', 'goodbyeText', 'antilink', 'antilinkAction', 'warnsToKick', 'revealDeleted', 'muted'];
 
 /** إعدادات كل مجموعة (ترحيب، مكافحة روابط، كشف المحذوف) */
 export class GroupSettingsStore {
