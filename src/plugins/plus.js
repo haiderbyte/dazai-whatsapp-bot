@@ -291,7 +291,7 @@ export const plusCommands = [
     description: 'صورة الملف الشخصي لعضو (أشِر عليه أو رد على رسالته)',
     usage: '.صورته | .صورته @عضو',
     async run(ctx) {
-      const who = ctx.mentions?.[0] || ctx.quotedParticipant || ctx.sender;
+      const who = ctx.mentions?.[0] || ctx.quotedSender || ctx.quotedParticipant || ctx.sender;
       if (!who) return ctx.reply('أشر على عضو أو رد على رسالته: .صورته');
       let url = '';
       try {
@@ -300,10 +300,10 @@ export const plusCommands = [
         url = '';
       }
       if (!url) return ctx.reply('ما لقيت صورة شخصية ظاهرة لهذا العضو.');
-      const user = jidUser(who);
-      const caption = `🖼️ صورة @${user}`;
+      const mm = ctx.memberMention ? ctx.memberMention(who) : { text: `@${jidUser(who)}`, jids: [who] };
+      const caption = `🖼️ صورة ${mm.text}`;
       try {
-        await ctx.outbound.send(ctx.jid, { image: { url }, caption }, { quoted: ctx.msg, mentions: [who] });
+        await ctx.outbound.send(ctx.jid, { image: { url }, caption }, { quoted: ctx.msg, mentions: mm.jids });
         return null;
       } catch (err) {
         return ctx.reply(failText('إرسال الصورة', err));
