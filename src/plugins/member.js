@@ -156,12 +156,34 @@ function decideResult(rest) {
   return { kind: 'yesno', value: pickRandom(answers) };
 }
 
+/** سطر تكرار بشكل مرح: إطار، مدّ، تفريق حروف، وإيموجي يتغيّر مع كل تكرار */
+export function funRepeatLine(text, index = 0) {
+  const clean = String(text || '').trim();
+  const words = clean.split(/\s+/).filter(Boolean);
+  const stretched = words.map((w) => [...w].join('ـ')).join(' ');
+  const spaced = [...clean].filter((ch) => ch.trim()).join(' ');
+  const styles = [
+    (t) => `✦ ${t} ✦`,
+    () => `😂 ${stretched} 😂`,
+    () => `✨ ${spaced} ✨`,
+    (t) => `🤪 ${t} 🤪`,
+    () => `💫 ${stretched} 💫`,
+    (t) => `⭐ ${t} ⭐`,
+    (t) => `🔥 ${t} 🔥`,
+    (t) => `😜 ${t} 😜`,
+    () => `🎉 ${spaced} 🎉`,
+    (t) => `😎 ${t} 😎`
+  ];
+  const style = styles[Math.abs(Number(index) || 0) % styles.length];
+  return style(clean);
+}
+
 export const memberCommands = [
   {
     id: 'love',
     name: 'حب',
     aliases: ['نسبة_الحب', 'نسبه_الحب', 'توافق_الحب', 'love'],
-    category: 'fun',
+    category: 'member',
     description: 'نسبة الحب بين اسمين أو عضوين',
     usage: '.حب أحمد وسارة | .حب @عضو',
     async run(ctx) {
@@ -183,7 +205,7 @@ export const memberCommands = [
     id: 'compat',
     name: 'توافق',
     aliases: ['توافق_الاسماء', 'نسبة_التوافق', 'match'],
-    category: 'fun',
+    category: 'member',
     description: 'نسبة التوافق بين اسمين أو عضوين',
     usage: '.توافق أحمد وسارة | .توافق @عضو',
     async run(ctx) {
@@ -206,7 +228,7 @@ export const memberCommands = [
     id: 'percent',
     name: 'نسبة',
     aliases: ['نسبه_مئويه', 'نسبة_مئوية', 'بالميه', 'percent'],
-    category: 'tools',
+    category: 'member',
     description: 'حساب نسبة مئوية: كم يساوي 25% من 200',
     usage: '.نسبة 25 200',
     async run(ctx) {
@@ -227,7 +249,7 @@ export const memberCommands = [
     id: 'randnum',
     name: 'رقم',
     aliases: ['رقم_عشوائي', 'عدد_عشوائي', 'راند', 'randnum'],
-    category: 'tools',
+    category: 'member',
     description: 'رقم عشوائي بين حدين (افتراضيًا من 1 إلى 100)',
     usage: '.رقم | .رقم 1 50',
     async run(ctx) {
@@ -253,7 +275,7 @@ export const memberCommands = [
     id: 'letters',
     name: 'حروف',
     aliases: ['حروف_عشوائيه', 'حروف_عشوائية', 'letters'],
-    category: 'fun',
+    category: 'member',
     description: 'حروف عربية عشوائية (افتراضيًا 8 حروف)',
     usage: '.حروف | .حروف 12',
     async run(ctx) {
@@ -270,7 +292,7 @@ export const memberCommands = [
     id: 'zodiac',
     name: 'برج',
     aliases: ['برجي', 'الابراج', 'الأبراج', 'zodiac'],
-    category: 'fun',
+    category: 'member',
     description: 'برجك من تاريخ الميلاد: .برج 5 12 أو .برج 1998-05-12',
     usage: '.برج 5 12',
     async run(ctx) {
@@ -291,7 +313,7 @@ export const memberCommands = [
     id: 'times',
     name: 'جدول',
     aliases: ['جدول_ضرب', 'ضرب', 'times'],
-    category: 'tools',
+    category: 'member',
     description: 'جدول ضرب رقم من 1 إلى 12',
     usage: '.جدول 7',
     async run(ctx) {
@@ -308,7 +330,7 @@ export const memberCommands = [
     id: 'countdown',
     name: 'عداد',
     aliases: ['تنازلي', 'عداد_تنازلي', 'countdown'],
-    category: 'tools',
+    category: 'member',
     description: 'الوقت المتبقي لتاريخ معيّن: .عداد 2027-01-01',
     usage: '.عداد 2027-01-01',
     async run(ctx) {
@@ -331,7 +353,7 @@ export const memberCommands = [
     id: 'adhkar',
     name: 'اذكار',
     aliases: ['ذكر', 'أذكار', 'adhkar', 'dhikr'],
-    category: 'tools',
+    category: 'member',
     description: 'ذكر/دعاء قصير عشوائي',
     usage: '.اذكار',
     async run(ctx) {
@@ -345,7 +367,7 @@ export const memberCommands = [
     id: 'advice',
     name: 'نصيحه',
     aliases: ['نصيحة', 'نصايح', 'advice'],
-    category: 'fun',
+    category: 'member',
     description: 'نصيحة قصيرة عشوائية',
     usage: '.نصيحه',
     async run(ctx) {
@@ -358,7 +380,7 @@ export const memberCommands = [
     id: 'wyr',
     name: 'لو_خيروك',
     aliases: ['لو خيروك', 'خيروك', 'خيرك', 'wyr'],
-    category: 'fun',
+    category: 'member',
     description: 'سؤال «لو خيروك» بخيارين (اختر زر أ أو ب)',
     usage: '.لو_خيروك',
     async run(ctx) {
@@ -379,7 +401,7 @@ export const memberCommands = [
     id: 'lie',
     name: 'كذبه',
     aliases: ['كذبة', 'كذب', 'lies'],
-    category: 'fun',
+    category: 'member',
     description: 'كذبة اليوم (مزاح خفيف)',
     usage: '.كذبه',
     async run(ctx) {
@@ -392,7 +414,7 @@ export const memberCommands = [
     id: 'truefalse',
     name: 'صحيح',
     aliases: ['صح_خطا', 'صح خطا', 'صح_ام_خطا', 'truefalse', 'tf'],
-    category: 'fun',
+    category: 'member',
     description: 'سؤال صح أم خطأ (أجب بـ .جواب صح أو .جواب خطأ)',
     usage: '.صحيح',
     async run(ctx) {
@@ -413,8 +435,8 @@ export const memberCommands = [
     id: 'repeat',
     name: 'تكرار',
     aliases: ['كرر_لي', 'تكرار_نص', 'echo'],
-    category: 'tools',
-    description: 'تكرار نص عدة مرات: .تكرار 3 مرحبا',
+    category: 'member',
+    description: 'تكرار نص بطريقة مضحكة (تنسيق مرح للأعضاء)',
     usage: '.تكرار 3 مرحبا',
     async run(ctx) {
       const first = (ctx.args || [])[0];
@@ -423,8 +445,8 @@ export const memberCommands = [
       if (!Number.isInteger(n) || n < 1 || n > 10 || !text) {
         return ctx.reply(errFrame('الصيغة: .تكرار 3 مرحبا (من 1 إلى 10 مرات)', 'تكرار'));
       }
-      const body = Array.from({ length: n }, () => text).join('\n');
-      return ctx.panel('🔁 تكرار', [body.slice(0, 900)], {
+      const body = Array.from({ length: n }, (_, i) => funRepeatLine(text, i)).join('\n');
+      return ctx.panel('🔁 تكرار مرح', [body.slice(0, 900)], {
         buttons: [{ id: 'cmd:repeat', text: 'مرة ثانية' }]
       });
     }
@@ -433,7 +455,7 @@ export const memberCommands = [
     id: 'proverb',
     name: 'مثل',
     aliases: ['امثال', 'أمثال', 'مثل_شعبي', 'proverb'],
-    category: 'fun',
+    category: 'member',
     description: 'مثل شعبي عشوائي',
     usage: '.مثل',
     async run(ctx) {
@@ -446,7 +468,7 @@ export const memberCommands = [
     id: 'fact',
     name: 'معلومه',
     aliases: ['معلومة', 'هل_تعلم', 'معرفه', 'fact'],
-    category: 'fun',
+    category: 'member',
     description: 'معلومة عامة قصيرة',
     usage: '.معلومه',
     async run(ctx) {
@@ -460,7 +482,7 @@ export const memberCommands = [
     id: 'memberpick',
     name: 'عضو',
     aliases: ['عضو_عشوائي', 'عضو عشوائي', 'randommember'],
-    category: 'fun',
+    category: 'member',
     description: 'اختيار عضو عشوائي من المجموعة',
     usage: '.عضو',
     groupOnly: true,
@@ -489,7 +511,7 @@ export const memberCommands = [
     id: 'mypoints',
     name: 'نشاطي',
     aliases: ['نشاط', 'نقاط_التفاعل', 'تفاعلي', 'mypoints'],
-    category: 'economy',
+    category: 'member',
     description: 'نقاط التفاعل والستريك والألعاب وتقدمك',
     usage: '.نشاطي',
     async run(ctx) {
@@ -517,7 +539,7 @@ export const memberCommands = [
     id: 'pointstop',
     name: 'توب',
     aliases: ['متصدرين_النشاط', 'توب_التفاعل', 'الاعلي', 'topactivity'],
-    category: 'economy',
+    category: 'member',
     description: 'ترتيب الأعضاء حسب نقاط التفاعل في المجموعة',
     usage: '.توب',
     groupOnly: true,
@@ -540,8 +562,8 @@ export const memberCommands = [
   {
     id: 'streak',
     name: 'ستريك',
-    aliases: ['سلسلة', 'سلسله', 'ستريك', 'streak'],
-    category: 'economy',
+    aliases: ['سلسلة', 'سلسله', 'streak'],
+    category: 'member',
     description: 'تسجيل الحضور اليومي وزيادة الستريك ونقاط التفاعل',
     usage: '.ستريك',
     async run(ctx) {
@@ -574,7 +596,7 @@ export const memberCommands = [
     id: 'badges',
     name: 'شارات',
     aliases: ['شاراتي', 'شاره', 'badges'],
-    category: 'economy',
+    category: 'member',
     description: 'شاراتك وإنجازاتك من نقاط التفاعل والستريك',
     usage: '.شارات',
     async run(ctx) {
@@ -595,7 +617,7 @@ export const memberCommands = [
     id: 'dua',
     name: 'دعاء',
     aliases: ['ادعيه', 'أدعية', 'دعاء_اليوم', 'dua'],
-    category: 'tools',
+    category: 'member',
     description: 'دعاء قصير عشوائي',
     usage: '.دعاء',
     async run(ctx) {
@@ -608,7 +630,7 @@ export const memberCommands = [
     id: 'decide',
     name: 'قرار',
     aliases: ['نعم_ام_لا', 'قرار_سريع', 'yesno'],
-    category: 'fun',
+    category: 'member',
     description: 'قرار عشوائي: نعم/لا، أو اختر بين خيارين',
     usage: '.قرار | .قرار شاي أو قهوة',
     async run(ctx) {
