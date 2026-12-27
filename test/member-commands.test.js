@@ -12,7 +12,13 @@ import path from 'node:path';
 import { buildRegistry } from '../src/commands/index.js';
 import { EconomyStore } from '../src/data/economy.js';
 import { matchPercent, zodiacOf, pickTrueFalse } from '../src/data/member.js';
-import { dayStamp, parseDateParts, progressBar, badgesOf, memberCommands } from '../src/plugins/member.js';
+import { dayStamp, parseDateParts, progressBar, badgesOf, memberCommands, funRepeatLine } from '../src/plugins/member.js';
+import {
+  groupMemberCommands,
+  buildGroupCategoryText,
+  buildFullMenu,
+  parseMenuArg
+} from '../src/plugins/general.js';
 import { protectBotFromGroupUpdates, setBotIdentity, isBotSelf } from '../src/lib/permissions.js';
 
 function makeCtx(overrides = {}) {
@@ -180,4 +186,43 @@ test('1.10.23: حماية البوت من الطرد والتنزيل في group
   // تنزيل البوت من الإشراف ممنوع أيضًا
   await sock.groupParticipantsUpdate('g@g.us', ['967778668253@s.whatsapp.net'], 'demote');
   assert.equal(calls.length, 1);
+});
+
+
+test('1.10.24: الـ23 أمر أعضاء في قسم member وتظهر في قائمة أوامر الأعضاء و.الأوامر', () => {
+  const reg = buildRegistry();
+  for (const cmd of memberCommands) {
+    assert.equal(cmd.category, 'member', `فئة خاطئة: ${cmd.name}`);
+    assert.ok(cmd.description && cmd.description.length > 0);
+  }
+  const memberList = groupMemberCommands(reg);
+  // كل الأوامر الـ23 تظهر مع أوامر الأعضاء (+ أوامر المجموعة القديمة)
+  for (const cmd of memberCommands) {
+    assert.ok(memberList.some((c) => c.id === cmd.id), `ناقص من أوامر الأعضاء: ${cmd.name}`);
+  }
+  const text = buildGroupCategoryText(reg, 'group_member', { prefix: '.' });
+  for (const name of ['حب', 'توافق', 'نسبة', 'رقم', 'حروف', 'برج', 'جدول', 'عداد', 'اذكار', 'نصيحه', 'لو خيروك', 'كذبه', 'صحيح', 'تكرار', 'مثل', 'معلومه', 'عضو', 'نشاطي', 'توب', 'ستريك', 'شارات', 'دعاء', 'قرار']) {
+    assert.ok(text.includes(name), `ناقص من نص أوامر الأعضاء: ${name}`);
+  }
+  const full = buildFullMenu(reg, { isOwner: true, isGroup: true, isAdmin: true }).join('\n');
+  assert.ok(full.includes('أوامر الأعضاء'));
+  assert.ok(full.includes('.تكرار'));
+  assert.ok(full.includes('حب'));
+  assert.equal(parseMenuArg('member').category, 'member');
+});
+
+test('1.10.24: .تكرار تنسيق مرح بأكثر من شكل', async () => {
+  const repeat = memberCommands.find((c) => c.id === 'repeat');
+  assert.equal(repeat.category, 'member');
+  assert.ok(repeat.description.includes('مرح'));
+  assert.notEqual(funRepeatLine('مرحبا', 0), funRepeatLine('مرحبا', 1));
+  assert.ok(funRepeatLine('مرحبا', 1).includes('ـ'));
+  assert.ok(funRepeatLine('مرحبا', 1).includes('😂'));
+  assert.ok(funRepeatLine('مرحبا', 2).includes('م ر ح ب ا'));
+  const { ctx, sent } = makeCtx({ args: ['3', 'مرحبا'], rest: '3 مرحبا' });
+  await repeat.run(ctx);
+  const out = sent.join('\n');
+  assert.ok(out.includes('ـ'));
+  assert.ok(out.includes('م ر ح ب ا'));
+  assert.ok(out.includes('😂'));
 });
