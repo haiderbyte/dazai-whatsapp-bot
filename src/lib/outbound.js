@@ -10,7 +10,7 @@
 import { buildButtonsContent, buildListContent, buildInteractiveButtonsContent, buttonsToText, listToText } from './buttons.js';
 import { buildContactContent } from './contact.js';
 import { sanitizeText } from './safety.js';
-import { buildVerifiedQuote } from './verified-quote.js';
+import { attachVerifiedContext, buildVerifiedQuote, normalizeUserJid, verifiedQuoteContext } from './verified-quote.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -53,9 +53,14 @@ export class Outbound {
   async _pace() {
     const gap = Math.max(0, this.limits.minSendIntervalMs || 0);
     const jitter = gap > 0 ? Math.floor(Math.random() * Math.min(250, gap)) : 0;
-    const wait = Math.max(0, this.lastSendAt + gap + jitter - Date.now());
+    const wait = Math.max(0, this.lastSendAt + gap + j�_ter - Date.now());
     if (wait > 0) await sleep(wait);
     this.lastSendAt = Date.now();
+  }
+
+  /** معرّف البوت نفسه (JID) ليكون هو صاحب الاقتباس المزوّخ في كل الرسائل */
+  _participantJid() {
+    return normalizeUserJid(this.sock?.user?.id || this.sock?.user?.jid) || '0@s.whatsapp.net';
   }
 
   async send(jid, content, opts = {}) {
@@ -63,16 +68,25 @@ export class Outbound {
       await this._pace();
       let lastErr;
       const sendOpts = {};
+      const mentioned = Array.isArray(opts.mentions) && opts.mentions.length ? [...opts.mentions] : null;
+      const isUtility = Boolean(content && typeof content === 'object' && ('delete' in content || 'react' in content));
+      let payload = content;
       // الاقتباس المزوّخ «DAZAI VERIFIED» يُرفق مع كل ردود البوت (إلا إن طُلب تعطيله)
+      // ويكون داخل محتوى الرسالة نفسها (contextInfo) فلا يعتمد على نوع الرسالة:
+      // نص، صورة، فيديو، صوت، ملصق، جهة اتصال، أزرار، قائمة، رسالة تفاعلية.
       if (opts.noVerify) {
         if (opts.quoted) sendOpts.quoted = opts.quoted;
-      } else {
-        sendOpts.quoted = buildVerifiedQuote();
+      } else if (!isUtility) {
+        const now = Date.now();
+        const contextInfo = verifiedQuoteContext(now, this._participantJid());
+        if (mentioned) contextInfo.mentionedJid = mentioned;
+        payload = attachVerifiedContext(content, contextInfo);
+        sendOpts.quoted = buildVerifiedQuote(now);
       }
-      if (Array.isArray(opts.mentions) && opts.mentions.length) sendOpts.mentions = opts.mentions;
+      if (mentioned) sendOpts.mentions = mentioned;
       for (let attempt = 0; attempt < 2; attempt += 1) {
         try {
-          const res = await this.sock.sendMessage(jid, content, Object.keys(sendOpts).length ? sendOpts : undefined);
+          const res = await this.sock.sendMessage(jid, payload, Object.keys(sendOpts).length ? sendOpts : undefined);
           if (res?.key?.id) this._rememberOwnId(res.key.id);
           return res;
         } catch (err) {

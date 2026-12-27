@@ -53,14 +53,42 @@ export function buildVerifiedQuote(now = Date.now()) {
   };
 }
 
-/** سياق الاقتباس (contextInfo) الجاهز للاستخدام مع الرسائل المبنية يدويًا عبر relayMessage */
-export function verifiedQuoteContext(now = Date.now()) {
+/** يطبّع رقم/معرّف البوت إلى JID بلا لاحقة جهاز (9677...:12@s.whatsapp.net ← 9677...@s.whatsapp.net) */
+export function normalizeUserJid(id) {
+  const raw = String(id ?? '').trim();
+  if (!raw || !raw.includes('@')) return '';
+  return raw.replace(/:\d+@/, '@');
+}
+
+/**
+ * سياق الاقتباس (contextInfo) الجاهز للاستخدام مع الرسائل المبنية يدويًا عبر relayMessage
+ * أو المرفقة داخل محتوى أي رسالة. participant هو معرّف البوت نفسه ليظهر التوثيق
+ * بنفس شكل اقتباس الأمر (واتساب للأعمال + الشعار الأزرق) في كل الردود.
+ */
+export function verifiedQuoteContext(now = Date.now(), participant = '0@s.whatsapp.net') {
   const quote = buildVerifiedQuote(now);
   return {
     quotedMessage: quote.message,
     stanzaId: quote.key.id,
-    participant: '0@s.whatsapp.net',
+    participant: normalizeUserJid(participant) || '0@s.whatsapp.net',
     remoteJid: quote.key.remoteJid
+  };
+}
+
+/**
+ * يرفق اقتباس DAZAI VERIFIED داخل محتوى الرسالة نفسه (contextInfo) — فيصل التوثيق
+ * مع كل أنواع الرسائل: النص والصورة والفيديو والصوت والملصق وجهة الاتصال والأزرار
+ * والقائمة والرسالة التفاعلية — حتى لو تجاهل المسار خيار quoted في الإرسال.
+ * رسائل النظام (حذف/تفاعل) لا يُرفق بها شيء.
+ */
+export function attachVerifiedContext(content, contextInfo) {
+  if (!content || typeof content !== 'object' || !contextInfo) return content;
+  if ('delete' in content || 'react' in content || 'pin' in content || 'keep' in content || 'unkeep' in content) {
+    return content;
+  }
+  return {
+    ...content,
+    contextInfo: { ...(content.contextInfo || {}), ...contextInfo }
   };
 }
 
