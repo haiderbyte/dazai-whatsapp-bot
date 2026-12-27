@@ -23,7 +23,9 @@ import {
   RANDOM_NAMES,
   mathQuestion,
   newGuessGame,
-  checkGuess
+  checkGuess,
+  speedPoints,
+  SPEED_LIMIT_MS
 } from '../data/games.js';
 
 const STATE_TTL_MS = 10 * 60 * 1000;
@@ -95,7 +97,7 @@ export const funCommands = [
     id: 'rps',
     name: 'حجره',
     aliases: ['حجر', 'حجر_ورقه_مقص', 'حجر_ورقة_مقص', 'rps'],
-    category: 'fun',
+    category: 'member',
     description: 'لعبة حجر ورقة مقص بأزرار تفاعلية',
     usage: '.حجره حجر | ورقه | مقص',
     async run(ctx) {
@@ -136,7 +138,7 @@ export const funCommands = [
     id: 'quiz',
     name: 'كويز',
     aliases: ['اسئله', 'أسئلة', 'quiz', 'trivia'],
-    category: 'fun',
+    category: 'member',
     description: 'سؤال كويز بخيارات تفاعلية',
     usage: '.كويز',
     async run(ctx) {
@@ -197,7 +199,7 @@ export const funCommands = [
     id: 'guess',
     name: 'تخمين',
     aliases: ['خمن', 'guess'],
-    category: 'fun',
+    category: 'member',
     description: 'لعبة تخمين رقم بين 1 و100',
     usage: '.تخمين',
     async run(ctx) {
@@ -324,6 +326,53 @@ export const funCommands = [
         rewardWin(ctx);
         return ctx.panel('🤔 اختيارك', [choice, DIVIDER, '+25 جولد و+15 خبرة'], {
           buttons: [{ id: 'cmd:wyr', text: 'سؤال جديد' }]
+        });
+      }
+
+      if (st.kind === 'speed') {
+        clearGame(ctx);
+        const elapsed = Math.max(0, Number(ctx.now()) - Number(st.startedAt || 0));
+        const limit = Number(st.limitMs) || SPEED_LIMIT_MS;
+        const num = Number(normalizeArabic(value).replace(/[^\d-]/g, ''));
+        const good = Number.isFinite(num) && num === st.answer;
+        const inTime = good && elapsed <= limit;
+        const pts = inTime ? speedPoints(elapsed, limit) : 0;
+        recordPlay(ctx, inTime);
+        if (inTime && pts > 0) {
+          try {
+            if (typeof ctx.economy?.addPoints === 'function') {
+              ctx.economy.addPoints(ctx.groupId, ctx.sender, pts);
+            }
+          } catch {
+            // النقاط تحسينية
+          }
+        }
+        if (!good) {
+          return ctx.panel('❌ خطأ', [
+            `السؤال: ${st.question}`,
+            `الإجابة الصحيحة: ${st.answer}`,
+            'جرّب مرة ثانية: .دقه'
+          ], {
+            buttons: [{ id: 'cmd:speed', text: 'مرة ثانية' }]
+          });
+        }
+        if (!inTime) {
+          return ctx.panel('⏰ انتهى الوقت', [
+            `السؤال: ${st.question}`,
+            `الإجابة الصحيحة: ${st.answer}`,
+            'الوقت كان 15 ثانية — جرّب مرة ثانية'
+          ], {
+            buttons: [{ id: 'cmd:speed', text: 'مرة ثانية' }]
+          });
+        }
+        return ctx.panel('⚡ دقه!', [
+          `السؤال: ${st.question}`,
+          `الإجابة: ${st.answer}`,
+          `الزمن: ${(elapsed / 1000).toFixed(1)} ثانية`,
+          DIVIDER,
+          `+${pts} نقطة تفاعل ⭐`
+        ], {
+          buttons: [{ id: 'cmd:speed', text: 'مرة ثانية' }, { id: 'cmd:mypoints', text: 'نشاطي' }]
         });
       }
 
