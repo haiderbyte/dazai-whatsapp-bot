@@ -39,6 +39,7 @@ import { worldCommands } from '../plugins/world.js';
 import { dazaiApiCommands } from '../plugins/dazai-api.js';
 import { imageSearchCommands } from '../plugins/image-search.js';
 import { stellarMediaCommands } from '../plugins/stellar-media.js';
+import { spamCommands } from '../plugins/spam.js';
 
 /**
  * يبني السجل من كل الأوامر (مع إمكانية تمرير أوامر إضافية للاختبارات).
@@ -72,6 +73,7 @@ export function buildRegistry(extraCommands = []) {
     ...dazaiApiCommands,
     ...imageSearchCommands,
     ...stellarMediaCommands,
+    ...spamCommands,
     ...extraCommands
   ];
   const byName = new Map();
