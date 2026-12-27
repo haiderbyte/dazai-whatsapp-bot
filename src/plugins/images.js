@@ -9,10 +9,10 @@
  *         - «.حذف_صورة <اسم>»: حذف صورة محفوظة (للمالك).
  *
  * الملاحظة: الحفظ التلقائي لصور «العرض مرة واحدة» إعداد للمالك في «.اعدادات».
- * إضافة 1.10.3: يستخدم النسخة الملتقطة عند وصول الحسالة إن وُجدت، ورسائل خطأ
+ * إضافة 1.10.3: يستخدم النسخة الملتقطة عند وصول الرسالة إن وُجدت، ورسائل خطأ
  *               توضّح سبب تعذّر التنزيل (مفتاح وسائط فارغ، فشل تنزيل، فشل إعادة رفع…).
  * إضافة 1.10.6: `.شوف` يرد دايمًا — أي فشل (تنزيل، استثناء، مهلة) يرجع برسالة نصية للمستخدم
- *               وتشخيص للمالك؛ أُزيل احتياط forward الصامت الذي كان يخلي الأمر بلا أي رد.
+ *               وتشخيص للمالك؛ أُزيل احتياط forward الصامت الذي كان يتخلي الأمر بلا أي رد.
  * إضافة 1.10.4: التنزيل أساسه المحتوى الداخلي عبر downloadContentFromMessage
  *               (quoted.viewOnce ? quoted : quoted.mediaMessage?.imageMessage|videoMessage|audioMessage)،
  *               والإرسال بلا اقتباس، وعند فشل كل المسارات يرسل للمالك نص التشخيص الكامل.
@@ -60,7 +60,7 @@ function defaultMime(kind) {
   return 'image/jpeg';
 }
 
-/** وصف عحبي مختصر لسبب فشل التنزيل (يُطبع مع الرسالة ويساعد على تشخيص الحالة) */
+/** وصف عربي مختصر لسبب فشل التنزيل (يُطبع مع الرسالة ويساعد على تشخيص الحالة) */
 const DOWNLOAD_REASON_AR = Object.freeze({
   empty_media_key: 'مفتاح الوسائط فارغ في الرسالة المردود عليها',
   missing_media_key: 'ما فيه مفتاح وسائط في الرسالة المردود عليها',
@@ -254,30 +254,30 @@ export const imageCommands = [
                 typeof ctx.sock?.updateMediaMessage === 'function'
                   ? ctx.sock.updateMediaMessage.bind(ctx.sock)
                   : null,
-              // نف البيلايلزي (downloadMediaMessage أساسيةة نف الدائبات بلقعة مستوىة للختبار
+              // نفس downloadMediaMessage التي تحملها الخزنة (full بايلز)؛ تبقى قابلة للاختبار
               downloadMedia: typeof vault?.downloadMedia === 'function' ? vault.downloadMedia : downloadMediaMessage,
               logger: ctx.logger
             });
           } catch (err) {
             ctx.logger?.debug?.(
               { err: err?.message, quotedId: ctx.quotedId },
-              'فشل downloadMediaMessage المآ�ashher الؼالب فزXمنرة واحدة الليطر بلا أي رد للهمالك بحكل الملحلومإات، فاتشيفة هوببل الليصلية وتي=
+              'فشل downloadMediaMessage المباشر لـ«عرض مرة واحدة» — نجرب الالتقاط'
             );
           }
         }
         const quotedKind = mediaTypeOf(ctx.quoted);
         let kind = direct?.kind || captured?.kind || inner?.kind || null;
-        if (!kind && quotedKind && quotedKind !== 'document' && quotedKind !== 'sticker') typeof quotedKind === 'string' && (kind = quotedKind);
+        if (!kind && quotedKind && quotedKind !== 'document' && quotedKind !== 'sticker') kind = quotedKind;
         if (!kind || kind === 'document' || kind === 'sticker') {
           const baseText = isViewOnceWrapper(quotedSource)
-            ? 'الوسائط انتهت صلاحيتها أو ما نزلت، رد على الرسالة بسرعة قبل ما تنفتح.'
-            : 'الرسالة المدود عليها ما فيها صورة أو فيديو أقدر أعرضه.';
+            ? 'الوسائط انتهت صلاحيتها أو ما نزلت — رد على الرسالة بسرعة قبل ما تنفتح.'
+            : 'الرسالة المردود عليها ما فيها صورة أو فيديو أقدر أعرضه.';
           if (!ctx.isOwner) return ctx.reply(baseText);
           const diag = buildViewOnceDiagnostics(ctx, { error: 'no_media', reason: isViewOnceWrapper(quotedSource) ? 'no_inner_media' : 'not_media' }, { captured: Boolean(captured) });
           const note = notCapturedNote(captured, quotedSource);
           return ctx.reply(`${baseText}\n\n${diag}${note ? `\n${note}` : ''}`);
         }
-        // 1.10.14: الالتقاط (ViewOnceVault) احتياطًا إذا فشل التنزيل المآ�ashher المبياتية
+        // 1.10.14: الالتقاط (ViewOnceVault) احتياطًا إذا فشل التنزيل المباشر
         let buffer = direct?.buffer || captured?.buffer || null;
         let mimetype = String(direct?.mimetype || captured?.mimetype || inner?.mimetype || '').toLowerCase();
         let caption = String(direct?.caption || captured?.caption || inner?.caption || '').trim();
@@ -296,7 +296,7 @@ export const imageCommands = [
             };
           }
           if (!media?.buffer) {
-            // 1.10.6: لا نسكت أبدًا — ديمًا نرد بالنص (والتشخيص الكامل للمالك)
+            // 1.10.6: لا نسكت أبدًا — دايمًا نرد بالنص (والتشخيص الكامل للمالك)
             const baseText = mediaDownloadErrorText(media, 'تعذّر تنزيل الوسائط — الوسائط انتهت صلاحيتها أو ما نزلت، رد على الرسالة بسرعة.');
             if (!ctx.isOwner) return ctx.reply(baseText);
             const diag = buildViewOnceDiagnostics(ctx, media, { captured: Boolean(captured) });
@@ -338,7 +338,7 @@ export const imageCommands = [
     async run(ctx) {
       if (!ctx.images) return ctx.reply('مخزن الصور غير متاح.');
       const name = String(ctx.rest || '').trim();
-      if (!name) return ctx.reply('اكتب اسمًا للصورة بعد الأمر: .احفظ اسم (صحيحاء)');
+      if (!name) return ctx.reply('اكتب اسمًا للصورة بعد الأمر: .احفظ اسم (رد على الصورة)');
       if (!ctx.quoted) return ctx.reply('ردّ على الصورة أو الفيديو واكتب: .احفظ <الاسم>');
       const vault = ctx.runtime?.viewOnceVault;
       const captured = ctx.getCapturedViewOnce?.(ctx.quotedId) || vault?.getCaptured?.(ctx.quotedId) || null;
