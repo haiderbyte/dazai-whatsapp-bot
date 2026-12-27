@@ -12,6 +12,11 @@ import { levelOf, rollWork, rollGift, rollCrime, rollSteal } from '../data/econo
 import { sameUser } from '../lib/permissions.js';
 
 const mention = (jid) => `@${jidUser(jid)}`;
+const mentionOf = (ctx, jid) => {
+  if (ctx?.memberMention) return ctx.memberMention(jid);
+  return { text: mention(jid), jids: jid ? [jid] : [] };
+};
+const targetKeyOf = (ctx, jid) => (ctx?.memberKey ? ctx.memberKey(jid) || jid : jid);
 
 /** ردّ انتظار موحّد لفترات التباطؤ */
 function cooldownReply(ctx, ms) {
@@ -45,8 +50,9 @@ export const economyCommands = [
       const lvl = levelOf(u.xp, ctx.cfg.economy.xpPerLevel);
       const nextAt = lvl * ctx.cfg.economy.xpPerLevel;
       const shield = ctx.economy.hasShield(ctx.groupId, ctx.sender);
+      const me = mentionOf(ctx, ctx.sender);
       const lines = [
-        `👤 العضو: ${mention(ctx.sender)}`,
+        `👤 العضو: ${me.text}`,
         kv('المستوى', `${lvl} (${formatNumber(u.xp)} / ${formatNumber(nextAt)} خبرة)`),
         kv('الرصيد', `${formatNumber(u.gold)} جولد 🪙`),
         kv('الجواهر', `${formatNumber(u.gems || 0)} 💎`),
@@ -61,7 +67,7 @@ export const economyCommands = [
           { id: 'cmd:gold', text: 'رصيد' },
           { id: 'cmd:top', text: 'المتصدرين' }
         ],
-        mentions: [ctx.sender]
+        mentions: me.jids
       });
     }
   },
@@ -130,33 +136,35 @@ export const economyCommands = [
     async run(ctx) {
       const target = extractTargetJid({
         mentioned: ctx.mentions,
-        quotedParticipant: ctx.quotedParticipant,
+        quotedParticipant: ctx.quotedSender || ctx.quotedParticipant,
         sender: ctx.sender
       });
       if (!target) return ctx.reply(`حدد مين تبي تسرق: رد على رسالته أو اكتب ${ctx.cfg.prefixes[0]}سرقه @عضو`);
-      if (sameUser(target, ctx.sender)) return ctx.reply('ما تقدر تسرق نفسك.');
+      const targetKey = targetKeyOf(ctx, target);
+      if (sameUser(targetKey, ctx.sender)) return ctx.reply('ما تقدر تسرق نفسك.');
+      const mm = mentionOf(ctx, targetKey);
       const now = ctx.now();
       const u = ctx.economy.getUser(ctx.groupId, ctx.sender, { create: true });
       const left = (u.lastSteal || 0) + ctx.cfg.economy.stealCooldownMs - now;
       if (left > 0) return cooldownReply(ctx, left);
-      if (ctx.economy.hasShield(ctx.groupId, target)) {
-        return ctx.panel('🛡️ محمي', ['هذا الشخص عنده حماية، ما يمكنك تسرقه.'], { mentions: [target] });
+      if (ctx.economy.hasShield(ctx.groupId, targetKey)) {
+        return ctx.panel('🛡️ محمي', ['هذا الشخص عنده حماية، ما يمكنك تسرقه.'], { mentions: mm.jids });
       }
-      const targetUser = ctx.economy.getUser(ctx.groupId, target);
+      const targetUser = ctx.economy.getUser(ctx.groupId, targetKey);
       const r = rollSteal({ targetGold: targetUser.gold || 0 });
       ctx.economy.setUser(ctx.groupId, ctx.sender, { lastSteal: now });
       if (r.success && r.amount > 0) {
-        ctx.economy.addGold(ctx.groupId, target, -r.amount);
+        ctx.economy.addGold(ctx.groupId, targetKey, -r.amount);
         ctx.economy.addGold(ctx.groupId, ctx.sender, r.amount);
         ctx.economy.addXp(ctx.groupId, ctx.sender, 15);
-        return ctx.panel('🕵️ نجحت السرقة', [`سرقت ${formatNumber(r.amount)} جولد من ${mention(target)}.`], {
-          mentions: [target]
+        return ctx.panel('🕵️ نجحت السرقة', [`سرقت ${formatNumber(r.amount)} جولد من ${mm.text}.`], {
+          mentions: mm.jids
         });
       }
-      if (r.success) return ctx.panel('🕵️ السرقة', [`${mention(target)} ما عنده جولد كافي للسرقة.`], { mentions: [target] });
+      if (r.success) return ctx.panel('🕵️ السرقة', [`${mm.text} ما عنده جولد كافي للسرقة.`], { mentions: mm.jids });
       ctx.economy.addGold(ctx.groupId, ctx.sender, -r.compensation);
-      return ctx.panel('🚨 فشلت السرقة', [`تعويض ${formatNumber(r.compensation)} جولد لـ${mention(target)}.`], {
-        mentions: [target]
+      return ctx.panel('🚨 فشلت السرقة', [`تعويض ${formatNumber(r.compensation)} جولد لـ${mm.text}.`], {
+        mentions: mm.jids
       });
     }
   },
@@ -257,19 +265,21 @@ export const economyCommands = [
     async run(ctx) {
       const target = extractTargetJid({
         mentioned: ctx.mentions,
-        quotedParticipant: ctx.quotedParticipant,
+        quotedParticipant: ctx.quotedSender || ctx.quotedParticipant,
         sender: ctx.sender
       });
       const amount = parseAmount(ctx);
       if (!target || !amount) {
         return ctx.reply(`الصيغة: ${ctx.cfg.prefixes[0]}تحويل @عضو 100`);
       }
-      if (sameUser(target, ctx.sender)) return ctx.reply('ما تقدر تحوّل لنفسك.');
+      const targetKey = targetKeyOf(ctx, target);
+      if (sameUser(targetKey, ctx.sender)) return ctx.reply('ما تقدر تحوّل لنفسك.');
+      const mm = mentionOf(ctx, targetKey);
       const now = ctx.now();
       const u = ctx.economy.getUser(ctx.groupId, ctx.sender, { create: true });
       const left = (u.lastTransfer || 0) + ctx.cfg.economy.transferCooldownMs - now;
       if (left > 0) return cooldownReply(ctx, left);
-      const res = ctx.economy.transfer(ctx.groupId, ctx.sender, target, amount);
+      const res = ctx.economy.transfer(ctx.groupId, ctx.sender, targetKey, amount);
       if (!res.ok) {
         if (res.reason === 'amount_too_small') {
           return ctx.reply(`أقل مبلغ للتحويل ${formatNumber(ctx.cfg.economy.minTransfer)} جولد.`);
@@ -277,8 +287,8 @@ export const economyCommands = [
         return ctx.reply('رصيدك ما يكفي للتحويل.');
       }
       ctx.economy.setUser(ctx.groupId, ctx.sender, { lastTransfer: now });
-      return ctx.panel('💸 تحويل', [`حوّلت ${formatNumber(amount)} جولد لـ${mention(target)}.`], {
-        mentions: [target]
+      return ctx.panel('💸 تحويل', [`حوّلت ${formatNumber(amount)} جولد لـ${mm.text}.`], {
+        mentions: mm.jids
       });
     }
   },
@@ -294,16 +304,19 @@ export const economyCommands = [
       const list = ctx.economy.leaderboard(ctx.groupId, 10);
       if (!list.length) return ctx.panel('🏆 الترتيب', ['ما فيه أحد في الترتيب بعد.']);
       const medals = ['🥇', '🥈', '🥉'];
+      const mentionJids = [];
       const lines = list.map((e, i) => {
         const badge = medals[i] || `${i + 1}.`;
-        return `${badge} ${mention(e.jid)} — ${formatNumber(e.xp)} نقطة (${formatNumber(e.gold)} جولد)`;
+        const mm = mentionOf(ctx, e.jid);
+        for (const j of mm.jids) mentionJids.push(j);
+        return `${badge} ${mm.text} — ${formatNumber(e.xp)} نقطة (${formatNumber(e.gold)} جولد)`;
       });
       return ctx.panel('🏆 المتصدرين', lines, {
         buttons: [
           { id: 'cmd:profile', text: 'ملفي' },
           { id: 'cmd:work', text: 'عمل' }
         ],
-        mentions: list.map((e) => e.jid)
+        mentions: [...new Set(mentionJids)]
       });
     }
   }
