@@ -20,6 +20,8 @@
  *               جدول، عداد، اذكار، نصيحه، لو_خيروك، كذبه، صحيح، تكرار،
  *               مثل، معلومه، عضو، نشاطي، توب، ستريك، شارات، دعاء، قرار)
  *               في src/plugins/member.js.
+ * ملاحظة 1.10.25: عضويات إضافية — .دقه (تحدي السرعة) و.هات (اقتباس عشوائي)
+ *               في src/plugins/member-plus.js.
  */
 
 import { normalizeArabic } from '../lib/text.js';
@@ -55,6 +57,7 @@ import { tagAllCommand } from '../plugins/tagall.js';
 import { groupInfoCommand } from '../plugins/groupinfo.js';
 import { updateCommand } from '../plugins/update.js';
 import { memberCommands } from '../plugins/member.js';
+import { memberPlusCommands } from '../plugins/member-plus.js';
 import { cleanupCommand } from '../plugins/cleanup.js';
 
 /**
@@ -75,15 +78,40 @@ export function buildRegistry(extraCommands = []) {
   // - «.كود/.باركود» اسم أمر الـQR، واسم أمر رابط المجموعة «.الرابط»
   // 1.10.16: «.منشن» من tagall.js، «.معلومات_المجموعه» من groupinfo.js،
   // و«.تحديث» من update.js (يشغّل npm install قبل إعادة التشغيل)
-  const economyListCommands = economyCommands.filter((c) => c.id !== 'profile');
+  // 1.10.25: مرادفات وتجاوزات للأوامر المقترحة بلا تعديل ملفاتها القديمة:
+  // - «لوحه» تنتقل من ترتيب الجولد (top) إلى لوحة نقاط التفاعل (pointstop)
+  // - معجم→معنى، مختصر→قصير، سعر→عملات، حذف_تحذير→صفر
+  const withAliases = (cmd, extra) => ({
+    ...cmd,
+    aliases: [...new Set([...(cmd.aliases || []), ...extra])]
+  });
+  const economyListCommands = economyCommands
+    .filter((c) => c.id !== 'profile')
+    .map((c) =>
+      c.id === 'top'
+        ? { ...c, aliases: (c.aliases || []).filter((a) => normalizeArabic(a) !== 'لوحه') }
+        : c
+    );
   const toolsListCommands = toolsCommands.filter((c) => c.id !== 'info');
   const adminListCommands = adminCommands.map((c) => {
     if (c.id === 'hideTag') return hideTagCommand;
     if (c.id === 'tagAll') return tagAllCommand;
     if (c.id === 'groupInfo') return groupInfoCommand;
     if (c.id === 'groupLink') return { ...c, name: 'الرابط' };
+    if (c.id === 'resetwarns') {
+      return withAliases(c, ['حذف_تحذير', 'حذف تحذير', 'احذف_تحذير', 'الغاء_تحذير', 'إلغاء_تحذير', 'ازاله_تحذير', 'إزالة_تحذير']);
+    }
     return c;
   });
+  const dazaiAliasCommands = dazaiApiCommands.map((c) => {
+    if (c.id === 'currency') return withAliases(c, ['سعر', 'سعر_العملة', 'سعر_العملات']);
+    if (c.id === 'dict') return withAliases(c, ['معجم', 'معجم_عربي', 'المعجم']);
+    if (c.id === 'shorten') return withAliases(c, ['مختصر', 'مختصر_رابط', 'اختصار_رابط']);
+    return c;
+  });
+  const memberListCommands = memberCommands.map((c) =>
+    c.id === 'pointstop' ? withAliases(c, ['لوحه', 'اللوحه', 'لوحة', 'اللوحة', 'leaderboard']) : c
+  );
   const ownerListCommands = ownerCommands.map((c) => (c.id === 'update' ? updateCommand : c));
   const stellarListCommands = stellarMediaCommands.map((c) =>
     c.id === 'stellarQr' ? { ...c, name: 'كود', aliases: ['باركود', 'كيو'] } : c
@@ -109,7 +137,7 @@ export function buildRegistry(extraCommands = []) {
     ...plusCommands,
     ...devCommands,
     ...worldCommands,
-    ...dazaiApiCommands,
+    ...dazaiAliasCommands,
     ...imageSearchCommands,
     ...stellarListCommands,
     ...spamCommands,
@@ -117,7 +145,8 @@ export function buildRegistry(extraCommands = []) {
     ...uploadCommands,
     ...muteCommands,
     ...broadcastCommands,
-    ...memberCommands,
+    ...memberListCommands,
+    ...memberPlusCommands,
     cleanupCommand,
     ...extraCommands
   ];
