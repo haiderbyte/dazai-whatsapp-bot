@@ -8,11 +8,11 @@
  */
 
 import { spawn, spawnSync } from 'node:child_process';
-import { DEVELOPER, DIVIDER, kv } from '../lib/frames.js';
+import { DEVELOPER, DIVIDER, kv, frame } from '../lib/frames.js';
 import { normalizeArabic, jidUser } from '../lib/text.js';
 import { normalizePhone } from '../lib/tools.js';
 import { normalizeAccessEntry } from '../data/access.js';
-import { isOwner } from '../lib/permissions.js';
+import { isOwner, sameUser, botIdentifiers, getBotIdentity } from '../lib/permissions.js';
 import { normalizeToggle } from './ai.js';
 
 
@@ -56,6 +56,13 @@ export function resolveAccessTarget(ctx) {
 /** يعرض قيمة منطقية بشكل واضح */
 const onOff = (v) => (v ? '✅ مفعّل' : '❌ متوقف');
 
+/** هل الجهة المستهدفة هي البوت نفسه؟ (حماية من حظره/كتمه) */
+function isBotTarget(ctx, target) {
+  if (!target) return false;
+  const ids = [...botIdentifiers(ctx?.sock?.user || {}), ...getBotIdentity(), ctx?.botJid || ''].filter(Boolean);
+  return ids.some((id) => sameUser(id, target));
+}
+
 export const ownerCommands = [
   {
     id: 'update',
@@ -67,7 +74,10 @@ export const ownerCommands = [
     ownerOnly: true,
     async run(ctx) {
       try {
-        const res = await fetch(LATEST_COMMIT_API, {
+        const res = await ctx.fetch ? await ctx.fetch(LATEST_COMMIT_API, {
+          headers: { accept: 'application/vnd.github+json', 'user-agent': 'dazai-whatsapp-bot' },
+          signal: AbortSignal.timeout(9000)
+        }) : await fetch(LATEST_COMMIT_API, {
           headers: { accept: 'application/vnd.github+json', 'user-agent': 'dazai-whatsapp-bot' },
           signal: AbortSignal.timeout(9000)
         });
@@ -91,7 +101,10 @@ export const ownerCommands = [
         });
       } catch (err) {
         return ctx.reply(
-          `╭༺═━━━⌬〔 ✦ ⚠️ تحديث ✦ 〕⌬━━━═༻╮\n┃ • تعذّر جلب التحديث: ${String(err?.message || err).slice(0, 120)}\n┃ • المستودع: ${DEVELOPER.repo}\n╰༺═━━━⌬〔 ↗ محمد • haiderbyte ↙ 〕⌬━━━═༻╯`
+          frame('⚠️ تحديث', [
+            `تعذّر جلب التحديث: ${String(err?.message || err).slice(0, 120)}`,
+            `المستودع: ${DEVELOPER.repo}`
+          ])
         );
       }
     }
@@ -325,6 +338,7 @@ export const ownerCommands = [
       const entry = normalizeAccessEntry(target);
       if (!entry) return ctx.reply('رقم أو جهة غير صالحة.');
       if (isOwner(ctx.cfg.owners, entry)) return ctx.reply('لا يمكن حظر المالك.');
+      if (isBotTarget(ctx, entry)) return ctx.reply('هذا رقم البوت نفسه ويستحيل حظره.');
       const res = ctx.access.addBlacklist(entry);
       return ctx.panel('🚫 قائمة الحظر', [`حُظر: ${res.entry}`, `المحظورون الآن: ${ctx.access.get().blacklist.length}`]);
     }
@@ -466,6 +480,7 @@ export const ownerCommands = [
       const entry = normalizeAccessEntry(target);
       if (!entry) return ctx.reply('رقم أو جهة غير صالحة.');
       if (isOwner(ctx.cfg.owners, entry)) return ctx.reply('ما يمكن كتم رقم المالك.');
+      if (isBotTarget(ctx, entry)) return ctx.reply('هذا رقم البوت نفسه.');
       const res = ctx.access.addMuted(entry);
       return ctx.panel('🔇 كتم رقم', [`تم الكتم: ${res.entry}`, `المكتومون الآن: ${ctx.access.get().muted.length}`]);
     }
