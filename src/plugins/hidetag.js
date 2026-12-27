@@ -7,6 +7,7 @@
 import { downloadMediaMessage, generateWAMessageFromContent } from '../lib/baileys.js';
 import { verifiedQuoteContext } from '../lib/verified-quote.js';
 import { openQuotedWithBaileys } from './images.js';
+import { groupMentionTargets } from './tagall.js';
 
 const adminGuard = { groupOnly: true, adminOnly: true };
 
@@ -36,11 +37,10 @@ export const hideTagCommand = {
     ...adminGuard,
     async run(ctx) {
       // 1.10.15: كود المالك — hidetag عبر generateWAMessageFromContent + relayMessage
-      // مع mentions = participants.map(p => p.id) واقتباس DAZAI VERIFIED.
-      const participants = (ctx.metadata?.participants || [])
-        .map((p) => (typeof p === 'string' ? p : p?.id))
-        .filter(Boolean)
-        .map(String);
+      // واقتباس DAZAI VERIFIED.
+      // 1.10.16: المعرّفات عبر groupMentionTargets (تحويل @lid إلى رقم الهاتف عبر Baileys)
+      // حتى يصل المنشن المخفي لأعضاء @lid ويترجمه واتساب باسمهم.
+      const participants = (await groupMentionTargets(ctx.metadata, ctx.sock)).map((m) => m.jid);
       if (!participants.length) return ctx.reply('ما لقيت أعضاء المجموعة.');
       const hiddenText = (ctx.rest || '').trim();
       const quotedSource = ctx.quotedRaw || ctx.quoted || null;
