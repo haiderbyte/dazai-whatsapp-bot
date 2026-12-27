@@ -198,7 +198,9 @@ export class Outbound {
   }
 
   async sendAudio(jid, buffer, mimetype = 'audio/mpeg', opts = {}) {
-    return this.send(jid, { audio: buffer, mimetype }, opts);
+    // 1.10.14: ptt اختياري (رسالة صوتية بدل ملف صوت) — يُستخدم عند فتح «عرض مرة واحدة» الصوتي
+    const content = { audio: buffer, mimetype, ...(opts.ptt ? { ptt: true } : {}) };
+    return this.send(jid, content, opts);
   }
 
   /** يرسل ملصقًا (webp) — يُستخدم في أوامر حفظ/إرسال الملصقات */
