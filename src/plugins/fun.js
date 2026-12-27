@@ -67,6 +67,27 @@ function rewardWin(ctx, xp = 15, gold = 25) {
   if (!ctx.economy) return;
   ctx.economy.addXp(ctx.groupId, ctx.sender, xp);
   ctx.economy.addGold(ctx.groupId, ctx.sender, gold);
+  // 1.10.23: نقاط تفاعل تُحتسب في «.نشاطي» و«.توب»
+  try {
+    if (typeof ctx.economy.addPoints === 'function') ctx.economy.addPoints(ctx.groupId, ctx.sender, 5);
+  } catch {
+    // النقاط تحسينية
+  }
+}
+
+/** يسجّل لعبة لعبها العضو (لشارات وإحصاءات «.نشاطي») */
+function recordPlay(ctx, won = false) {
+  try {
+    const e = ctx.economy;
+    if (!e?.getUser || !e?.setUser) return;
+    const u = e.getUser(ctx.groupId, ctx.sender, { create: true });
+    e.setUser(ctx.groupId, ctx.sender, {
+      played: (u.played || 0) + 1,
+      wins: (u.wins || 0) + (won ? 1 : 0)
+    });
+  } catch {
+    // تحسيني
+  }
 }
 
 export const funCommands = [
@@ -85,7 +106,7 @@ export const funCommands = [
         return ctx.replyButtons({
           title: '🪨📄✂️ حجر ورقة مقص',
           body: frame('🪨📄✂️ حجر ورقة مقص', lines),
-          footer: 'محمد • haiderbyte',
+          footer: 'اختر',
           buttons: [
             { id: 'rps:حجر', text: '✊ حجر' },
             { id: 'rps:ورقة', text: '✋ ورقة' },
@@ -143,7 +164,7 @@ export const funCommands = [
       return ctx.replyButtons({
         title: '🧩 لغز',
         body: frame('🧩 لغز', [r.q, DIVIDER, 'اكتب إجابتك بأمر: .جواب كلمتك']),
-        footer: 'محمد • haiderbyte',
+        footer: '🧩',
         buttons: [
           { id: 'ans:__reveal__', text: 'إظهار الإجابة' },
           { id: 'cmd:riddle', text: 'لغز آخر' }
@@ -167,7 +188,7 @@ export const funCommands = [
       return ctx.replyButtons({
         title: '🧮 تحدّي حسابي',
         body: frame('🧮 تحدّي حسابي', [q.text, DIVIDER, 'اكتب: .جواب ثم النتيجة']),
-        footer: 'محمد • haiderbyte',
+        footer: '🧮',
         buttons: [{ id: 'cmd:math', text: 'سؤال جديد' }]
       });
     }
@@ -188,7 +209,7 @@ export const funCommands = [
           'فكّرت في رقم بين 1 و100',
           'اكتب: .جواب 50 (وسأقول أكبر أو أصغر)'
         ]),
-        footer: 'محمد • haiderbyte',
+        footer: '🔢',
         buttons: [{ id: 'cmd:menu', text: 'الأوامر' }]
       });
     }
@@ -270,12 +291,44 @@ export const funCommands = [
             res.result === 'low' ? 'الرقم أكبر ⬆️' : 'الرقم أصغر ⬇️',
             `المحاولة رقم ${g.tries}`
           ]),
-          footer: 'محمد • haiderbyte',
+          footer: '🔢',
           buttons: [{ id: 'cmd:menu', text: 'الأوامر' }]
         });
       }
 
+      if (st.kind === 'tf') {
+        clearGame(ctx);
+        const norm = normalizeArabic(value);
+        const saidTrue = ['صح', 'صحيح', 'نعم', 'true', '1'].includes(norm);
+        const saidFalse = ['خطا', 'خطأ', 'لا', 'false', '0'].includes(norm);
+        if (!saidTrue && !saidFalse) return ctx.reply(errFrame('اكتب: .جواب صح أو .جواب خطأ'));
+        const good = (saidTrue && st.answer === true) || (saidFalse && st.answer === false);
+        recordPlay(ctx, good);
+        if (good) rewardWin(ctx);
+        return ctx.panel(good ? '✅ صح' : '❌ خطأ', [
+          `السؤال: ${st.question}`,
+          good ? 'إجابة صحيحة! +25 جولد و+15 خبرة' : `الإجابة الصحيحة: ${st.answer ? 'صح' : 'خطأ'}`
+        ], {
+          buttons: [{ id: 'cmd:truefalse', text: 'سؤال جديد' }]
+        });
+      }
+
+      if (st.kind === 'wyr') {
+        clearGame(ctx);
+        const norm = normalizeArabic(value);
+        const choseA = ['a', 'ا', 'أول', 'اول', '١'].includes(norm);
+        const choseB = ['b', 'ب', 'ثاني', '٢'].includes(norm);
+        if (!choseA && !choseB) return ctx.reply(errFrame('اختر أ أو ب: .جواب أ'));
+        const choice = choseA ? st.optionA : st.optionB;
+        recordPlay(ctx, false);
+        rewardWin(ctx);
+        return ctx.panel('🤔 اختيارك', [choice, DIVIDER, '+25 جولد و+15 خبرة'], {
+          buttons: [{ id: 'cmd:wyr', text: 'سؤال جديد' }]
+        });
+      }
+
       clearGame(ctx);
+      recordPlay(ctx, false);
       return ctx.reply(errFrame('نوع لعبة غير معروف.'));
     }
   },
@@ -290,7 +343,7 @@ export const funCommands = [
       return ctx.replyButtons({
         title: '🎭 صراحة',
         body: frame('🎭 صراحة', [pickRandom(TRUTHS)]),
-        footer: 'محمد • haiderbyte',
+        footer: '🎭',
         buttons: [
           { id: 'cmd:truth', text: 'سؤال آخر' },
           { id: 'cmd:dare', text: 'جرأة' }
@@ -309,7 +362,7 @@ export const funCommands = [
       return ctx.replyButtons({
         title: '🔥 جرأة',
         body: frame('🔥 جرأة', [pickRandom(DARES)]),
-        footer: 'محمد • haiderbyte',
+        footer: '🔥',
         buttons: [
           { id: 'cmd:dare', text: 'تحدي آخر' },
           { id: 'cmd:truth', text: 'صراحة' }
@@ -332,7 +385,7 @@ export const funCommands = [
           return ctx.replyButtons({
             title: '😄 نكتة',
             body: frame('😄 نكتة', lines),
-            footer: 'محمد • haiderbyte',
+            footer: '😄',
             buttons: [{ id: 'cmd:joke', text: 'نكتة ثانية' }]
           });
         }
@@ -343,7 +396,7 @@ export const funCommands = [
       return ctx.replyButtons({
         title: '😄 نكتة',
         body: frame('😄 نكتة', [pickRandom(JOKES)]),
-        footer: 'محمد • haiderbyte',
+        footer: '😄',
         buttons: [{ id: 'cmd:joke', text: 'نكتة ثانية' }]
       });
     }

@@ -99,11 +99,15 @@ export const toolsCommands = [
     usage: '.حاسبه 12*(3+4)',
     async run(ctx) {
       if (!ctx.rest) {
-        return ctx.reply('╭༺═━━━⌬〔 ✦ 🧮 حاسبة ✦ 〕⌬━━━═༻╮\n┃ • اكتب العملية بعد الأمر\n┃ • مثال: .حاسبه 12*(3+4)\n┃ • تدعم + - × ÷ % ^ ( )\n╰༺═━━━⌬〔 ↗ محمد • haiderbyte ↙ 〕⌬━━━═༻╯');
+        return ctx.reply(frame('🧮 حاسبة', [
+          'اكتب العملية بعد الأمر',
+          'مثال: .حاسبه 12*(3+4)',
+          'تدعم + - × ÷ % ^ ( )'
+        ]));
       }
       const res = safeCalc(ctx.rest);
       if (!res.ok) {
-        return ctx.reply(`╭༺═━━━⌬〔 ✦ 🧮 حاسبة ✦ 〕⌬━━━═༻╮\n┃ • ⚠️ ${res.error}\n┃ • الأرقام والعمليات فقط مسموحة\n╰༺═━━━⌬〔 ↗ محمد • haiderbyte ↙ 〕⌬━━━═༻╯`);
+        return ctx.reply(frame('🧮 حاسبة', ['⚠️ ' + res.error, 'الأرقام والعمليات فقط مسموحة']));
       }
       return ctx.panel('🧮 النتيجة', [`العملية: ${ctx.rest}`, `الناتج: ${res.value}`], {
         buttons: [{ id: 'cmd:menu', text: 'الأوامر' }]
@@ -121,18 +125,18 @@ export const toolsCommands = [
       const mode = normalizeArabic(ctx.args[0] || '');
       const payload = ctx.args.slice(1).join(' ').trim() || ctx.rest;
       if (!mode || !payload) {
-        return ctx.reply('╭༺═━━━⌬〔 ✦ 📡 مورس ✦ 〕⌬━━━═༻╮\n┃ • تشفير: .مورس تشفير hello\n┃ • فك: .مورس فك .... . .-.. .-.. ---\n╰༺═━━━⌬〔 ↗ محمد • haiderbyte ↙ 〕⌬━━━═༻╯');
+        return ctx.reply(frame('📡 مورس', ['تشفير: .مورس تشفير hello', 'فك: .مورس فك .... . .-.. .-.. ---']));
       }
       if (mode === 'تشفير' || mode === 'encode') {
         const res = morseEncode(payload);
-        if (!res.ok) return ctx.reply(`╭༺═━━━⌬〔 ✦ ⚠️ مورس ✦ 〕⌬━━━═༻╮\n┃ • ${res.error}\n╰༺═━━━⌬〔 ↗ محمد • haiderbyte ↙ 〕⌬━━━═༻╯`);
+        if (!res.ok) return ctx.reply(frame('⚠️ مورس', [res.error]));
         return ctx.panel('📡 مورس', [`النص: ${payload}`, DIVIDER, res.value], {
           buttons: [{ id: 'cmd:morse', text: 'مورس آخر' }]
         });
       }
       if (mode === 'فك' || mode === 'decode') {
         const res = morseDecode(payload);
-        if (!res.ok) return ctx.reply(`╭༺═━━━⌬〔 ✦ ⚠️ مورس ✦ 〕⌬━━━═༻╮\n┃ • ${res.error}\n╰༺═━━━⌬〔 ↗ محمد • haiderbyte ↙ 〕⌬━━━═༻╯`);
+        if (!res.ok) return ctx.reply(frame('⚠️ مورس', [res.error]));
         return ctx.panel('📡 مورس', [`المفكوك: ${res.value}`], {
           buttons: [{ id: 'cmd:morse', text: 'مورس آخر' }]
         });
