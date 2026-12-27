@@ -68,7 +68,7 @@ test('1.10.15: .بروفايل يعرض الاسم والعمر والرقم و�
     jid: 'g@g.us',
     groupId: 'g@g.us',
     sender: '967711111111@s.whatsapp.net',
-    mentions: ['967722222222@s.whatsapp.net'],
+    mentions: ['967722222222@s.wha|sapp.net'],
     quotedSender: null,
     quotedParticipant: null,
     isOwner: false,
@@ -295,6 +295,7 @@ test('1.10.15: .كتم/.فك_كتم يحفظون الأعضاء ويحمون ا�
   assert.deepEqual(t.state.muted, ['967722222222@s.whatsapp.net']);
   assert.ok(t.replies[0].lines.join('\n').includes('مستقل عن التحذيرات'));
 
+  // فك الكتم لا يمس التحذيرات (لا نستدعي resetWarns أصلًا)
   let resetCalled = 0;
   t.ctx.economy = { resetWarns: () => { resetCalled += 1; } };
   t.ctx.memberKey = (j) => j;
@@ -302,16 +303,19 @@ test('1.10.15: .كتم/.فك_كتم يحفظون الأعضاء ويحمون ا�
   assert.deepEqual(t.state.muted, []);
   assert.equal(resetCalled, 0);
 
+  // حماية: صاحب البوت
   const t2 = muteCtx();
   t2.ctx.mentions = ['967778668253@s.whatsapp.net'];
   await mute.run(t2.ctx);
   assert.ok(JSON.stringify(t2.replies[0]).includes('صاحب البوت'));
 
+  // حماية: البوت نفسه
   const t3 = muteCtx();
   t3.ctx.mentions = ['967700000009@s.whatsapp.net'];
   await mute.run(t3.ctx);
   assert.ok(JSON.stringify(t3.replies[0]).includes('نفسي'));
 
+  // حماية: صاحب المجموعة (superadmin)
   const t4 = muteCtx();
   t4.ctx.mentions = ['967799999999@s.whatsapp.net'];
   await mute.run(t4.ctx);
@@ -383,9 +387,9 @@ test('1.10.15: .مخفي عبر relayMessage مع mentions واقتباس DAZAI 
   const msg = relayed[0].message.extendedTextMessage;
   assert.equal(msg.text, 'تنبيه سري');
   assert.deepEqual(msg.contextInfo.mentionedJid, ['111@lid', '222@lid']);
-  assert.ok(msg.contextInfo.quotedMessage.locationMessage.name.includes('DAZAI VERIFIED'));
+  assert.equal(msg.contextInfo.quotedMessage.locationMessage.name, '𝐃𝐀𝐙𝐀𝐈 $');
   const direct = buildHidetagMessage('س', ['1@lid'], 5);
-  assert.equal(direct.extendedTextMessage.contextInfo.stanzaId, 'DAZAI-VERIFIED-5');
+  assert.equal(direct.extendedTextMessage.contextInfo.stanzaId, 'DAZAI_VERIFIED_5');
 });
 
 test('1.10.15: .معلومات يعرض الدردشات والمجموعات والخاصة ووقت التنفيذ والمعالج والذاكرة بلا روابط', async () => {
@@ -436,7 +440,7 @@ test('1.10.15: .نشر يرسل بدفعات 100 مع منشن مخفي وتقا
         sent.push({ jid, content, opts });
         return { key: { id: 'x' } };
       },
-      sendText: async (jid, text) => progress.push({ jid, text })
+       sendText: async (jid, text) => progress.push({ jid, text })
     },
     panel: async (title, lines) => panels.push({ title, lines }),
     reply: async () => {}
@@ -444,7 +448,7 @@ test('1.10.15: .نشر يرسل بدفعات 100 مع منشن مخفي وتقا
   const targets = await collectBroadcastTargets(ctx);
   assert.equal(targets.length, 3);
   const cmd = broadcastCommands[0];
-  await cmd.run(ctx);
+  await\n cmd.run(ctx);
   assert.equal(sent.length, 3);
   const groupSent = sent.find((s) => s.jid === 'g1@g.us');
   assert.ok(groupSent.content.text.includes('رسالة مهمة'));
