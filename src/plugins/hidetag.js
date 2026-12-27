@@ -12,7 +12,7 @@ import { groupMentionTargets } from './tagall.js';
 const adminGuard = { groupOnly: true, adminOnly: true };
 
 /**
- * يبني محتوى رسالة «المنشن المثفي» (extendedTextMessage) مع mentionedJid
+ * يبني محتوى رسالة «المنشن المخفي» (extendedTextMessage) مع mentionedJid
  * لكل المشاركين واقتباس DAZAI VERIFIED — يُرسل عبر relayMessage.
  */
 export function buildHidetagMessage(text, participants = [], now = Date.now(), participant = '0@s.whatsapp.net') {
@@ -39,9 +39,9 @@ export const hideTagCommand = {
       // 1.10.15: كود المالك — hidetag عبر generateWAMessageFromContent + relayMessage
       // واقتباس DAZAI VERIFIED.
       // 1.10.16: المعرّفات عبر groupMentionTargets (تحويل @lid إلى رقم الهاتف عبر Baileys)
-      // حتى يصل المنشن المثفي لأعضاء @lid ويترجمه واتساب باسمهم.
+      // حتى يصل المنشن المخفي لأعضاء @lid ويترجمه واتساب باسمهم.
       const participants = (await groupMentionTargets(ctx.metadata, ctx.sock)).map((m) => m.jid);
-      if (!participants.length) return ctx.reply('ما لقي+X�ت أعضاء المجموعة.');
+      if (!participants.length) return ctx.reply('ما لقيت أعضاء المجموعة.');
       const hiddenText = (ctx.rest || '').trim();
       const quotedSource = ctx.quotedRaw || ctx.quoted || null;
 
