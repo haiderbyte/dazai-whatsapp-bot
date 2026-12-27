@@ -30,7 +30,11 @@ test('قائمة الأقسام الرئيسية بحد 10 صفوف وتحترم
     assert.ok(ids.includes(`menu:${key}`), `قسم ناقص في القائمة: ${key}`);
   }
   assert.ok(ids.includes('menu:text'));
-  assert.ok(ids.includes('cmd:profile'));
+  assert.ok(ids.includes('menu:gmenu'));
+  // في مجموعة مع المالك: 8 أقسام + زر المجموعات = 9، فصف سريع واحد فقط (يسقط «ملفي»)
+  const privateRows = mainMenuSections({ isGroup: false, isAdmin: false, isOwner: true }).flatMap((s) => s.rows);
+  assert.ok(privateRows.some((r) => r.id === 'cmd:profile'));
+  assert.ok(privateRows.length <= 10);
 
   // عضو عادي في مجموعة: بلا قسم المالك ولا قسم الإدارة
   const memberRows = mainMenuSections({ isGroup: true, isAdmin: false, isOwner: false }).flatMap((s) => s.rows);
