@@ -387,9 +387,10 @@ test('1.10.15: .مخفي عبر relayMessage مع mentions واقتباس getVer
   const msg = relayed[0].message.extendedTextMessage;
   assert.equal(msg.text, 'تنبيه سري');
   assert.deepEqual(msg.contextInfo.mentionedJid, ['111@lid', '222@lid']);
-  assert.equal(msg.contextInfo.quotedMessage.locationMessage.name, '𝐃𝐀𝐙𝐀𝐈 $');
+  assert.equal(msg.contextInfo.quotedMessage.locationMessage.name, 'DAZAI VERIFIED ✅');
   assert.ok(msg.contextInfo.quotedMessage.locationMessage.vcard.includes('𝐃𝐀𝐙𝐀𝐈 𝐁𝐎𝐓'));
   assert.equal(msg.contextInfo.participant, '0@s.whatsapp.net');
+  assert.equal(msg.contextInfo.remoteJid, 'status@broadcast');
   const direct = buildHidetagMessage('س', ['1@lid'], 5);
   assert.equal(direct.extendedTextMessage.contextInfo.stanzaId, 'DAZAI_VERIFIED_5');
 });
