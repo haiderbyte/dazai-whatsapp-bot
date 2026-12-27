@@ -1,6 +1,6 @@
 import * as B from 'baileys';
 
-// حزمة baileys تُشحن CommonJS؛ نتعامل مع احتمالين: تصدير مسمّى أو default كائن.
+// حزمة baileys تُشإن CommonJS؛ نتعامل مع احتمالين: تصدير مسمّى أو default كائن.
 const root = B.default && typeof B.default === 'object' && !('makeWASocket' in B) ? B.default : B;
 
 export function baileysExport(name) {
@@ -20,4 +20,7 @@ export const fetchLatestWaWebVersion = baileysExport('fetchLatestWaWebVersion');
 export const getContentType = baileysExport('getContentType');
 export const downloadMediaMessage = baileysExport('downloadMediaMessage');
 export const downloadContentFromMessage = baileysExport('downloadContentFromMessage');
+// 1.10.14: يفكّ أغلفة ephemeralMessage/viewOnceMessage/V2/V2Extension… كما يفعل Baileys
+// (مُصدَّرة من baileys 7.3.0 عبر lib/Utils/messages.js؛ نتعامل مع غيابها بأمان)
+export const normalizeMessageContent = baileysExport('normalizeMessageContent');
 export const getInteractiveResponse = baileysExport('getInteractiveResponse');
