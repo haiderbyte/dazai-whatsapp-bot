@@ -1,6 +1,6 @@
 import * as B from 'baileys';
 
-// حزمة baileys تُشإن CommonJS؛ نتعامل مع احتمالين: تصدير مسمّى أو default كائن.
+// حزمة baileys تُشحن CommonJS؛ نتعامل مع احتمالين: تصدير مسمّى أو default كائن.
 const root = B.default && typeof B.default === 'object' && !('makeWASocket' in B) ? B.default : B;
 
 export function baileysExport(name) {
