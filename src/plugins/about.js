@@ -45,11 +45,11 @@ export function buildDeveloperText() {
  * محتوى الرسالة الأولى لـ«.المطور»: نص مع externalAdReply مقتبسًا على
  * اقتباس DAZAI VERIFIED (contextInfo مبنية يدويًا حتى لا يتعارض الاقتباس).
  */
-export function buildDeveloperTextContent() {
+export function buildDeveloperTextContent(now = Date.now(), participant = '0@s.whatsapp.net') {
   return {
     text: buildDeveloperText(),
     contextInfo: {
-      ...verifiedQuoteContext(),
+      ...verifiedQuoteContext(now, participant),
       externalAdReply: {
         title: DEVELOPER_CARD.title,
         body: DEVELOPER_CARD.body,
@@ -85,22 +85,22 @@ export function buildDeveloperButtons() {
 }
 
 /** رسالة interactiveMessage (nativeFlowMessage) الخاصة بأزرار المطور */
-export function buildDeveloperInteractiveMessage() {
+export function buildDeveloperInteractiveMessage(now = Date.now(), participant = '0@s.whatsapp.net') {
   return {
     body: { text: `📱 رقم المطور: +${DEVELOPER_CARD.phone}\nاضغط لنسخ الرقم أو فتح واتساب مباشرة.` },
     footer: { text: 'دزاري' },
     header: { title: '👨‍💻 المطور', hasMediaAttachment: false },
-    contextInfo: verifiedQuoteContext(),
+    contextInfo: verifiedQuoteContext(now, participant),
     nativeFlowMessage: { buttons: buildDeveloperButtons() }
   };
 }
 
 /** المحتوى الكامل المرسل عبر relayMessage (يغلّف interactiveMessage داخل viewOnceMessage كما في كود المالك) */
-export function buildDeveloperInteractiveContent() {
+export function buildDeveloperInteractiveContent(now = Date.now(), participant = '0@s.whatsapp.net') {
   return {
     viewOnceMessage: {
       message: {
-        interactiveMessage: buildDeveloperInteractiveMessage()
+        interactiveMessage: buildDeveloperInteractiveMessage(now, participant)
       }
     }
   };
@@ -122,8 +122,9 @@ export const aboutCommands = [
         await ctx.sendContact({ name: BOT_CONTACT.name, phone: BOT_CONTACT.phone });
         return null;
       }
+      const botJid = ctx.botJid || ctx.sock?.user?.id || '0@s.whatsapp.net';
       // الرسالة الأولى: نص مع externalAdReply على اقتباس DAZAI VERIFIED
-      const textContent = buildDeveloperTextContent();
+      const textContent = buildDeveloperTextContent(Date.now(), botJid);
       let sentFirst = false;
       if (outbound && typeof outbound.send === 'function' && jid) {
         try {
@@ -138,7 +139,7 @@ export const aboutCommands = [
       }
 
       // الرسالة الثانية: أزرار تفاعلية (cta_copy لنسخ الرقم + cta_url لواتساب)
-      const interactive = buildDeveloperInteractiveContent();
+      const interactive = buildDeveloperInteractiveContent(Date.now(), botJid);
       const relay = ctx.sock?.relayMessage;
       if (typeof relay === 'function' && outbound && typeof outbound._enqueue === 'function') {
         return outbound._enqueue(async () => {
@@ -158,10 +159,17 @@ export const aboutCommands = [
         await relay(jid, built.message, { messageId: built.key?.id });
         return built;
       }
-      // بديل: إرسال interactiveMessage عبر الإرسال العادي
+      // بديل: إرسال interactiveMessage عبر الإرسال العادي (السياق في مستوى المحتوى
+      // لأن buildInteractiveContent لا ينقل contextInfo الداخلي للرسالة التفاعلية)
       if (outbound && typeof outbound.send === 'function' && jid) {
         try {
-          await outbound.send(jid, { interactive: buildDeveloperInteractiveMessage() }, { noVerify: true });
+          const now = Date.now();
+          const quoteCtx = verifiedQuoteContext(now, botJid);
+          await outbound.send(
+            jid,
+            { interactive: buildDeveloperInteractiveMessage(now, botJid), contextInfo: quoteCtx },
+            { noVerify: true }
+          );
           return null;
         } catch {
           // نكمل برسالة نصية مختصرة
