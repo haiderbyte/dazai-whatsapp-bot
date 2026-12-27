@@ -7,6 +7,7 @@
 
 import { DIVIDER, kv } from '../lib/frames.js';
 import { normalizeArabic, normalizeDigits, jidUser, truncate } from '../lib/text.js';
+import { createMemberDirectory } from '../lib/members.js';
 
 /** رموز ماكينة السلوت */
 export const SLOT_SYMBOLS = ['🍒', '🍋', '🍉', '⭐', '💎', '7️⃣'];
@@ -130,8 +131,8 @@ export const extrasCommands = [
   },
   {
     id: 'groupName',
-    name: 'اسم_المجموعه',
-    aliases: ['اسم_المجموعة', 'اسم مجموعه', 'تسميه_المجموعه', 'setname'],
+    name: 'اسم',
+    aliases: ['اسم_المجموعه', 'اسم_المجموعة', 'اسم مجموعه', 'تسميه_المجموعه', 'setname'],
     category: 'admin',
     description: 'تغيير اسم المجموعة (للمشرفين)',
     usage: '.اسم_المجموعه <الاسم الجديد>',
@@ -150,8 +151,8 @@ export const extrasCommands = [
   },
   {
     id: 'groupDesc',
-    name: 'وصف_المجموعه',
-    aliases: ['وصف_المجموعة', 'وصف مجموعه', 'تغيير_الوصف', 'setdesc'],
+    name: 'وصف',
+    aliases: ['وصف_المجموعه', 'وصف_المجموعة', 'وصف مجموعه', 'تغيير_الوصف', 'setdesc'],
     category: 'admin',
     description: 'تغيير وصف المجموعة (للمشرفين)',
     usage: '.وصف_المجموعه <الوصف>',
@@ -170,8 +171,8 @@ export const extrasCommands = [
   },
   {
     id: 'resetLink',
-    name: 'اعاده_الرابط',
-    aliases: ['اعادة_الرابط', 'تجديد_الرابط', 'رابط_جديد', 'resetlink', 'revoke'],
+    name: 'تجديد',
+    aliases: ['اعاده_الرابط', 'اعادة_الرابط', 'تجديد_الرابط', 'رابط_جديد', 'resetlink', 'revoke'],
     category: 'admin',
     description: 'تجديد رابط دعوة المجموعة (يبطل القديم)',
     usage: '.اعاده_الرابط',
@@ -198,16 +199,18 @@ export const extrasCommands = [
     usage: '.مشرفين',
     groupOnly: true,
     async run(ctx) {
-      const parts = ctx.metadata?.participants || [];
-      const admins = parts
-        .filter((p) => p && p.admin)
-        .map((p) => p.id)
-        .filter(Boolean);
+      const members = ctx.members?.all ? ctx.members : createMemberDirectory({ metadata: ctx.metadata });
+      const admins = members.admins();
       if (!admins.length) return ctx.reply('ما لقيت مشرفين في بيانات المجموعة.');
-      const lines = admins.slice(0, 30).map((id, i) => `${i + 1}. @${jidUser(id)}`);
+      const mentions = [];
+      const lines = admins.slice(0, 30).map((a, i) => {
+        const mm = members.mentionOf(a.key || a.jid);
+        for (const j of mm.jids) mentions.push(j);
+        return `${i + 1}. ${mm.text}`;
+      });
       return ctx.reply(
         `🛡️ مشرفو المجموعة (${admins.length}):\n${lines.join('\n')}`,
-        { mentions: admins.slice(0, 30) }
+        { mentions: [...new Set(mentions)] }
       );
     }
   }
