@@ -32,7 +32,8 @@
     "@cacheable/node-cache": "^3.1.3",
     "baileys": "7.3.0",
     "pino": "^10.4.0",
-    "qrcode-terminal": "^0.12.0"
+    "qrcode-terminal": "^0.12.0",
+    "wa-sticker-formatter": "^4.4.2"
   },
   "author": "محمد (haiderbyte)",
   "homepage": "https://github.com/haiderbyte/dazai-whatsapp-bot#readme"
