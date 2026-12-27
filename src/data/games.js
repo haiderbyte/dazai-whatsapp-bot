@@ -175,3 +175,26 @@ export function checkGuess(game, guess) {
   if (n === game.target) return { ok: true, result: 'correct' };
   return { ok: true, result: n < game.target ? 'low' : 'high' };
 }
+
+/** مدة تحدي السرعة «.دقه» بالملي ثانية */
+export const SPEED_LIMIT_MS = 15000;
+
+/** يولّد سؤال سرعة بسيطًا (جمع أو ضرب) مع إجابته */
+export function newSpeedChallenge(rng = Math.random) {
+  const a = randomInt(2, 9, rng);
+  const b = randomInt(2, 9, rng);
+  const op = pickRandom(['+', '×'], rng);
+  const answer = op === '+' ? a + b : a * b;
+  return { text: `${a} ${op} ${b}`, answer };
+}
+
+/** نقاط تحدي السرعة بحسب الزمن المستغرق (صفر إذا انتهى الوقت) */
+export function speedPoints(elapsedMs, limitMs = SPEED_LIMIT_MS) {
+  const ms = Number(elapsedMs);
+  const limit = Number(limitMs) || SPEED_LIMIT_MS;
+  if (!Number.isFinite(ms) || ms < 0 || ms > limit) return 0;
+  if (ms <= 3000) return 10;
+  if (ms <= 6000) return 7;
+  if (ms <= 10000) return 5;
+  return 3;
+}
