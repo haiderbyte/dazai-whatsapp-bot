@@ -1,8 +1,9 @@
 /**
  * ملف: test/lid-mentions-11016.test.js
  * اختبارات 1.10.16: تحويل @lid إلى رقم الهاتف عبر خريطة Baileys (lid-resolver)
- * في .منشن و.مخفي و.معلومات_المجموعه، مع ذاكرة مؤقتة وعدم كسر الفشل،
+ * في .معلومات_المجموعه، مع ذاكرة مؤقتة وعدم كسر الفشل،
  * وتشغيل npm install تلقائيًا في .تحديث، ورسالة .ملصق التي تذكر npm install.
+ * 1.10.23: .منشن و.مخفي يستخدمان p.id (LID) بلا تحويل كما في GataBot/LoliBot.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -141,27 +142,27 @@ test('lid-resolver يستخدم getPNsForLIDs الدفعية أولًا إن ت�
   assert.equal(map.get('111111111111111@lid'), '967700000001@s.whatsapp.net');
 });
 
-test('.منشن يحوّل @lid إلى أرقام هواتف فيعرض واتساب الأسماء بدل LID خام', async () => {
+test('.منشن 1.10.23: يستخدم p.id (LID) في mentions والنص معًا كما في GataBot/LoliBot', async () => {
   clearLidCache();
-  const { sock } = mockSock();
+  const { sock, calls } = mockSock();
   const { ctx, sends } = makeCtx({ metadata: LID_GROUP, rest: 'اجتماع الليلة', sock });
   await tagAllCommand.run(ctx);
   assert.equal(sends.length, 1);
   const { body, opts } = sends[0];
   assert.ok(body.includes('اجتماع الليلة'));
-  assert.ok(body.includes('@967711111111'));
-  assert.ok(body.includes('@967722222222'));
-  assert.ok(body.includes('@967733333333'));
-  assert.ok(!body.includes('159266497376496'), 'ما يطبع رقم LID خام');
+  assert.ok(body.includes('@159266497376496'));
+  assert.ok(body.includes('@174561094053905'));
+  assert.ok(body.includes('@999999999999999'));
   assert.deepEqual(opts.mentions, [
-    '967711111111@s.whatsapp.net',
-    '967722222222@s.whatsapp.net',
-    '967733333333@s.whatsapp.net'
+    '159266497376496@lid',
+    '174561094053905@lid',
+    '999999999999999@lid'
   ]);
   for (const jid of opts.mentions) assert.ok(body.includes(`@${jid.split('@')[0]}`));
+  assert.equal(calls.length, 0, 'لا يحوّل LID إلى رقم هاتف');
 });
 
-test('.منشن يفضّل participant.phoneNumber الجاهز ولا يستدعي الخريطة له', async () => {
+test('.منشن 1.10.23: يفضّل id حتى لو وُجد phoneNumber (مجموعة LID)', async () => {
   clearLidCache();
   const { sock, calls } = mockSock();
   const meta = {
@@ -172,21 +173,24 @@ test('.منشن يفضّل participant.phoneNumber الجاهز ولا يستد�
   };
   const { ctx, sends } = makeCtx({ metadata: meta, sock });
   await tagAllCommand.run(ctx);
-  assert.equal(calls.length, 1, 'يستعلم فقط عن العضو بلا رقم');
-  assert.equal(calls[0], '666666666666666@lid');
-  assert.ok(sends[0].body.includes('@967755555555'));
+  assert.equal(calls.length, 0);
+  assert.deepEqual(sends[0].opts.mentions, ['555555555555555@lid', '666666666666666@lid']);
+  assert.ok(sends[0].body.includes('@555555555555555'));
+  assert.ok(sends[0].body.includes('@666666666666666'));
 });
 
-test('.منشن: أي فشل في التحويل يبقي معرّف LID الأصلي', async () => {
+test('.منشن 1.10.23: يعمل حتى لو فشلت خريطة LID (لا يعتمد عليها)', async () => {
   clearLidCache();
   const { sock } = mockSock(PN_BY_LID, { fail: ['159266497376496@lid'] });
   const { ctx, sends } = makeCtx({ metadata: LID_GROUP, sock });
   await tagAllCommand.run(ctx);
   const { body, opts } = sends[0];
-  assert.ok(body.includes('@159266497376496'));
-  assert.ok(opts.mentions.includes('159266497376496@lid'));
-  assert.ok(body.includes('@967722222222'));
-  assert.ok(opts.mentions.includes('967722222222@s.whatsapp.net'));
+  assert.deepEqual(opts.mentions, [
+    '159266497376496@lid',
+    '174561094053905@lid',
+    '999999999999999@lid'
+  ]);
+  for (const jid of opts.mentions) assert.ok(body.includes(`@${jid.split('@')[0]}`));
 });
 
 test('.منشن بلا اتصال/خريطة يعمل كما هو (LID أصلي)', async () => {
@@ -213,17 +217,19 @@ test('.منشن مع مجموعة كبيرة يقسّم الإشارات لدف�
   assert.ok(sends[1].body.includes('(2/2)'));
 });
 
-test('.مخفي (hidetag) يستخدم أرقام الهواتف المحوّلة في mentions', async () => {
+test('.مخفي (hidetag) 1.10.23: يستخدم p.id (LID) في mentions بلا تحويل', async () => {
   clearLidCache();
-  const { sock } = mockSock();
+  const { sock, calls } = mockSock();
   const { ctx, sends } = makeCtx({ metadata: LID_GROUP, rest: 'تنبيه سري', sock });
   await hideTagCommand.run(ctx);
   assert.equal(sends.length, 1);
+  assert.equal(sends[0].body, 'تنبيه سري');
   assert.deepEqual(sends[0].opts.mentions, [
-    '967711111111@s.whatsapp.net',
-    '967722222222@s.whatsapp.net',
-    '967733333333@s.whatsapp.net'
+    '159266497376496@lid',
+    '174561094053905@lid',
+    '999999999999999@lid'
   ]);
+  assert.equal(calls.length, 0);
 });
 
 test('.معلومات_المجموعه يعرض مشرفي @lid بأرقامهم المحوّلة، وغير المحوّل يبقى اسمه', async () => {
@@ -283,7 +289,7 @@ test('groupMentionTargets يمنع التكرار ويرجع مشاركًا وا
   };
   const list = await groupMentionTargets(meta, sock);
   assert.equal(list.length, 1);
-  assert.equal(list[0].jid, '967755555555@s.whatsapp.net');
+  assert.equal(list[0].jid, '555@lid');
 });
 
 test('.تحديث يشغّل npm install تلقائيًا قبل جدولة إعادة التشغيل', async () => {
