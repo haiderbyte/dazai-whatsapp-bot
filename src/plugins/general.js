@@ -128,12 +128,122 @@ export function mainMenuSections({ isGroup = false, isAdmin = false, isOwner = f
       hint: `.قائمة ${CATEGORY_LABELS[key] || key}`
     });
   }
+  // 1.10.13: زر «أوامر المجموعات» بقسمين منفصلين: للمشرفين وللأعضاء العاديين
+  rows.push({
+    id: 'menu:gmenu',
+    title: '👥 أوامر المجموعات',
+    description: 'قسم للمشرفين وقسم للأعضاء العاديين',
+    hint: '.اوامر المجموعات'
+  });
   const budget = Math.max(0, 10 - rows.length);
   const quick = QUICK_ROWS.slice(0, budget);
   const sections = [];
   if (rows.length) sections.push({ title: '〖 الأقسام 〗', rows: rows.slice(0, 10) });
   if (quick.length) sections.push({ title: '〖 سريع 〗', rows: quick });
   return sections;
+}
+
+/**
+ * أوامر المجموعات المنفصلة:
+ *   - للمشرفين: كل أوامر قسم admin المحمية (adminOnly/ownerOnly).
+ *   - للأعضاء العاديين: الأوامر المخصصة للمجموعات والمتاحة لأي عضو
+ *     (groupOnly وبلا adminOnly/ownerOnly مثل .سرقه .ترتيب .مشرفين).
+ */
+export const GROUP_LABELS = {
+  group_admin: 'أوامر المشرفين',
+  group_member: 'أوامر الأعضاء'
+};
+
+export function groupAdminCommands(registry) {
+  return sortCommands(
+    registry.list.filter((c) => !c.hidden && c.category === 'admin' && (c.adminOnly || c.ownerOnly))
+  );
+}
+
+export function groupMemberCommands(registry) {
+  return sortCommands(
+    registry.list.filter((c) => !c.hidden && c.groupOnly && !c.adminOnly && !c.ownerOnly)
+  );
+}
+
+export function groupCommandsFor(registry, category) {
+  return category === 'group_admin' ? groupAdminCommands(registry) : groupMemberCommands(registry);
+}
+
+/** أقسام قائمة قسم من أقسام المجموعات مع ترقيم الصفحات وزر الرجوع */
+export function groupCategorySections(registry, category, { page = 1, prefix = '.' } = {}) {
+  const cmds = groupCommandsFor(registry, category);
+  if (!cmds.length) return [];
+  const totalPages = Math.max(1, Math.ceil(cmds.length / CATEGORY_PAGE_SIZE));
+  const current = Math.min(Math.max(1, Number(page) || 1), totalPages);
+  const slice = cmds.slice((current - 1) * CATEGORY_PAGE_SIZE, current * CATEGORY_PAGE_SIZE);
+  const label = GROUP_LABELS[category] || category;
+  const key = category === 'group_admin' ? 'gadmin' : 'gmember';
+  const sections = [
+    {
+      title: `〖 ${label}${totalPages > 1 ? ` ${current}/${totalPages}` : ''} 〗`,
+      rows: slice.map((c) => ({
+        id: `cmd:${c.id}`,
+        title: `${emojiForCommand(c)} ${String(c.name).replace(/_/g, ' ')}`,
+        description: c.description,
+        hint: `${prefix}${String(c.name).replace(/_/g, ' ')}`
+      }))
+    }
+  ];
+  const nav = [];
+  if (totalPages > 1 && current < totalPages) {
+    nav.push({
+      id: `menu:${key}:${current + 1}`,
+      title: '➪ المزيد',
+      description: `صفحة ${current + 1} من ${totalPages}`,
+      hint: `${prefix}اوامر المجموعات`
+    });
+  }
+  nav.push({
+    id: 'menu:gmenu',
+    title: '⌂ أوامر المجموعات',
+    description: 'رجوع لقسمي المشرفين والأعضاء',
+    hint: `${prefix}اوامر المجموعات`
+  });
+  sections.push({ title: '〖 تنقّل 〗', rows: nav });
+  return sections;
+}
+
+/** بديل نصي لقسم من أقسام أوامر المجموعات */
+export function buildGroupCategoryText(registry, category, { prefix = '.' } = {}) {
+  const cmds = groupCommandsFor(registry, category);
+  const label = GROUP_LABELS[category] || category;
+  if (!cmds.length) return frame(`👥 ${label}`, ['ما فيه أوامر في هذا القسم.']);
+  const lines = [sectionBar(`👥 ${label}`)];
+  for (const c of cmds) {
+    lines.push(`${ORN.bar} ${ORN.star} \`${prefix}${String(c.name).replace(/_/g, ' ')}\``);
+    lines.push(`${ORN.bar}  ${ORN.arrow} ${String(c.description || '').slice(0, 90)}`);
+  }
+  lines.push(sectionEnd(`${cmds.length} أوامر`));
+  return lines.join('\n');
+}
+
+/** أقسام قائمة «أوامر المجموعات» الرئيسية: قسم المشرفين وقسم الأعضاء */
+export function groupMenuSections(prefix = '.') {
+  return [
+    {
+      title: '〖 أقسام المجموعة 〗',
+      rows: [
+        {
+          id: 'menu:gadmin',
+          title: '🛡️ أوامر المشرفين',
+          description: 'ترحيب، منع روابط، طرد، ترقية، تحذير، قفل، منشن',
+          hint: `${prefix}اوامر المجموعات مشرفين`
+        },
+        {
+          id: 'menu:gmember',
+          title: '👥 أوامر الأعضاء',
+          description: 'الأوامر المتاحة للأعضاء العاديين في المجموعة',
+          hint: `${prefix}اوامر المجموعات اعضاء`
+        }
+      ]
+    }
+  ];
 }
 
 /** الترتيب الأبجدي للأوامر داخل القسم (يوحّد شكل القائمة ويرتّبها) */
@@ -401,8 +511,23 @@ export function parseMenuArg(rest) {
   const normalized = normalizeArabic(first);
   if (['نص', 'كامل', 'كامله', 'text', 'all'].includes(normalized)) return { mode: 'text', category: null, page: 1 };
   const [keyPart, pagePart] = first.split(':');
-  const category = SECTION_MAP[first] || SECTION_MAP[keyPart] || SECTION_MAP[normalized] || null;
   const page = Number(pagePart) || 1;
+  const asciiKey = String(first).toLowerCase();
+  const asciiPart = String(keyPart || '').toLowerCase();
+  if (['gmenu', 'group', 'groupmenu'].includes(asciiKey)) return { mode: 'groupHome', category: null, page: 1 };
+  if (['gadmin', 'group_admin'].includes(asciiKey) || ['gadmin', 'group_admin'].includes(asciiPart)) {
+    return { mode: 'groupCategory', category: 'group_admin', page };
+  }
+  if (['gmember', 'group_member'].includes(asciiKey) || ['gmember', 'group_member'].includes(asciiPart)) {
+    return { mode: 'groupCategory', category: 'group_member', page };
+  }
+  if (['مشرفين', 'المشرفين', 'اداره'].includes(normalized)) {
+    return { mode: 'groupCategory', category: 'group_admin', page: 1 };
+  }
+  if (['اعضاء', 'الاعضاء', 'عضو'].includes(normalized)) {
+    return { mode: 'groupCategory', category: 'group_member', page: 1 };
+  }
+  const category = SECTION_MAP[first] || SECTION_MAP[keyPart] || SECTION_MAP[normalized] || null;
   if (!category) return { mode: 'home', category: null, page: 1 };
   if (category === 'general') return { mode: 'text', category: null, page: 1 };
   return { mode: 'category', category, page };
@@ -461,6 +586,49 @@ export const generalCommands = [
         return null;
       }
 
+      // قائمة «أوامر المجموعات» بقسمين: للمشرفين وللأعضاء
+      if (parsed.mode === 'groupHome') {
+        const adminCount = groupAdminCommands(ctx.registry).length;
+        const memberCount = groupMemberCommands(ctx.registry).length;
+        const body = [
+          '👥 أوامر المجموعات',
+          `${ORN.diamond} اختر القسم: للمشرفين (${formatNumber(adminCount)} أمرًا) أو للأعضاء العاديين (${formatNumber(memberCount)} أمرًا).`
+        ].join('\n');
+        return ctx.replyMenuList(
+          {
+            title: 'أوامر المجموعات',
+            body,
+            buttonText: 'اختر القسم',
+            footer: ctx.cfg.botName,
+            sections: groupMenuSections(prefix)
+          },
+          [
+            '👥 أوامر المجموعات',
+            `🛡️ أوامر المشرفين (${adminCount}): ${prefix}اوامر المجموعات مشرفين`,
+            `👥 أوامر الأعضاء (${memberCount}): ${prefix}اوامر المجموعات اعضاء`
+          ].join('\n')
+        );
+      }
+
+      if (parsed.mode === 'groupCategory' && parsed.category) {
+        const sections = groupCategorySections(ctx.registry, parsed.category, { page: parsed.page, prefix });
+        if (!sections.length) {
+          return ctx.reply(errFrame('ما فيه أوامر في هذا القسم.', 'أوامر المجموعات'));
+        }
+        const label = GROUP_LABELS[parsed.category] || parsed.category;
+        const text = buildGroupCategoryText(ctx.registry, parsed.category, { prefix });
+        return ctx.replyMenuList(
+          {
+            title: label,
+            body: `👥 ${label}\n${ORN.diamond} اضغط أمرًا لتنفيذه مباشرة`,
+            buttonText: 'اختر أمرًا',
+            footer: `${ctx.cfg.botName} • ${Number(parsed.page) > 1 ? `صفحة ${parsed.page}` : 'أوامر المجموعات'}`,
+            sections
+          },
+          text
+        );
+      }
+
       // قسم محدّد: قائمة تفاعلية بأوامر القسم + بديل نصي
       if (parsed.mode === 'category' && parsed.category) {
         if (parsed.category === 'owner' && !ctx.isOwner) {
@@ -513,6 +681,63 @@ export const generalCommands = [
           fallbackCaption: buildMenuFallbackCaption(ctx.registry, stats)
         },
         { quoted: ctx.msg }
+      );
+    }
+  },
+  {
+    id: 'groupMenu',
+    name: 'اوامر_المجموعات',
+    aliases: ['اوامر المجموعات', 'اوامر_المجموعه', 'اوامر المجموعة', 'اوامر_القروب', 'قروب'],
+    category: 'general',
+    description: 'أوامر المجموعات: قسم للمشرفين وقسم للأعضاء العاديين مع شرح كل أمر',
+    usage: '.اوامر المجموعات | .اوامر المجموعات مشرفين | .اوامر المجموعات اعضاء',
+    async run(ctx) {
+      const prefix = ctx.cfg.prefixes[0] || '.';
+      const words = String(ctx.rest ?? '').trim().split(/\s+/).filter(Boolean).map((w) => normalizeArabic(w));
+      const parsed = parseMenuArg(ctx.rest);
+      const showAdmin = parsed.category === 'group_admin' || words.includes('مشرفين') || words.includes('المشرفين');
+      const showMember =
+        parsed.category === 'group_member' || words.includes('اعضاء') || words.includes('الاعضاء');
+
+      if (showAdmin || showMember) {
+        const category = showAdmin ? 'group_admin' : 'group_member';
+        const sections = groupCategorySections(ctx.registry, category, { prefix });
+        if (!sections.length) return ctx.reply(errFrame('ما فيه أوامر في هذا القسم.', 'أوامر المجموعات'));
+        const label = GROUP_LABELS[category];
+        const text = buildGroupCategoryText(ctx.registry, category, { prefix });
+        return ctx.replyMenuList(
+          {
+            title: label,
+            body: `👥 ${label}\n${ORN.diamond} اضغط أمرًا لتنفيذه مباشرة`,
+            buttonText: 'اختر أمرًا',
+            footer: ctx.cfg.botName,
+            sections
+          },
+          text
+        );
+      }
+
+      const adminCount = groupAdminCommands(ctx.registry).length;
+      const memberCount = groupMemberCommands(ctx.registry).length;
+      const body = [
+        '👥 أوامر المجموعات',
+        `${ORN.diamond} للمشرفين: ${formatNumber(adminCount)} أمرًا`,
+        `${ORN.diamond} للأعضاء العاديين: ${formatNumber(memberCount)} أمرًا`,
+        `${ORN.diamond} اختر القسم من القائمة`
+      ].join('\n');
+      return ctx.replyMenuList(
+        {
+          title: 'أوامر المجموعات',
+          body,
+          buttonText: 'اختر القسم',
+          footer: ctx.cfg.botName,
+          sections: groupMenuSections(prefix)
+        },
+        [
+          '👥 أوامر المجموعات',
+          `🛡️ أوامر المشرفين (${adminCount}): ${prefix}اوامر المجموعات مشرفين`,
+          `👥 أوامر الأعضاء (${memberCount}): ${prefix}اوامر المجموعات اعضاء`
+        ].join('\n')
       );
     }
   },
@@ -641,8 +866,11 @@ export const generalCommands = [
     usage: '.جديد',
     async run(ctx) {
       const lines = [
-        `${ORN.star} النسخة: ${ctx.cfg.version || '1.9.1'}`,
+        `${ORN.star} النسخة: ${ctx.cfg.version || '1.10.13'}`,
         DIVIDER,
+        `${ORN.star} زر «👥 أوامر المجموعات» في القائمة: قسم للمشرفين وقسم للأعضاء العاديين`,
+        `${ORN.star} أمر .اوامر المجموعات [مشرفين|اعضاء] مع شرح كل أمر`,
+        `${ORN.star} إصلاح .منشن و.مخفي و.معلومات_المجموعه للإشارات بمعرّفات LID (منشن 40 عضوًا في كل رسالة)`,
         `${ORN.star} .اوامر المطور: كل أوامر المالك/المطوّر للمالك فقط`,
         `${ORN.star} .المطور يرسل بطاقة جهة اتصال (vCard) باسم دزاري ورقم +967778668253`,
         `${ORN.star} قائمة الأزرار فيها زر «كل الأوامر» للنص الكامل بضغطة`,
