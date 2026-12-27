@@ -89,7 +89,7 @@ test('.منشن (الكود الجديد) يستخدم p.id في mentions وال
   const { body, opts } = sends[0];
   assert.ok(body.includes('اجتماع الليلة'));
   assert.ok(body.includes('╭━━━〔 📢 نداء للجميع 〕━━━╮'));
-  assert.ok(body.includes('╰━━━━━━━━━━━━━━━━━━━╯'));
+  assert.ok(body.includes('╰━━━━━━━━━━━━━━━━━━╯'));
   assert.ok(body.includes('@111111111111111'));
   assert.ok(body.includes('@444444444444444'));
   assert.deepEqual(opts.mentions, [
