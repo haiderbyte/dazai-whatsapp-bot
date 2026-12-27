@@ -303,6 +303,7 @@ export const adminCommands = [
     async run(ctx) {
       const target = targetOf(ctx);
       if (!target) return ctx.reply('حدد العضو: .ترقيه @عضو');
+      if (isBotTarget(ctx, target)) return ctx.reply('البوت محمي وما يحتاج ترقية.');
       if (!ctx.botIsAdmin) return ctx.reply('لازم أكون مشرفًا في المجموعة أولًا.');
       if (ctx.metadata && isGroupAdmin(ctx.metadata, target)) return ctx.reply('هذا العضو مشرف أصلًا.');
       try {
@@ -327,6 +328,7 @@ export const adminCommands = [
       const target = targetOf(ctx);
       if (!target) return ctx.reply('حدد المشرف: .تنزيل @عضو');
       if (sameUser(target, ctx.sender)) return ctx.reply('ما تقدر تنزّل نفسك.');
+      if (isBotTarget(ctx, target)) return ctx.reply('البوت محمي — لا يمكن تنزيله من الإشراف.');
       if (!ctx.botIsAdmin) return ctx.reply('لازم أكون مشرفًا في المجموعة أولًا.');
       try {
         const targetJid = ctx.memberKey ? ctx.memberKey(target) || target : target;
@@ -351,6 +353,7 @@ export const adminCommands = [
       const raw = (ctx.rest || '').trim().replace(/^@/, '');
       const phone = normalizePhone(raw) || normalizePhone(ctx.args[0]);
       if (!phone) return ctx.reply('اكتب رقم العضو بالصيغة الدولية: .اضافه 9677xxxxxxxx');
+      if (isBotTarget(ctx, phone)) return ctx.reply('هذا رقم البوت نفسه.');
       try {
         const res = await ctx.sock.groupParticipantsUpdate(ctx.jid, [`${phone}@s.whatsapp.net`], 'add');
         return ctx.panel('➕ إضافة عضو', [`تمت محاولة إضافة +${phone}.`, res?.[0]?.status ? `الحالة: ${res[0].status}` : '']);
