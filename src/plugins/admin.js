@@ -9,9 +9,13 @@
 
 import { frame, DIVIDER, kv } from '../lib/frames.js';
 import { normalizeArabic, extractTargetJid, formatNumber, jidUser } from '../lib/text.js';
-import { isGroupAdmin, sameUser } from '../lib/permissions.js';
+import { isGroupAdmin, sameUser, botIdentifiers, getBotIdentity } from '../lib/permissions.js';
 import { normalizeToggle } from './ai.js';
 import { normalizePhone } from '../lib/tools.js';
+import { createMemberDirectory } from '../lib/members.js';
+import { loadMenuImage } from '../lib/menu-image.js';
+import { openQuotedWithBaileys } from './images.js';
+import { downloadMediaMessage } from '../lib/baileys.js';
 
 const statusText = (on) => (on ? '✅ مفعّل' : '❌ متوقف');
 const mention = (jid) => `@${jidUser(jid)}`;
@@ -26,7 +30,7 @@ const adminGuard = {
 function targetOf(ctx) {
   return extractTargetJid({
     mentioned: ctx.mentions,
-    quotedParticipant: ctx.quotedParticipant,
+    quotedParticipant: ctx.quotedSender || ctx.quotedParticipant,
     sender: ctx.sender
   });
 }
@@ -51,12 +55,17 @@ export function participantMentions(metadata) {
     if (!keys.size) continue;
     if ([...keys].some((k) => seen.has(k))) continue;
     for (const k of keys) seen.add(k);
+    const phoneJid = /@s\.whatsapp\.net$/i.test(jid) ? jid : p.phoneNumber ? String(p.phoneNumber) : null;
+    const name = String(p.notify || p.name || p.pushName || '').slice(0, 60);
     out.push({
       jid,
       user: jidUser(jid),
       id: p.id ? String(p.id) : null,
       lid: p.lid ? String(p.lid) : (/@lid$/i.test(jid) ? jid : null),
-      phone: /@s\.whatsapp\.net$/i.test(jid) ? jid : null,
+      phone: phoneJid,
+      name,
+      // نص الإشارة: @رقم عند توفر phoneNumber، وإلا الاسم العادي بدل رقم LID خام
+      mention: phoneJid ? `@${jidUser(phoneJid)}` : name || 'عضو',
       admin: p.admin || (p.isAdmin ? 'admin' : null) || (p.isSuperAdmin ? 'superadmin' : null)
     });
   }
@@ -66,6 +75,54 @@ export function participantMentions(metadata) {
 /** كل معرّفات أعضاء المجموعة من بيانات المجموعة */
 function participantIds(ctx) {
   return participantMentions(ctx.metadata).map((m) => m.jid);
+}
+
+/** هل الهدف هو البوت نفسه؟ (نمنع طرده/إخراجه من المجموعة) */
+function isBotTarget(ctx, target) {
+  if (!target) return false;
+  const ids = [
+    ...botIdentifiers(ctx?.sock?.user || {}),
+    ...getBotIdentity(),
+    ctx?.botJid || ''
+  ].filter(Boolean);
+  return ids.some((id) => sameUser(id, target));
+}
+
+/** دليل الأعضاء الموحّد من ctx أو من بيانات المجموعة */
+function membersOf(ctx) {
+  if (ctx?.members?.all) return ctx.members;
+  return createMemberDirectory({ metadata: ctx?.metadata });
+}
+
+/** إشارة عضو: ترجع { text, jids } */
+function mentionFor(ctx, jid) {
+  if (ctx?.memberMention) return ctx.memberMention(jid);
+  return membersOf(ctx).mentionOf(jid);
+}
+
+/** يرسل رسالة مع صورة المجموعة (أو صورة القائمة الافتراضية عند غيابها) */
+async function sendWithGroupImage(ctx, text, mentions = []) {
+  const body = String(text || '');
+  const opts = { quoted: ctx.msg, mentions };
+  const url = typeof ctx.groupPictureUrl === 'function' ? await ctx.groupPictureUrl() : '';
+  if (url && typeof ctx.outbound?.send === 'function') {
+    try {
+      await ctx.outbound.send(ctx.jid, { image: { url }, caption: body.slice(0, 1000) }, opts);
+      return null;
+    } catch {
+      // نجرب الصورة الافتراضية
+    }
+  }
+  const image = ctx.cfg ? loadMenuImage(ctx.cfg) : null;
+  if (image?.buffer && typeof ctx.outbound?.sendImage === 'function') {
+    try {
+      await ctx.outbound.sendImage(ctx.jid, image.buffer, body.slice(0, 1000), image.mimetype || 'image/jpeg', opts);
+      return null;
+    } catch {
+      // نجرب النص
+    }
+  }
+  return ctx.reply(body, { mentions });
 }
 
 /** يقسّم قائمة الإشارات إلى دفعات حتى لا تتجاوز الرسالة حدود واتساب */
@@ -82,7 +139,7 @@ export const adminCommands = [
     name: 'ترحيب',
     aliases: ['الترحيب', 'welcome'],
     category: 'admin',
-    description: 'تشغيل/إيقاف رسالة الترحيب وتعديل نصها',
+    description: 'ترحيب الأعضاء الجدد وتعديل نص الترحيب',
     usage: '.ترحيب تشغيل | .ترحيب ايقاف | .ترحيب نص أهلًا {name}',
     ...adminGuard,
     async run(ctx) {
@@ -121,8 +178,8 @@ export const adminCommands = [
   },
   {
     id: 'antilink',
-    name: 'منع_الروابط',
-    aliases: ['مكافحة_الروابط', 'مكافحه_الروابط', 'منع الروابط', 'مكافحة الروابط', 'antilink'],
+    name: 'منع',
+    aliases: ['منع_الروابط', 'مكافحة_الروابط', 'مكافحه_الروابط', 'منع الروابط', 'مكافحة الروابط', 'antilink'],
     category: 'admin',
     description: 'منع الأعضاء من إرسال الروابط',
     usage: '.منع_الروابط تشغيل | ايقاف | حذف | تحذير | طرد',
@@ -156,8 +213,8 @@ export const adminCommands = [
   },
   {
     id: 'revealDeleted',
-    name: 'كشف_المحذوف',
-    aliases: ['كشف_المحذوفات', 'كشف المحذوف', 'منع_الحذف', 'منع الحذف', 'منع_الحذف_رسائل', 'المحذوفات', 'anti_delete'],
+    name: 'محذوف',
+    aliases: ['كشف_المحذوف', 'كشف_المحذوفات', 'كشف المحذوف', 'منع_الحذف', 'منع الحذف', 'منع_الحذف_رسائل', 'المحذوفات', 'anti_delete'],
     category: 'admin',
     description: 'إظهار الرسائل المحذوفة في المجموعة',
     usage: '.كشف_المحذوف تشغيل | ايقاف',
@@ -213,20 +270,23 @@ export const adminCommands = [
     name: 'طرد',
     aliases: ['اطرد', 'ازعج', 'kick'],
     category: 'admin',
-    description: 'طرد عضو (رد على رسالته أو أشر عليه)',
+    description: 'طرد عضو (بالرد أو الإشارة)',
     usage: '.طرد @عضو',
     ...adminGuard,
     async run(ctx) {
       const target = targetOf(ctx);
       if (!target) return ctx.reply(`حدد مين تبغى تطرده: رد على رسالته أو اكتب ${ctx.cfg.prefixes[0]}طرد @عضو`);
       if (sameUser(target, ctx.sender)) return ctx.reply('ما تقدر تطرد نفسك.');
+      if (isBotTarget(ctx, target)) return ctx.reply('ما أقدر أطرد نفسي؛ البوت محمي من الإخراج من المجموعة.');
       if (ctx.metadata && isGroupAdmin(ctx.metadata, target)) {
         return ctx.reply('ما أقدر أطرد مشرفًا.');
       }
       if (!ctx.botIsAdmin) return ctx.reply('لازم أكون مشرفًا في المجموعة أولًا.');
       try {
-        await ctx.sock.groupParticipantsUpdate(ctx.jid, [target], 'remove');
-        return ctx.panel('👟 طرد', [`تم طرد ${mention(target)}.`]);
+        const targetJid = ctx.memberKey ? ctx.memberKey(target) || target : target;
+        await ctx.sock.groupParticipantsUpdate(ctx.jid, [targetJid], 'remove');
+        const mm = mentionFor(ctx, target);
+        return ctx.panel('👟 طرد', [`تم طرد ${mm.text}.`], { mentions: mm.jids });
       } catch {
         return ctx.reply('تعذّر طرد العضو.');
       }
@@ -246,8 +306,10 @@ export const adminCommands = [
       if (!ctx.botIsAdmin) return ctx.reply('لازم أكون مشرفًا في المجموعة أولًا.');
       if (ctx.metadata && isGroupAdmin(ctx.metadata, target)) return ctx.reply('هذا العضو مشرف أصلًا.');
       try {
-        await ctx.sock.groupParticipantsUpdate(ctx.jid, [target], 'promote');
-        return ctx.panel('⭐ ترقية', [`تمت ترقية ${mention(target)} إلى مشرف.`]);
+        const targetJid = ctx.memberKey ? ctx.memberKey(target) || target : target;
+        await ctx.sock.groupParticipantsUpdate(ctx.jid, [targetJid], 'promote');
+        const mm = mentionFor(ctx, target);
+        return ctx.panel('⭐ ترقية', [`تمت ترقية ${mm.text} إلى مشرف.`], { mentions: mm.jids });
       } catch {
         return ctx.reply('تعذّرت الترقية.');
       }
@@ -267,8 +329,10 @@ export const adminCommands = [
       if (sameUser(target, ctx.sender)) return ctx.reply('ما تقدر تنزّل نفسك.');
       if (!ctx.botIsAdmin) return ctx.reply('لازم أكون مشرفًا في المجموعة أولًا.');
       try {
-        await ctx.sock.groupParticipantsUpdate(ctx.jid, [target], 'demote');
-        return ctx.panel('⬇️ تنزيل', [`تم تنزيل ${mention(target)} إلى عضو عادي.`]);
+        const targetJid = ctx.memberKey ? ctx.memberKey(target) || target : target;
+        await ctx.sock.groupParticipantsUpdate(ctx.jid, [targetJid], 'demote');
+        const mm = mentionFor(ctx, target);
+        return ctx.panel('⬇️ تنزيل', [`تم تنزيل ${mm.text} إلى عضو عادي.`], { mentions: mm.jids });
       } catch {
         return ctx.reply('تعذّر التنزيل.');
       }
@@ -279,7 +343,7 @@ export const adminCommands = [
     name: 'اضافه',
     aliases: ['إضافة', 'اضف', 'add'],
     category: 'admin',
-    description: 'إضافة عضو برقمه إلى المجموعة',
+    description: 'إضافة عضو برقمه',
     usage: '.اضافه 9677xxxxxxxx',
     ...adminGuard,
     async run(ctx) {
@@ -297,10 +361,10 @@ export const adminCommands = [
   },
   {
     id: 'groupLink',
-    name: 'الرابط',
-    aliases: ['رابط_المجموعه', 'رابط_المجموعة', 'link'],
+    name: 'رابط',
+    aliases: ['الرابط', 'رابط_المجموعه', 'رابط_المجموعة', 'link'],
     category: 'admin',
-    description: 'جلب رابط دعوة المجموعة',
+    description: 'رابط دعوة المجموعة',
     usage: '.الرابط',
     ...adminGuard,
     async run(ctx) {
@@ -315,55 +379,74 @@ export const adminCommands = [
   },
   {
     id: 'groupInfo',
-    name: 'معلومات_المجموعه',
-    aliases: ['معلومات_المجموعة', 'معلومات المجموعة', 'groupinfo', 'infogroup'],
+    name: 'مجموعه',
+    aliases: ['معلومات_المجموعه', 'معلومات_المجموعة', 'معلومات المجموعة', 'groupinfo', 'infogroup'],
     category: 'admin',
-    description: 'معلومات المجموعة: الاسم، الوصف، المالك، المشرفون، الأعضاء',
+    description: 'اسم المجموعة ووصفها والمالك والمشرفون والأعضاء',
     usage: '.معلومات_المجموعه',
     ...adminGuard,
     async run(ctx) {
       const m = ctx.metadata || {};
-      const members = participantMentions(m);
-      const adminMentions = members.filter((p) => p.admin);
-      const ownerEntry = members.find(
-        (p) => sameUser(p.jid, m.owner || '') || (m.ownerPn && sameUser(p.jid, m.ownerPn))
-      );
+      const members = membersOf(ctx);
+      const allMembers = members.all();
+      const adminRecords = allMembers.filter((p) => p.isAdmin);
+      const ownerEntry =
+        allMembers.find((p) => p.admin === 'superadmin') ||
+        allMembers.find(
+          (p) => sameUser(p.phone || p.key, m.owner || '') || (m.ownerPn && sameUser(p.phone || p.key, m.ownerPn))
+        ) ||
+        (m.owner ? members.resolve(m.owner) : null);
+      const mmOwner = ownerEntry ? members.mentionOf(ownerEntry.key || ownerEntry.jid) : null;
+      const adminMentions = [];
+      const adminTexts = [];
+      for (const a of adminRecords) {
+        const mm = members.mentionOf(a.key || a.jid);
+        adminTexts.push(mm.text);
+        for (const j of mm.jids) adminMentions.push(j);
+      }
       const lines = [
         kv('الاسم', m.subject || 'بدون اسم'),
         kv('الوصف', String(m.desc || 'لا يوجد').slice(0, 200)),
-        kv('الأعضاء', `${members.length}`),
-        kv('المشرفون', `${adminMentions.length}`),
-        ownerEntry ? kv('المالك', `@${ownerEntry.user}`) : null,
-        adminMentions.length ? `المشرفون: ${adminMentions.map((a) => `@${a.user}`).join(' ')}` : null
+        kv('الأعضاء', `${allMembers.length}`),
+        kv('المشرفون', `${adminRecords.length}`),
+        mmOwner ? kv('المالك', mmOwner.text) : null,
+        adminTexts.length ? `المشرفون: ${adminTexts.join(' ')}` : null
       ].filter(Boolean);
-      return ctx.reply(frame('📊 معلومات المجموعة', lines), {
-        mentions: [ownerEntry?.jid, ...adminMentions.map((a) => a.jid)].filter(Boolean)
-      });
+      const mentions = [...new Set([...(mmOwner?.jids || []), ...adminMentions])];
+      return sendWithGroupImage(ctx, frame('📊 معلومات المجموعة', lines), mentions);
     }
   },
   {
     id: 'tagAll',
-    name: 'تاك_الكل',
-    aliases: ['منشن_الكل', 'الكل', 'منشن', 'تاك_للكل', 'tagall'],
+    name: 'منشن',
+    aliases: ['تاك_الكل', 'منشن_الكل', 'الكل', 'منشن', 'تاك_للكل', 'tagall'],
     category: 'admin',
-    description: 'منشن كل أعضاء المجموعة مع رسالة',
+    description: 'منشن كل الأعضاء برسالة',
     usage: '.تاك_الكل اجتماع الليلة 8',
     ...adminGuard,
     async run(ctx) {
-      const members = participantMentions(ctx.metadata);
-      if (!members.length) return ctx.reply('ما لقيت أعضاء المجموعة.');
-      const note = (ctx.rest || '📣 تنبيه للجميع').trim();
-      const chunks = chunkMentions(members, 40);
-      for (let i = 0; i < chunks.length; i += 1) {
-        const part = chunks[i];
-        const ids = part.map((m) => m.jid);
+      // الكود الجديد للمالك: نفس المعرّف في mentions والنص (@p.id.split('@')[0])
+      const participants = (ctx.metadata?.participants || [])
+        .map((p) => (typeof p === 'string' ? p : p?.id))
+        .filter(Boolean)
+        .map(String);
+      if (!participants.length) return ctx.reply('ما لقيت أعضاء المجموعة.');
+      const note = (ctx.rest || '📣 نداء للجميع').trim();
+      const size = 40;
+      const total = Math.ceil(participants.length / size);
+      for (let i = 0; i < participants.length; i += size) {
+        const page = Math.floor(i / size) + 1;
+        const ids = participants.slice(i, i + size);
+        const header = total > 1 ? `📢 نداء للجميع (${page}/${total})` : '📢 نداء للجميع';
         const lines = [
-          i === 0 ? note : `${note} (${i + 1}/${chunks.length})`,
-          DIVIDER,
-          part.map((m) => `@${m.user}`).join(' ')
-        ];
-        const body = frame('📣 تنبيه', lines);
-        if (i === 0) await ctx.reply(body, { mentions: ids });
+          `╭━━━〔 ${header} 〕━━━╮`,
+          note ? `┃ ${note}` : null,
+          '┃',
+          ...ids.map((id) => `┃ @${id.split('@')[0]}`),
+          '╰━━━━━━━━━━━━━━━━━━╯'
+        ].filter(Boolean);
+        const body = lines.join('\n');
+        if (page === 1) await ctx.reply(body, { mentions: ids });
         else await ctx.outbound.sendText(ctx.jid, body, { quoted: ctx.msg, mentions: ids });
       }
       return null;
@@ -371,18 +454,67 @@ export const adminCommands = [
   },
   {
     id: 'hideTag',
-    name: 'همسه',
-    aliases: ['منشن_مخفي', 'مخفي', 'اخفاء', 'hidetag'],
+    name: 'مخفي',
+    aliases: ['همسه', 'منشن_مخفي', 'مخفي', 'اخفاء', 'hidetag'],
     category: 'admin',
-    description: 'إرسال رسالة مع منشن مخفي لكل الأعضاء',
+    description: 'رسالة بمنشن مخفي لكل الأعضاء',
     usage: '.همسه تنبيه خفي',
     ...adminGuard,
     async run(ctx) {
-      const ids = participantIds(ctx);
-      if (!ids.length) return ctx.reply('ما لقيت أعضاء المجموعة.');
-      const note = (ctx.rest || '👀').trim();
+      // الكود الجديد للمالك: mentions = participants.map(p => p.id)، ومع الرد على صورة/فيديو
+      // ينزّل الوسائط ويكتب الكابشن (أو المخفي) مع mentions
+      const participants = (ctx.metadata?.participants || [])
+        .map((p) => (typeof p === 'string' ? p : p?.id))
+        .filter(Boolean)
+        .map(String);
+      if (!participants.length) return ctx.reply('ما لقيت أعضاء المجموعة.');
+      const hiddenText = (ctx.rest || '').trim();
+      const quotedSource = ctx.quotedRaw || ctx.quoted || null;
+
+      if (quotedSource) {
+        try {
+          const opened = await openQuotedWithBaileys({
+            quotedRaw: quotedSource,
+            jid: ctx.jid,
+            stanzaId: ctx.quotedId,
+            participant: ctx.quotedParticipant,
+            updateMedia:
+              typeof ctx.sock?.updateMediaMessage === 'function'
+                ? ctx.sock.updateMediaMessage.bind(ctx.sock)
+                : null,
+            downloadMedia:
+              typeof ctx.runtime?.viewOnceVault?.downloadMedia === 'function'
+                ? ctx.runtime.viewOnceVault.downloadMedia
+                : downloadMediaMessage,
+            logger: ctx.logger
+          });
+          if (opened?.buffer && (opened.kind === 'image' || opened.kind === 'video')) {
+            const caption = hiddenText || opened.caption || '📢 نداء لجميع أعضاء المجموعة';
+            const mediaKey = opened.kind === 'image' ? 'image' : 'video';
+            const mimetype = opened.mimetype || (opened.kind === 'image' ? 'image/jpeg' : 'video/mp4');
+            await ctx.outbound.send(
+              ctx.jid,
+              { [mediaKey]: opened.buffer, caption, mimetype },
+              { quoted: ctx.msg, mentions: participants }
+            );
+            return null;
+          }
+        } catch (err) {
+          ctx.logger?.debug?.({ err: err?.message }, 'تعذّر تنزيل وسائط الاقتباس للمخفي');
+        }
+      }
+
+      const quotedText =
+        typeof ctx.quoted === 'object' && ctx.quoted
+          ? ctx.quoted.conversation ||
+            ctx.quoted.extendedTextMessage?.text ||
+            ctx.quoted.imageMessage?.caption ||
+            ctx.quoted.videoMessage?.caption ||
+            ''
+          : '';
+      const note = hiddenText || String(quotedText || '').trim() || '📢 نداء لجميع أعضاء المجموعة';
       // منشن مخفي: النص عادي بلا @ ظاهرة، والإشارات في mentions فتُنبَّه الأجهزة
-      return ctx.reply(note, { mentions: ids });
+      return ctx.reply(note, { mentions: participants });
     }
   },
   {
@@ -396,33 +528,37 @@ export const adminCommands = [
     async run(ctx) {
       const target = targetOf(ctx);
       if (!target) return ctx.reply('حدد العضو: رد على رسالته أو اكتب .تحذير @عضو');
-      const warns = ctx.economy.addWarn(ctx.jid, target);
+      const targetKey = ctx.memberKey ? ctx.memberKey(target) || target : target;
+      const warns = ctx.economy.addWarn(ctx.jid, targetKey);
       const max = ctx.groups.get(ctx.jid).warnsToKick || 3;
-      return ctx.panel('⚠️ تحذير', [`${mention(target)} وصل إلى ${formatNumber(warns)}/${max} تحذيرات.`], {
-        mentions: [target]
+      const mm = mentionFor(ctx, target);
+      return ctx.panel('⚠️ تحذير', [`${mm.text} وصل إلى ${formatNumber(warns)}/${max} تحذيرات.`], {
+        mentions: mm.jids
       });
     }
   },
   {
     id: 'warns',
-    name: 'التحذيرات',
-    aliases: ['تحذيراتي', 'warns'],
+    name: 'تحذيرات',
+    aliases: ['التحذيرات', 'تحذيراتي', 'warns'],
     category: 'admin',
     description: 'عرض تحذيرات عضو',
     usage: '.التحذيرات @عضو',
     ...adminGuard,
     async run(ctx) {
       const target = targetOf(ctx) || ctx.sender;
-      const u = ctx.economy.getUser(ctx.jid, target);
-      return ctx.panel('📋 التحذيرات', [`${mention(target)} عنده ${formatNumber(u.warns || 0)} تحذير.`], {
-        mentions: [target]
+      const targetKey = ctx.memberKey ? ctx.memberKey(target) || target : target;
+      const u = ctx.economy.getUser(ctx.jid, targetKey);
+      const mm = mentionFor(ctx, target);
+      return ctx.panel('📋 التحذيرات', [`${mm.text} عنده ${formatNumber(u.warns || 0)} تحذير.`], {
+        mentions: mm.jids
       });
     }
   },
   {
     id: 'resetwarns',
-    name: 'تصفير_التحذيرات',
-    aliases: ['مسح_التحذيرات'],
+    name: 'صفر',
+    aliases: ['تصفير_التحذيرات', 'مسح_التحذيرات'],
     category: 'admin',
     description: 'تصفير تحذيرات عضو',
     usage: '.تصفير_التحذيرات @عضو',
@@ -430,9 +566,11 @@ export const adminCommands = [
     async run(ctx) {
       const target = targetOf(ctx);
       if (!target) return ctx.reply('حدد العضو.');
-      ctx.economy.resetWarns(ctx.jid, target);
-      return ctx.panel('✅ تصفير التحذيرات', [`تم تصفير تحذيرات ${mention(target)}.`], {
-        mentions: [target]
+      const targetKey = ctx.memberKey ? ctx.memberKey(target) || target : target;
+      ctx.economy.resetWarns(ctx.jid, targetKey);
+      const mm = mentionFor(ctx, target);
+      return ctx.panel('✅ تصفير التحذيرات', [`تم تصفير تحذيرات ${mm.text}.`], {
+        mentions: mm.jids
       });
     }
   }
