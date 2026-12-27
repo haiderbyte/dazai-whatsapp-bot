@@ -168,9 +168,16 @@ export const stickerCommands = [
         return null;
       } catch (err) {
         ctx.logger?.warn?.({ err: err?.message }, 'فشل صنع الملصق');
-        const reason =
-          String(err?.message || '') === 'empty_sticker_output' || String(err?.message || '').includes('wa-sticker-formatter')
-            ? 'مكتبة الملصقات غير متاحة الآن.'
+        const errMsg = String(err?.message || '');
+        const missingLib =
+          err?.code === 'ERR_MODULE_NOT_FOUND' ||
+          errMsg.includes('wa-sticker-formatter') ||
+          errMsg.includes('Cannot find package') ||
+          errMsg.includes('wa-sticker-formatter unavailable');
+        const reason = missingLib
+          ? 'مكتبة الملصقات غير مثبتة. شغّل npm install في مجلد البوت ثم أعد التشغيل (.اعاده_تشغيل) — أو .تحديث يجرب التثبيت تلقائيًا.'
+          : errMsg === 'empty_sticker_output'
+            ? 'تعذّر صنع الملصق من الوسائط، جرّب صورة أو فيديو ثاني.'
             : 'تعذّر صنع الملصق، جرّب صورة أو فيديو ثاني.';
         return ctx.reply(errFrame(reason, 'ملصق'));
       }
