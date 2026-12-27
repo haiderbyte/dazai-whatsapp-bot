@@ -1,119 +1,259 @@
-LyoqCiAqINmF2YTZgTogc3JjL2xpYi9vdXRib3VuZC5qcwogKiDYp9mE2YjYuNmK2YHYqTog2LfYp9io2YjYsSDYp9mE2KXYsdiz2KfZhCDYp9mE2YXZiNit
-2ZHYryDZhNmE2KjZiNiqOiDZitio2KfYudivINin2YTYsdiz2KfYptmEINmC2YTZitmE2YvYp9iMINmK2LnZitivINin2YTZhdit2KfZiNmE2KnYjAogKiAg
-ICAgICAgINmI2YrYsdiz2YQg2KfZhNmG2LUv2KfZhNij2LLYsdin2LEv2KfZhNmC2YjYp9im2YUv2KfZhNi12YjYsS/Yp9mE2LXZiNiqL9in2YTZhdmE2LXZ
-gtin2Kog2YjZitit2LDZgSDYp9mE2LHYs9in2KbZhNiMCiAqICAgICAgICAg2YjZitit2KrZgdi4INio2KLYrtixINmG2LUg2YTZg9mEINmF2K3Yp9iv2KvY
-qSDZhNmK2LPYqtiu2K/ZhdmHINij2YXYsSDCqy7Ypdi52KfYr9ipwrvYjCDZiNmK2YjZgdixINio2K/ZitmE2YvYpwogKiAgICAgICAgINmG2LXZitmL2Kcg
-2YXYstiu2LHZgdmL2Kcg2KXYsNinINmB2LTZhNiqINin2YTYo9iy2LHYp9ixINij2Ygg2KfZhNmC2YjYp9im2YUg2KfZhNiq2YHYp9i52YTZitipLgogKiAg
-ICAgICAgINil2LbYp9mB2KkgMS4xMC4zOiDZitiq2LDZg9mR2LEg2YXYudix2ZHZgdin2Kog2KfZhNix2LPYp9im2YQg2KfZhNiq2Yog2KPYsdiz2YTZh9in
-INin2YTYqNmI2KogKG93bklkcykg2K3YqtmJCiAqICAgICAgICAg2YrYudix2YEg2KfZhNix2K8g2LnZhNmJINix2LPYp9mE2Kkg2KfZhNio2YjYqiDZhtmB
-2LPZhyDZitit2KrYp9isIGZyb21NZSDZgdmKINmF2YHYqtin2K0g2KfZhNiq2YbYstmK2YQuCiAqLwppbXBvcnQgeyBidWlsZEJ1dHRvbnNDb250ZW50LCBi
-dWlsZExpc3RDb250ZW50LCBidWlsZEludGVyYWN0aXZlQnV0dG9uc0NvbnRlbnQsIGJ1dHRvbnNUb1RleHQsIGxpc3RUb1RleHQgfSBmcm9tICcuL2J1dHRv
-bnMuanMnOwppbXBvcnQgeyBidWlsZENvbnRhY3RDb250ZW50IH0gZnJvbSAnLi9jb250YWN0LmpzJzsKaW1wb3J0IHsgc2FuaXRpemVUZXh0IH0gZnJvbSAn
-Li9zYWZldHkuanMnOwppbXBvcnQgeyBhdHRhY2hWZXJpZmllZENvbnRleHQsIGJ1aWxkVmVyaWZpZWRRdW90ZSwgbm9ybWFsaXplVXNlckppZCwgdmVyaWZp
-ZWRRdW90ZUNvbnRleHQgfSBmcm9tICcuL3ZlcmlmaWVkLXF1b3RlLmpzJzsKCmNvbnN0IHNsZWVwID0gKG1zKSA9PiBuZXcgUHJvbWlzZSgocikgPT4gc2V0
-VGltZW91dChyLCBtcykpOwoKLyoqCiAqINi32KfYqNmI2LEg2KXYsdiz2KfZhCDZiNin2K3Yrzog2YrYqNin2LnYryDYp9mE2LHYs9in2KbZhCDZgtmE2YrZ
-hNmL2KcgKNmF2Lkg2LnYtNmI2KfYptmK2Kkg2K7ZgdmK2YHYqSkg2YTYqtmC2YTZitmEINmF2K7Yp9i32LEg2KfZhNit2LjYsdiMCiAqINmI2YrYrdmI2ZHZ
-hCDYp9mE2KPYstix2KfYsS/Yp9mE2YLZiNin2KbZhSDYpdmE2Ykg2YbYtSDYqtmE2YLYp9im2YrZi9inINmE2Ygg2LHZgdi22KrZh9inINin2YTZhdmD2KrY
-qNipINij2Ygg2KfZhNi52YXZitmELgogKi8KZXhwb3J0IGNsYXNzIE91dGJvdW5kIHsKICBjb25zdHJ1Y3Rvcih7IHNvY2ssIGxvZ2dlciwgbGltaXRzIH0p
-IHsKICAgIHRoaXMuc29jayA9IHNvY2s7CiAgICB0aGlzLmxvZ2dlciA9IGxvZ2dlcjsKICAgIHRoaXMubGltaXRzID0gbGltaXRzOwogICAgdGhpcy5jaGFp
-biA9IFByb21pc2UucmVzb2x2ZSgpOwogICAgdGhpcy5sYXN0U2VuZEF0ID0gMDsKICAgIC8vINii2K7YsSDZhti1INij2Y/Ysdiz2YQg2YHZiiDZg9mEINmF
-2K3Yp9iv2KvYqSAo2YrYs9iq2K7Yr9mF2Ycg2KPZhdixIMKrLtil2LnYp9iv2KnCuykKICAgIHRoaXMubGFzdFRleHRzID0gbmV3IE1hcCgpOwogICAgLy8g
-2YXYudix2ZHZgdin2Kog2KLYrtixINin2YTYsdiz2KfYptmEINin2YTYqtmKINij2LHYs9mE2YfYpyDYp9mE2KjZiNiqICjZhNiq2YXZitmK2LIg2KfZhNix
-2K8g2LnZhNmJINix2LPYp9mE2Kkg2KfZhNio2YjYqiDZhtmB2LPZhykKICAgIHRoaXMub3duSWRzID0gbmV3IE1hcCgpOwogIH0KCiAgX3JlbWVtYmVyT3du
-SWQoaWQpIHsKICAgIGlmICghaWQpIHJldHVybjsKICAgIGNvbnN0IGtleSA9IFN0cmluZyhpZCk7CiAgICB0aGlzLm93bklkcy5zZXQoa2V5LCBEYXRlLm5v
-dygpKTsKICAgIHdoaWxlICh0aGlzLm93bklkcy5zaXplID4gMzAwKSB7CiAgICAgIHRoaXMub3duSWRzLmRlbGV0ZSh0aGlzLm93bklkcy5rZXlzKCkubmV4
-dCgpLnZhbHVlKTsKICAgIH0KICB9CgogIC8qKiDZh9mEINmH2LDZhyDYp9mE2LHYs9in2YTYqSDYo9ix2LPZhNmH2Kcg2KfZhNio2YjYqiDZhtmB2LPZhyDZ
-hdmGINmH2LDZhyDYp9mE2KzZhNiz2KnYnyAqLwogIGlzT3duTWVzc2FnZShpZCkgewogICAgcmV0dXJuIEJvb2xlYW4oaWQgJiYgdGhpcy5vd25JZHMuaGFz
-KFN0cmluZyhpZCkpKTsKICB9CgogIF9lbnF1ZXVlKHRhc2spIHsKICAgIHRoaXMuY2hhaW4gPSB0aGlzLmNoYWluLnRoZW4odGFzaywgdGFzayk7CiAgICBy
-ZXR1cm4gdGhpcy5jaGFpbjsKICB9CgogIGFzeW5jIF9wYWNlKCkgewogICAgY29uc3QgZ2FwID0gTWF0aC5tYXgoMCwgdGhpcy5saW1pdHMubWluU2VuZElu
-dGVydmFsTXMgfHwgMCk7CiAgICBjb25zdCBqaXR0ZXIgPSBnYXAgPiAwID8gTWF0aC5mbG9vcihNYXRoLnJhbmRvbSgpICogTWF0aC5taW4oMjUwLCBnYXAp
-KSA6IDA7CiAgICBjb25zdCB3YWl0ID0gTWF0aC5tYXgoMCwgdGhpcy5sYXN0U2VuZEF0ICsgZ2FwICsgaml0dGVyIC0gRGF0ZS5ub3coKSk7CiAgICBpZiAo
-d2FpdCA+IDApIGF3YWl0IHNsZWVwKHdhaXQpOwogICAgdGhpcy5sYXN0U2VuZEF0ID0gRGF0ZS5ub3coKTsKICB9CgogIC8qKiDZhdi52LHZkdmBINin2YTY
-qNmI2Kog2YbZgdiz2YcgKEpJRCkg2YTZitmD2YjZhiDZh9mIINi12KfYrdioINin2YTYp9mC2KrYqNin2LMg2KfZhNmF2LLZiNmR2K4g2YHZiiDZg9mEINin
-2YTYsdiz2KfYptmEICovCiAgX3BhcnRpY2lwYW50SmlkKCkgewogICAgcmV0dXJuIG5vcm1hbGl6ZVVzZXJKaWQodGhpcy5zb2NrPy51c2VyPy5pZCB8fCB0
-aGlzLnNvY2s/LnVzZXI/LmppZCkgfHwgJzBAcy53aGF0c2FwcC5uZXQnOwogIH0KCiAgYXN5bmMgc2VuZChqaWQsIGNvbnRlbnQsIG9wdHMgPSB7fSkgewog
-ICAgcmV0dXJuIHRoaXMuX2VucXVldWUoYXN5bmMgKCkgPT4gewogICAgICBhd2FpdCB0aGlzLl9wYWNlKCk7CiAgICAgIGxldCBsYXN0RXJyOwogICAgICBj
-b25zdCBzZW5kT3B0cyA9IHt9OwogICAgICBjb25zdCBtZW50aW9uZWQgPSBBcnJheS5pc0FycmF5KG9wdHMubWVudGlvbnMpICYmIG9wdHMubWVudGlvbnMu
-bGVuZ3RoID8gWy4uLm9wdHMubWVudGlvbnNdIDogbnVsbDsKICAgICAgY29uc3QgaXNVdGlsaXR5ID0gQm9vbGVhbihjb250ZW50ICYmIHR5cGVvZiBjb250
-ZW50ID09PSAnb2JqZWN0JyAmJiAoJ2RlbGV0ZScgaW4gY29udGVudCB8fCAncmVhY3QnIGluIGNvbnRlbnQpKTsKICAgICAgbGV0IHBheWxvYWQgPSBjb250
-ZW50OwogICAgICAvLyDYp9mE2KfZgtiq2KjYp9izINin2YTZhdiy2YjZkdiuIMKrREFaQUkgVkVSSUZJRUTCuyDZitmP2LHZgdmCINmF2Lkg2YPZhCDYsdiv
-2YjYryDYp9mE2KjZiNiqICjYpdmE2Kcg2KXZhiDYt9mP2YTYqCDYqti52LfZitmE2YcpCiAgICAgIC8vINmI2YrZg9mI2YYg2K/Yp9iu2YQg2YXYrdiq2YjZ
-iSDYp9mE2LHYs9in2YTYqSDZhtmB2LPZh9inIChjb250ZXh0SW5mbykg2YHZhNinINmK2LnYqtmF2K8g2LnZhNmJINmG2YjYuSDYp9mE2LHYs9in2YTYqToK
-ICAgICAgLy8g2YbYtdiMINi12YjYsdip2Iwg2YHZitiv2YrZiNiMINi12YjYqtiMINmF2YTYtdmC2Iwg2KzZh9ipINin2KrYtdin2YTYjCDYo9iy2LHYp9ix
-2Iwg2YLYp9im2YXYqdiMINix2LPYp9mE2Kkg2KrZgdin2LnZhNmK2KkuCiAgICAgIGlmIChvcHRzLm5vVmVyaWZ5KSB7CiAgICAgICAgaWYgKG9wdHMucXVv
-dGVkKSBzZW5kT3B0cy5xdW90ZWQgPSBvcHRzLnF1b3RlZDsKICAgICAgfSBlbHNlIGlmICghaXNVdGlsaXR5KSB7CiAgICAgICAgY29uc3Qgbm93ID0gRGF0
-ZS5ub3coKTsKICAgICAgICBjb25zdCBjb250ZXh0SW5mbyA9IHZlcmlmaWVkUXVvdGVDb250ZXh0KG5vdywgdGhpcy5fcGFydGljaXBhbnRKaWQoKSk7CiAg
-ICAgICAgaWYgKG1lbnRpb25lZCkgY29udGV4dEluZm8ubWVudGlvbmVkSmlkID0gbWVudGlvbmVkOwogICAgICAgIHBheWxvYWQgPSBhdHRhY2hWZXJpZmll
-ZENvbnRleHQoY29udGVudCwgY29udGV4dEluZm8pOwogICAgICAgIHNlbmRPcHRzLnF1b3RlZCA9IGJ1aWxkVmVyaWZpZWRRdW90ZShub3cpOwogICAgICB9
-CiAgICAgIGlmIChtZW50aW9uZWQpIHNlbmRPcHRzLm1lbnRpb25zID0gbWVudGlvbmVkOwogICAgICBmb3IgKGxldCBhdHRlbXB0ID0gMDsgYXR0ZW1wdCA8
-IDI7IGF0dGVtcHQgKz0gMSkgewogICAgICAgIHRyeSB7CiAgICAgICAgICBjb25zdCByZXMgPSBhd2FpdCB0aGlzLnNvY2suc2VuZE1lc3NhZ2UoamlkLCBw
-YXlsb2FkLCBPYmplY3Qua2V5cyhzZW5kT3B0cykubGVuZ3RoID8gc2VuZE9wdHMgOiB1bmRlZmluZWQpOwogICAgICAgICAgaWYgKHJlcz8ua2V5Py5pZCkg
-dGhpcy5fcmVtZW1iZXJPd25JZChyZXMua2V5LmlkKTsKICAgICAgICAgIHJldHVybiByZXM7CiAgICAgICAgfSBjYXRjaCAoZXJyKSB7CiAgICAgICAgICBs
-YXN0RXJyID0gZXJyOwogICAgICAgICAgaWYgKGF0dGVtcHQgPT09IDApIGF3YWl0IHNsZWVwKDQwMCk7CiAgICAgICAgfQogICAgICB9CiAgICAgIHRocm93
-IGxhc3RFcnI7CiAgICB9KTsKICB9CgogIC8qKiDYotiu2LEg2YbYtSDYo9ix2LPZhNmHINin2YTYqNmI2Kog2YHZiiDZh9iw2Ycg2KfZhNmF2K3Yp9iv2KvY
-qSAo2YTYo9mF2LEgwqsu2KXYudin2K/YqcK7KSAqLwogIGdldExhc3RUZXh0KGppZCkgewogICAgcmV0dXJuIHRoaXMubGFzdFRleHRzLmdldChqaWQpIHx8
-ICcnOwogIH0KCiAgX3JlbWVtYmVyKGppZCwgdGV4dCkgewogICAgY29uc3QgYm9keSA9IFN0cmluZyh0ZXh0ID8/ICcnKS50cmltKCk7CiAgICBpZiAoYm9k
-eSkgdGhpcy5sYXN0VGV4dHMuc2V0KGppZCwgYm9keSk7CiAgfQoKICBhc3luYyBzZW5kVGV4dChqaWQsIHRleHQsIG9wdHMgPSB7fSkgewogICAgY29uc3Qg
-Ym9keSA9IHNhbml0aXplVGV4dCh0ZXh0LCB0aGlzLmxpbWl0cy5tYXhNZXNzYWdlTGVuZ3RoKTsKICAgIGlmICghYm9keSkgcmV0dXJuIG51bGw7CiAgICB0
-aGlzLl9yZW1lbWJlcihqaWQsIGJvZHkpOwogICAgcmV0dXJuIHRoaXMuc2VuZChqaWQsIHsgdGV4dDogYm9keSB9LCBvcHRzKTsKICB9CgogIGFzeW5jIHNl
-bmRCdXR0b25zKGppZCwgc3BlYywgb3B0cyA9IHt9KSB7CiAgICBjb25zdCBjb250ZW50ID0gYnVpbGRCdXR0b25zQ29udGVudChzcGVjKTsKICAgIHRyeSB7
-CiAgICAgIGNvbnN0IHJlcyA9IGF3YWl0IHRoaXMuc2VuZChqaWQsIGNvbnRlbnQsIG9wdHMpOwogICAgICB0aGlzLl9yZW1lbWJlcihqaWQsIHNwZWMuYm9k
-eSk7CiAgICAgIHJldHVybiByZXM7CiAgICB9IGNhdGNoIChlcnIpIHsKICAgICAgdGhpcy5sb2dnZXI/Lndhcm4/Lih7IGVycjogZXJyPy5tZXNzYWdlIH0s
-ICfZgdi02YQg2KXYsdiz2KfZhCDYp9mE2KPYstix2KfYsdiMINmG2LHYrNi5INmE2YTZhti1Jyk7CiAgICAgIHJldHVybiB0aGlzLnNlbmRUZXh0KGppZCwg
-YnV0dG9uc1RvVGV4dChzcGVjKSwgb3B0cyk7CiAgICB9CiAgfQoKICBhc3luYyBzZW5kTGlzdChqaWQsIHNwZWMsIG9wdHMgPSB7fSkgewogICAgY29uc3Qg
-Y29udGVudCA9IGJ1aWxkTGlzdENvbnRlbnQoc3BlYyk7CiAgICB0cnkgewogICAgICBjb25zdCByZXMgPSBhd2FpdCB0aGlzLnNlbmQoamlkLCBjb250ZW50
-LCBvcHRzKTsKICAgICAgdGhpcy5fcmVtZW1iZXIoamlkLCBzcGVjLmJvZHkpOwogICAgICByZXR1cm4gcmVzOwogICAgfSBjYXRjaCAoZXJyKSB7CiAgICAg
-IHRoaXMubG9nZ2VyPy53YXJuPy4oeyBlcnI6IGVycj8ubWVzc2FnZSB9LCAn2YHYtNmEINil2LHYs9in2YQg2KfZhNmC2KfYptmF2KnYjCDZhtix2KzYuSDZ
-hNmE2YbYtScpOwogICAgICByZXR1cm4gdGhpcy5zZW5kVGV4dChqaWQsIGxpc3RUb1RleHQoc3BlYyksIG9wdHMpOwogICAgfQogIH0KCiAgLyoqCiAgICog
-2YLYp9im2YXYqSDYqtmB2KfYudmE2YrYqSDYqNio2K/ZitmEINmG2LXZiiDZhdiu2LXYtSAo2YLYp9im2YXYqSDYp9mE2KPZiNin2YXYsSDYp9mE2YPYp9mF
-2YTYqSDZhdir2YTZi9inKS4KICAgKiDZhNmIINmB2LTZhCDYp9mE2KXYsdiz2KfZhCDYp9mE2KrZgdin2LnZhNmKINmG2LHYs9mEINin2YTZhti1INin2YTZ
-hdiu2LXYtSDYqNiv2YTZi9inINmF2YYg2YbYtSDYp9mE2YLYp9im2YXYqSDYp9mE2YXYrtiq2LXYsS4KICAgKi8KICBhc3luYyBzZW5kTGlzdFNhZmUoamlk
-LCBzcGVjLCBmYWxsYmFja1RleHQsIG9wdHMgPSB7fSkgewogICAgY29uc3QgY29udGVudCA9IGJ1aWxkTGlzdENvbnRlbnQoc3BlYyk7CiAgICB0cnkgewog
-ICAgICBjb25zdCByZXMgPSBhd2FpdCB0aGlzLnNlbmQoamlkLCBjb250ZW50LCBvcHRzKTsKICAgICAgdGhpcy5fcmVtZW1iZXIoamlkLCBzcGVjLmJvZHkp
-OwogICAgICByZXR1cm4gcmVzOwogICAgfSBjYXRjaCAoZXJyKSB7CiAgICAgIHRoaXMubG9nZ2VyPy53YXJuPy4oeyBlcnI6IGVycj8ubWVzc2FnZSB9LCAn
-2YHYtNmEINil2LHYs9in2YQg2KfZhNmC2KfYptmF2KnYjCDZhtix2KzYuSDZhNmE2YbYtSDYp9mE2YPYp9mF2YQnKTsKICAgICAgLy8g2KfZhNio2K/ZitmE
-INmC2K8g2YrZg9mI2YYg2LnYr9ipINix2LPYp9im2YQgKNmC2KfYptmF2Kkg2KfZhNij2YjYp9mF2LEg2KfZhNmD2KfZhdmE2KkpINij2Ygg2YbYtdmL2Kcg
-2YjYp9it2K/Zi9inCiAgICAgIGNvbnN0IHBhcnRzID0gQXJyYXkuaXNBcnJheShmYWxsYmFja1RleHQpID8gZmFsbGJhY2tUZXh0IDogW2ZhbGxiYWNrVGV4
-dCB8fCBsaXN0VG9UZXh0KHNwZWMpXTsKICAgICAgbGV0IGxhc3QgPSBudWxsOwogICAgICBmb3IgKGNvbnN0IHBhcnQgb2YgcGFydHMpIHsKICAgICAgICBp
-ZiAoIVN0cmluZyhwYXJ0ID8/ICcnKS50cmltKCkpIGNvbnRpbnVlOwogICAgICAgIGxhc3QgPSBhd2FpdCB0aGlzLnNlbmRUZXh0KGppZCwgcGFydCwgb3B0
-cyk7CiAgICAgIH0KICAgICAgcmV0dXJuIGxhc3Q7CiAgICB9CiAgfQoKICAvKioKICAgKiDZgtin2KbZhdipINix2KbZitiz2YrYqSDYqNix2LPYp9mE2Kkg
-2YjYp9it2K/YqTog2LXZiNix2KkgKyDZhti1ICsg2KPYstix2KfYsSDYqtmB2KfYudmE2YrYqS4KICAgKiDZhNmIINmB2LTZhCDYp9mE2KXYsdiz2KfZhCDY
-p9mE2KrZgdin2LnZhNmKINmG2LHYs9mEINi12YjYsdipINmI2KfYrdiv2Kkg2KjZg9in2KjYtNmGINmF2K7Yqti12LEgKNio2YTYpyDYsdiz2KfZhNipINir
-2KfZhtmK2KkpLgogICAqLwogIGFzeW5jIHNlbmRNZW51SW50ZXJhY3RpdmUoamlkLCBzcGVjLCBvcHRzID0ge30pIHsKICAgIGNvbnN0IGZhbGxiYWNrQ2Fw
-dGlvbiA9IFN0cmluZyhzcGVjLmZhbGxiYWNrQ2FwdGlvbiB8fCBzcGVjLmJvZHkgfHwgJycpLnRyaW0oKTsKICAgIGxldCBjb250ZW50ID0gbnVsbDsKICAg
-IHRyeSB7CiAgICAgIGNvbnRlbnQgPSBidWlsZEludGVyYWN0aXZlQnV0dG9uc0NvbnRlbnQoewogICAgICAgIGltYWdlOiBzcGVjLmltYWdlQnVmZmVyIHx8
-IG51bGwsCiAgICAgICAgaW1hZ2VVcmw6IHNwZWMuaW1hZ2VVcmwgfHwgbnVsbCwKICAgICAgICBib2R5OiBzcGVjLmJvZHksCiAgICAgICAgZm9vdGVyOiBz
-cGVjLmZvb3RlciwKICAgICAgICBidXR0b25zOiBzcGVjLmJ1dHRvbnMKICAgICAgfSk7CiAgICB9IGNhdGNoIChlcnIpIHsKICAgICAgdGhpcy5sb2dnZXI/
-Lndhcm4/Lih7IGVycjogZXJyPy5tZXNzYWdlIH0sICfZgdi02YQg2KjZhtin2KEg2KfZhNmC2KfYptmF2Kkg2KfZhNiq2YHYp9i52YTZitipJyk7CiAgICB9
-CiAgICBpZiAoY29udGVudCkgewogICAgICB0cnkgewogICAgICAgIGNvbnN0IHJlcyA9IGF3YWl0IHRoaXMuc2VuZChqaWQsIGNvbnRlbnQsIG9wdHMpOwog
-ICAgICAgIHRoaXMuX3JlbWVtYmVyKGppZCwgc3BlYy5ib2R5KTsKICAgICAgICByZXR1cm4gcmVzOwogICAgICB9IGNhdGNoIChlcnIpIHsKICAgICAgICB0
-aGlzLmxvZ2dlcj8ud2Fybj8uKHsgZXJyOiBlcnI/Lm1lc3NhZ2UgfSwgJ9mB2LTZhCDYpdix2LPYp9mEINin2YTZgtin2KbZhdipINin2YTYqtmB2KfYudmE
-2YrYqdiMINmG2LHYs9mEINi12YjYsdipINmI2KfYrdiv2KknKTsKICAgICAgfQogICAgfQogICAgaWYgKHNwZWMuaW1hZ2VCdWZmZXIpIHsKICAgICAgdHJ5
-IHsKICAgICAgICByZXR1cm4gYXdhaXQgdGhpcy5zZW5kSW1hZ2UoamlkLCBzcGVjLmltYWdlQnVmZmVyLCBmYWxsYmFja0NhcHRpb24sIHNwZWMuaW1hZ2VN
-aW1ldHlwZSB8fCAnaW1hZ2UvanBlZycsIG9wdHMpOwogICAgICB9IGNhdGNoIHsKICAgICAgICAvLyDZhtis2LHYqCDYp9mE2YbYtQogICAgICB9CiAgICB9
-CiAgICByZXR1cm4gdGhpcy5zZW5kVGV4dChqaWQsIGZhbGxiYWNrQ2FwdGlvbiB8fCBzcGVjLmJvZHkgfHwgJ9in2YTZgtin2KbZhdipJywgb3B0cyk7CiAg
-fQoKICBhc3luYyBzZW5kSW1hZ2UoamlkLCBidWZmZXIsIGNhcHRpb24gPSAnJywgbWltZXR5cGUgPSAnaW1hZ2UvcG5nJywgb3B0cyA9IHt9KSB7CiAgICB0
-cnkgewogICAgICByZXR1cm4gYXdhaXQgdGhpcy5zZW5kKGppZCwgeyBpbWFnZTogYnVmZmVyLCBjYXB0aW9uOiBzYW5pdGl6ZVRleHQoY2FwdGlvbiwgMTAw
-MCksIG1pbWV0eXBlIH0sIG9wdHMpOwogICAgfSBjYXRjaCAoZXJyKSB7CiAgICAgIHRoaXMubG9nZ2VyPy53YXJuPy4oeyBlcnI6IGVycj8ubWVzc2FnZSB9
-LCAn2YHYtNmEINil2LHYs9in2YQg2KfZhNi12YjYsdipJyk7CiAgICAgIHRocm93IGVycjsKICAgIH0KICB9CgogIGFzeW5jIHNlbmRWaWRlbyhqaWQsIGJ1
-ZmZlciwgY2FwdGlvbiA9ICcnLCBtaW1ldHlwZSA9ICd2aWRlby9tcDQnLCBvcHRzID0ge30pIHsKICAgIHRyeSB7CiAgICAgIHJldHVybiBhd2FpdCB0aGlz
-LnNlbmQoamlkLCB7IHZpZGVvOiBidWZmZXIsIGNhcHRpb246IHNhbml0aXplVGV4dChjYXB0aW9uLCAxMDAwKSwgbWltZXR5cGUgfSwgb3B0cyk7CiAgICB9
-IGNhdGNoIChlcnIpIHsKICAgICAgdGhpcy5sb2dnZXI/Lndhcm4/Lih7IGVycjogZXJyPy5tZXNzYWdlIH0sICfZgdi02YQg2KXYsdiz2KfZhCDYp9mE2YHZ
-itiv2YrZiCcpOwogICAgICB0aHJvdyBlcnI7CiAgICB9CiAgfQoKICBhc3luYyBzZW5kQXVkaW8oamlkLCBidWZmZXIsIG1pbWV0eXBlID0gJ2F1ZGlvL21w
-ZWcnLCBvcHRzID0ge30pIHsKICAgIC8vIDEuMTAuMTQ6IHB0dCDYp9iu2KrZitin2LHZiiAo2LHYs9in2YTYqSDYtdmI2KrZitipINio2K/ZhCDZhdmE2YEg
-2LXZiNiqKSDigJQg2YrZj9iz2KrYrtiv2YUg2LnZhtivINmB2KrYrSDCq9i52LHYtiDZhdix2Kkg2YjYp9it2K/YqcK7INin2YTYtdmI2KrZigogICAgY29u
-c3QgY29udGVudCA9IHsgYXVkaW86IGJ1ZmZlciwgbWltZXR5cGUsIC4uLihvcHRzLnB0dCA/IHsgcHR0OiB0cnVlIH0gOiB7fSkgfTsKICAgIHJldHVybiB0
-aGlzLnNlbmQoamlkLCBjb250ZW50LCBvcHRzKTsKICB9CgogIC8qKiDZitix2LPZhCDZhdmE2LXZgtmL2KcgKHdlYnApIOKAlCDZitmP2LPYqtiu2K/ZhSDZ
-gdmKINij2YjYp9mF2LEg2K3Zgdi4L9il2LHYs9in2YQg2KfZhNmF2YTYtdmC2KfYqiAqLwogIGFzeW5jIHNlbmRTdGlja2VyKGppZCwgYnVmZmVyLCBvcHRz
-ID0ge30pIHsKICAgIHJldHVybiB0aGlzLnNlbmQoamlkLCB7IHN0aWNrZXI6IGJ1ZmZlciwgbWltZXR5cGU6ICdpbWFnZS93ZWJwJyB9LCBvcHRzKTsKICB9
-CgogIC8qKiDZitix2LPZhCDYqNi32KfZgtipINis2YfYqSDYp9iq2LXYp9mEICh2Q2FyZCkg2KjYtdmK2LrYqSDYsdiz2KfZhNipIGNvbnRhY3RzICovCiAg
-YXN5bmMgc2VuZENvbnRhY3QoamlkLCBjb250YWN0ID0ge30sIG9wdHMgPSB7fSkgewogICAgY29uc3QgY29udGVudCA9IGJ1aWxkQ29udGFjdENvbnRlbnQo
-Y29udGFjdCk7CiAgICB0cnkgewogICAgICB0aGlzLl9yZW1lbWJlcihqaWQsIGDwn5GkINis2YfYqSDYp9iq2LXYp9mEOiAke2NvbnRlbnQuY29udGFjdHMu
-ZGlzcGxheU5hbWV9YCk7CiAgICAgIHJldHVybiBhd2FpdCB0aGlzLnNlbmQoamlkLCBjb250ZW50LCBvcHRzKTsKICAgIH0gY2F0Y2ggKGVycikgewogICAg
-ICB0aGlzLmxvZ2dlcj8ud2Fybj8uKHsgZXJyOiBlcnI/Lm1lc3NhZ2UgfSwgJ9mB2LTZhCDYpdix2LPYp9mEINis2YfYqSDYp9mE2KfYqti12KfZhNiMINmG
-2LHYrNi5INmE2YTZhti1Jyk7CiAgICAgIHJldHVybiB0aGlzLnNlbmRUZXh0KGppZCwgYPCfkaQgJHtjb250ZW50LmNvbnRhY3RzLmRpc3BsYXlOYW1lfVxu
-JHtjb250YWN0LnBob25lIHx8ICcnfWAudHJpbSgpLCBvcHRzKTsKICAgIH0KICB9CgogIGFzeW5jIHR5cGluZyhqaWQpIHsKICAgIHRyeSB7CiAgICAgIGF3
-YWl0IHRoaXMuc29jay5zZW5kUHJlc2VuY2VVcGRhdGUoJ2NvbXBvc2luZycsIGppZCk7CiAgICB9IGNhdGNoIHsKICAgICAgLy8g2LrZitixINit2LHYrAog
-ICAgfQogIH0KCiAgYXN5bmMgZGVsZXRlTWVzc2FnZShqaWQsIGtleSkgewogICAgdHJ5IHsKICAgICAgcmV0dXJuIHRoaXMuc2VuZChqaWQsIHsgZGVsZXRl
-OiBrZXkgfSk7CiAgICB9IGNhdGNoIChlcnIpIHsKICAgICAgdGhpcy5sb2dnZXI/Lndhcm4/Lih7IGVycjogZXJyPy5tZXNzYWdlIH0sICfZgdi02YQg2K3Y
-sNmBINin2YTYsdiz2KfZhNipJyk7CiAgICAgIHJldHVybiBudWxsOwogICAgfQogIH0KfQo=
+/**
+ * ملف: src/lib/outbound.js
+ * الوظيفة: طابور الإرسال الموحّد للبوت: يباعد الرسائل قليلًا، يعيد المحاولة،
+ *         ويرسل النص/الأزرار/القوائم/الصور/الصوت/الملصقات ويحذف الرسائل،
+ *         ويحتفظ بآخر نص لكل محادثة ليستخدمه أمر «.إعادة»، ويوفر بديلًا
+ *         نصيًا مزخرفًا إذا فشلت الأزرار أو القوائم التفاعلية.
+ *         إضافة 1.10.3: يتذكّر معرّفات الرسائل التي أرسلها البوت (ownIds) حتى
+ *         يعرف الرد على رسالة البوت نفسه يحتاج fromMe في مفتاح التنزيل.
+ */
+import { buildButtonsContent, buildListContent, buildInteractiveButtonsContent, buttonsToText, listToText } from './buttons.js';
+import { buildContactContent } from './contact.js';
+import { sanitizeText } from './safety.js';
+import { attachVerifiedContext, buildVerifiedQuote, normalizeUserJid, verifiedQuoteContext } from './verified-quote.js';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * طابور إرسال واحد: يباعد الرسائل قليلًا (مع عشوائية خفيفة) لتقليل مخاطر الحظر،
+ * ويحوّل الأزرار/القوائم إلى نص تلقائيًا لو رفضتها المكتبة أو العميل.
+ */
+export class Outbound {
+  constructor({ sock, logger, limits }) {
+    this.sock = sock;
+    this.logger = logger;
+    this.limits = limits;
+    this.chain = Promise.resolve();
+    this.lastSendAt = 0;
+    // آخر نص أُرسل في كل محادثة (يستخدمه أمر «.إعادة»)
+    this.lastTexts = new Map();
+    // معرّفات آخر الرسائل التي أرسلها البوت (لتمييز الرد على رسالة البوت نفسه)
+    this.ownIds = new Map();
+  }
+
+  _rememberOwnId(id) {
+    if (!id) return;
+    const key = String(id);
+    this.ownIds.set(key, Date.now());
+    while (this.ownIds.size > 300) {
+      this.ownIds.delete(this.ownIds.keys().next().value);
+    }
+  }
+
+  /** هل هذه الرسالة أرسلها البوت نفسه من هذه الجلسة؟ */
+  isOwnMessage(id) {
+    return Boolean(id && this.ownIds.has(String(id)));
+  }
+
+  _enqueue(task) {
+    this.chain = this.chain.then(task, task);
+    return this.chain;
+  }
+
+  async _pace() {
+    const gap = Math.max(0, this.limits.minSendIntervalMs || 0);
+    const jitter = gap > 0 ? Math.floor(Math.random() * Math.min(250, gap)) : 0;
+    const wait = Math.max(0, this.lastSendAt + gap + jitter - Date.now());
+    if (wait > 0) await sleep(wait);
+    this.lastSendAt = Date.now();
+  }
+
+  /** معرّف البوت نفسه (JID) ليكون هو صاحب الاقتباس المزوّخ في كل الرسائل */
+  _participantJid() {
+    return normalizeUserJid(this.sock?.user?.id || this.sock?.user?.jid) || '0@s.whatsapp.net';
+  }
+
+  async send(jid, content, opts = {}) {
+    return this._enqueue(async () => {
+      await this._pace();
+      let lastErr;
+      const sendOpts = {};
+      const mentioned = Array.isArray(opts.mentions) && opts.mentions.length ? [...opts.mentions] : null;
+      const isUtility = Boolean(content && typeof content === 'object' && ('delete' in content || 'react' in content));
+      let payload = content;
+      // الاقتباس المزوّخ «DAZAI VERIFIED» يُرفق مع كل ردود البوت (إلا إن طُلب تعطيله)
+      // ويكون داخل محتوى الرسالة نفسها (contextInfo) فلا يعتمد على نوع الرسالة:
+      // نص، صورة، فيديو، صوت، ملصق، جهة اتصال، أزرار، قائمة، رسالة تفاعلية.
+      if (opts.noVerify) {
+        if (opts.quoted) sendOpts.quoted = opts.quoted;
+      } else if (!isUtility) {
+        const now = Date.now();
+        const contextInfo = verifiedQuoteContext(now, this._participantJid());
+        if (mentioned) contextInfo.mentionedJid = mentioned;
+        payload = attachVerifiedContext(content, contextInfo);
+        sendOpts.quoted = buildVerifiedQuote(now);
+      }
+      if (mentioned) sendOpts.mentions = mentioned;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const res = await this.sock.sendMessage(jid, payload, Object.keys(sendOpts).length ? sendOpts : undefined);
+          if (res?.key?.id) this._rememberOwnId(res.key.id);
+          return res;
+        } catch (err) {
+          lastErr = err;
+          if (attempt === 0) await sleep(400);
+        }
+      }
+      throw lastErr;
+    });
+  }
+
+  /** آخر نص أرسله البوت في هذه المحادثة (لأمر «.إعادة») */
+  getLastText(jid) {
+    return this.lastTexts.get(jid) || '';
+  }
+
+  _remember(jid, text) {
+    const body = String(text ?? '').trim();
+    if (body) this.lastTexts.set(jid, body);
+  }
+
+  async sendText(jid, text, opts = {}) {
+    const body = sanitizeText(text, this.limits.maxMessageLength);
+    if (!body) return null;
+    this._remember(jid, body);
+    return this.send(jid, { text: body }, opts);
+  }
+
+  async sendButtons(jid, spec, opts = {}) {
+    const content = buildButtonsContent(spec);
+    try {
+      const res = await this.send(jid, content, opts);
+      this._remember(jid, spec.body);
+      return res;
+    } catch (err) {
+      this.logger?.warn?.({ err: err?.message }, 'فشل إرسال الأزرار، نرجع للنص');
+      return this.sendText(jid, buttonsToText(spec), opts);
+    }
+  }
+
+  async sendList(jid, spec, opts = {}) {
+    const content = buildListContent(spec);
+    try {
+      const res = await this.send(jid, content, opts);
+      this._remember(jid, spec.body);
+      return res;
+    } catch (err) {
+      this.logger?.warn?.({ err: err?.message }, 'فشل إرسال القائمة، نرجع للنص');
+      return this.sendText(jid, listToText(spec), opts);
+    }
+  }
+
+  /**
+   * قائمة تفاعلية ببديل نصي مخصص (قائمة الأوامر الكاملة مثلًا).
+   * لو فشل الإرسال التفاعلي نرسل النص المخصص بدلًا من نص القائمة المختصر.
+   */
+  async sendListSafe(jid, spec, fallbackText, opts = {}) {
+    const content = buildListContent(spec);
+    try {
+      const res = await this.send(jid, content, opts);
+      this._remember(jid, spec.body);
+      return res;
+    } catch (err) {
+      this.logger?.warn?.({ err: err?.message }, 'فشل إرسال القائمة، نرجع للنص الكامل');
+      // البديل قد يكون عدة رسائل (قائمة الأوامر الكاملة) أو نصًا واحدًا
+      const parts = Array.isArray(fallbackText) ? fallbackText : [fallbackText || listToText(spec)];
+      let last = null;
+      for (const part of parts) {
+        if (!String(part ?? '').trim()) continue;
+        last = await this.sendText(jid, part, opts);
+      }
+      return last;
+    }
+  }
+
+  /**
+   * قائمة رئيسية برسالة واحدة: صورة + نص + أزرار تفاعلية.
+   * لو فشل الإرسال التفاعلي نرسل صورة واحدة بكابشن مختصر (بلا رسالة ثانية).
+   */
+  async sendMenuInteractive(jid, spec, opts = {}) {
+    const fallbackCaption = String(spec.fallbackCaption || spec.body || '').trim();
+    let content = null;
+    try {
+      content = buildInteractiveButtonsContent({
+        image: spec.imageBuffer || null,
+        imageUrl: spec.imageUrl || null,
+        body: spec.body,
+        footer: spec.footer,
+        buttons: spec.buttons
+      });
+    } catch (err) {
+      this.logger?.warn?.({ err: err?.message }, 'فشل بناء القائمة التفاعلية');
+    }
+    if (content) {
+      try {
+        const res = await this.send(jid, content, opts);
+        this._remember(jid, spec.body);
+        return res;
+      } catch (err) {
+        this.logger?.warn?.({ err: err?.message }, 'فشل إرسال القائمة التفاعلية، نرسل صورة واحدة');
+      }
+    }
+    if (spec.imageBuffer) {
+      try {
+        return await this.sendImage(jid, spec.imageBuffer, fallbackCaption, spec.imageMimetype || 'image/jpeg', opts);
+      } catch {
+        // نجرب النص
+      }
+    }
+    return this.sendText(jid, fallbackCaption || spec.body || 'القائمة', opts);
+  }
+
+  async sendImage(jid, buffer, caption = '', mimetype = 'image/png', opts = {}) {
+    try {
+      return await this.send(jid, { image: buffer, caption: sanitizeText(caption, 1000), mimetype }, opts);
+    } catch (err) {
+      this.logger?.warn?.({ err: err?.message }, 'فشل إرسال الصورة');
+      throw err;
+    }
+  }
+
+  async sendVideo(jid, buffer, caption = '', mimetype = 'video/mp4', opts = {}) {
+    try {
+      return await this.send(jid, { video: buffer, caption: sanitizeText(caption, 1000), mimetype }, opts);
+    } catch (err) {
+      this.logger?.warn?.({ err: err?.message }, 'فشل إرسال الفيديو');
+      throw err;
+    }
+  }
+
+  async sendAudio(jid, buffer, mimetype = 'audio/mpeg', opts = {}) {
+    // 1.10.14: ptt اختياري (رسالة صوتية بدل ملف صوت) — يُستخدم عند فتح «عرض مرة واحدة» الصوتي
+    const content = { audio: buffer, mimetype, ...(opts.ptt ? { ptt: true } : {}) };
+    return this.send(jid, content, opts);
+  }
+
+  /** يرسل ملصقًا (webp) — يُستخدم في أوامر حفظ/إرسال الملصقات */
+  async sendSticker(jid, buffer, opts = {}) {
+    return this.send(jid, { sticker: buffer, mimetype: 'image/webp' }, opts);
+  }
+
+  /** يرسل بطاقة جهة اتصال (vCard) بصيغة رسالة contacts */
+  async sendContact(jid, contact = {}, opts = {}) {
+    const content = buildContactContent(contact);
+    try {
+      this._remember(jid, `👤 جهة اتصال: ${content.contacts.displayName}`);
+      return await this.send(jid, content, opts);
+    } catch (err) {
+      this.logger?.warn?.({ err: err?.message }, 'فشل إرسال جهة الاتصال، نرجع للنص');
+      return this.sendText(jid, `👤 ${content.contacts.displayName}\n${contact.phone || ''}`.trim(), opts);
+    }
+  }
+
+  async typing(jid) {
+    try {
+      await this.sock.sendPresenceUpdate('composing', jid);
+    } catch {
+      // غير حرج
+    }
+  }
+
+  async deleteMessage(jid, key) {
+    try {
+      return this.send(jid, { delete: key });
+    } catch (err) {
+      this.logger?.warn?.({ err: err?.message }, 'فشل حذف الرسالة');
+      return null;
+    }
+  }
+}
