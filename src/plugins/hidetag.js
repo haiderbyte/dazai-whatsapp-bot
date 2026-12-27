@@ -1,0 +1,103 @@
+/**
+ * ملف: src/plugins/hidetag.js
+ * الوظيفة: أمر «.مخفي» (1.10.15) — منشن مخفي لكل أعضاء المجموعة عبر
+ *         generateWAMessageFromContent + relayMessage مع mentions = p.id
+ *         واقتباس DAZAI VERIFIED، ومع الرد على صورة/فيديو يرسل الوسائط بالكابشن.
+ */
+import { downloadMediaMessage, generateWAMessageFromContent } from '../lib/baileys.js';
+import { verifiedQuoteContext } from '../lib/verified-quote.js';
+import { openQuotedWithBaileys } from './images.js';
+
+const adminGuard = { groupOnly: true, adminOnly: true };
+
+/**
+ * يبني محتوى رسالة «المنشن المخفي» (extendedTextMessage) مع mentionedJid
+ * لكل المشاركين واقتباس DAZAI VERIFIED — يُرسل عبر relayMessage.
+ */
+export function buildHidetagMessage(text, participants = [], now = Date.now()) {
+  return {
+    extendedTextMessage: {
+      text: String(text ?? ''),
+      contextInfo: {
+        mentionedJid: [...participants],
+        ...verifiedQuoteContext(now)
+      }
+    }
+  };
+}
+
+export const hideTagCommand = {
+    id: 'hideTag',
+    name: 'مخفي',
+    aliases: ['همسه', 'منشن_مخفي', 'مخفي', 'اخفاء', 'hidetag'],
+    category: 'admin',
+    description: 'رسالة بمنشن مخفي لكل الأعضاء',
+    usage: '.همسه تنبيه خفي',
+    ...adminGuard,
+    async run(ctx) {
+      // 1.10.15: كود المالك — hidetag عبر generateWAMessageFromContent + relayMessage
+      // مع mentions = participants.map(p => p.id) واقتباس DAZAI VERIFIED.
+      const participants = (ctx.metadata?.participants || [])
+        .map((p) => (typeof p === 'string' ? p : p?.id))
+        .filter(Boolean)
+        .map(String);
+      if (!participants.length) return ctx.reply('ما لقيت أعضاء المجموعة.');
+      const hiddenText = (ctx.rest || '').trim();
+      const quotedSource = ctx.quotedRaw || ctx.quoted || null;
+
+      if (quotedSource) {
+        try {
+          const opened = await openQuotedWithBaileys({
+            quotedRaw: quotedSource,
+            jid: ctx.jid,
+            stanzaId: ctx.quotedId,
+            participant: ctx.quotedParticipant,
+            updateMedia:
+              typeof ctx.sock?.updateMediaMessage === 'function'
+                ? ctx.sock.updateMediaMessage.bind(ctx.sock)
+                : null,
+            downloadMedia:
+              typeof ctx.runtime?.viewOnceVault?.downloadMedia === 'function'
+                ? ctx.runtime.viewOnceVault.downloadMedia
+                : downloadMediaMessage,
+            logger: ctx.logger
+          });
+          if (opened?.buffer && (opened.kind === 'image' || opened.kind === 'video')) {
+            const caption = hiddenText || opened.caption || '📢 نداء لجميع أعضاء المجموعة';
+            const mediaKey = opened.kind === 'image' ? 'image' : 'video';
+            const mimetype = opened.mimetype || (opened.kind === 'image' ? 'image/jpeg' : 'video/mp4');
+            await ctx.outbound.send(
+              ctx.jid,
+              { [mediaKey]: opened.buffer, caption, mimetype },
+              { quoted: ctx.msg, mentions: participants }
+            );
+            return null;
+          }
+        } catch (err) {
+          ctx.logger?.debug?.({ err: err?.message }, 'تعذّر تنزيل وسائط الاقتباس للمخفي');
+        }
+      }
+
+      const quotedText =
+        typeof ctx.quoted === 'object' && ctx.quoted
+          ? ctx.quoted.conversation ||
+            ctx.quoted.extendedTextMessage?.text ||
+            ctx.quoted.imageMessage?.caption ||
+            ctx.quoted.videoMessage?.caption ||
+            ''
+          : '';
+      const note = hiddenText || String(quotedText || '').trim() || '📢 نداء لجميع أعضاء المجموعة';
+      const content = buildHidetagMessage(note, participants);
+      const relay = ctx.sock?.relayMessage;
+      if (typeof relay === 'function') {
+        const built =
+          typeof generateWAMessageFromContent === 'function'
+            ? generateWAMessageFromContent(ctx.jid, content, { userJid: ctx.botJid || ctx.sock?.user?.id })
+            : { message: content, key: { id: `DAZAI-HIDE-${Date.now()}` } };
+        await relay(ctx.jid, built.message, { messageId: built.key?.id });
+        return null;
+      }
+      // احتياطي إن لم يتوفر relayMessage: رسالة عادية مع mentions مخفية
+      return ctx.reply(note, { mentions: participants });
+    }
+};
