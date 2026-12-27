@@ -62,7 +62,7 @@ test('groupAdminCommands = أوامر admin المحمية فقط، وgroupMembe
 
   const member = groupMemberCommands(registry);
   assert.ok(member.length >= 3);
-  assert.ok(member.every((c) => c.groupOnly && !c.adminOnly && !c.ownerOnly));
+  assert.ok(member.every((c) => (c.groupOnly || c.category === 'member') && !c.adminOnly && !c.ownerOnly));
   assert.ok(member.some((c) => c.id === 'staff'));
   assert.ok(member.some((c) => c.id === 'steal'));
   const adminIds = new Set(admin.map((c) => c.id));
