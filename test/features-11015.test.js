@@ -68,7 +68,7 @@ test('1.10.15: .بروفايل يعرض الاسم والعمر والرقم و�
     jid: 'g@g.us',
     groupId: 'g@g.us',
     sender: '967711111111@s.whatsapp.net',
-    mentions: ['967722222222@s.wha|sapp.net'],
+    mentions: ['967722222222@s.whatsapp.net'],
     quotedSender: null,
     quotedParticipant: null,
     isOwner: false,
@@ -360,7 +360,7 @@ test('1.10.15: .لرابط يرفع إلى catbox.moe ويعرض الرابط و
   assert.ok(joined.includes(formatBytes(10)));
 });
 
-test('1.10.15: .مخفي عبر relayMessage مع mentions واقتباس DAZAI VERIFIED', async () => {
+test('1.10.15: .مخفي عبر relayMessage مع mentions واقتباس getVerified', async () => {
   const cmd = hideTagCommand;
   const relayed = [];
   const ctx = {
@@ -388,6 +388,8 @@ test('1.10.15: .مخفي عبر relayMessage مع mentions واقتباس DAZAI 
   assert.equal(msg.text, 'تنبيه سري');
   assert.deepEqual(msg.contextInfo.mentionedJid, ['111@lid', '222@lid']);
   assert.equal(msg.contextInfo.quotedMessage.locationMessage.name, '𝐃𝐀𝐙𝐀𝐈 $');
+  assert.ok(msg.contextInfo.quotedMessage.locationMessage.vcard.includes('𝐃𝐀𝐙𝐀𝐈 𝐁𝐎𝐓'));
+  assert.equal(msg.contextInfo.participant, '0@s.whatsapp.net');
   const direct = buildHidetagMessage('س', ['1@lid'], 5);
   assert.equal(direct.extendedTextMessage.contextInfo.stanzaId, 'DAZAI_VERIFIED_5');
 });
@@ -440,7 +442,7 @@ test('1.10.15: .نشر يرسل بدفعات 100 مع منشن مخفي وتقا
         sent.push({ jid, content, opts });
         return { key: { id: 'x' } };
       },
-       sendText: async (jid, text) => progress.push({ jid, text })
+      sendText: async (jid, text) => progress.push({ jid, text })
     },
     panel: async (title, lines) => panels.push({ title, lines }),
     reply: async () => {}
@@ -448,7 +450,7 @@ test('1.10.15: .نشر يرسل بدفعات 100 مع منشن مخفي وتقا
   const targets = await collectBroadcastTargets(ctx);
   assert.equal(targets.length, 3);
   const cmd = broadcastCommands[0];
-  await\n cmd.run(ctx);
+  await cmd.run(ctx);
   assert.equal(sent.length, 3);
   const groupSent = sent.find((s) => s.jid === 'g1@g.us');
   assert.ok(groupSent.content.text.includes('رسالة مهمة'));
