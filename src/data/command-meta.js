@@ -149,7 +149,6 @@ export const COMMAND_EMOJIS = {
   dua: '🤲',
   decide: '🎯',
   // مالك
-  cleanup: '🧹',
   developer: '👑',
   devCommands: '👑',
   personality: '🎭',
@@ -180,11 +179,12 @@ export const CATEGORY_EMOJIS = {
   tools: '🧰',
   stickers: '🖼️',
   admin: '🛡️',
+  member: '👥',
   owner: '👑'
 };
 
 /** ترتيب عرض الأقسام في قائمة الأوامر الكاملة */
-export const CATEGORY_ORDER = ['general', 'economy', 'shop', 'fun', 'ai', 'tools', 'stickers', 'admin', 'owner'];
+export const CATEGORY_ORDER = ['general', 'economy', 'shop', 'fun', 'member', 'ai', 'tools', 'stickers', 'admin', 'owner'];
 
 /** إيموجي أمر معيّن أو إيموجي قسمه */
 export function emojiForCommand(cmd) {
