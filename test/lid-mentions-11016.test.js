@@ -1,0 +1,375 @@
+/**
+ * ملف: test/lid-mentions-11016.test.js
+ * اختبارات 1.10.16: تحويل @lid إلى رقم الهاتف عبر خريطة Baileys (lid-resolver)
+ * في .منشن و.مخفي و.معلومات_المجموعه، مع ذاكرة مؤقتة وعدم كسر الفشل،
+ * وتشغيل npm install تلقائيًا في .تحديث، ورسالة .ملصق التي تذكر npm install.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildRegistry } from '../src/commands/index.js';
+import { tagAllCommand, groupMentionTargets } from '../src/plugins/tagall.js';
+import { groupInfoCommand } from '../src/plugins/groupinfo.js';
+import { hideTagCommand } from '../src/plugins/hidetag.js';
+import { updateCommand, runNpmInstall } from '../src/plugins/update.js';
+import { stickerCommands } from '../src/plugins/stickers.js';
+import {
+  normalizePnJid,
+  resolveLidsToPns,
+  resolveLidToPn,
+  clearLidCache,
+  lidCacheSize,
+  rememberLidMapping
+} from '../src/lib/lid-resolver.js';
+
+const LID_GROUP = {
+  subject: 'مجموعة LID',
+  participants: [
+    { id: '159266497376496@lid', admin: 'superadmin' },
+    { id: '174561094053905@lid', admin: 'admin' },
+    { id: '999999999999999@lid' }
+  ]
+};
+
+const PN_BY_LID = {
+  '159266497376496@lid': '967711111111:0@s.whatsapp.net',
+  '174561094053905@lid': '967722222222@s.whatsapp.net',
+  '999999999999999@lid': '967733333333@s.whatsapp.net'
+};
+
+function mockSock(map = PN_BY_LID, { fail = [] } = {}) {
+  const calls = [];
+  return {
+    calls,
+    sock: {
+      signalRepository: {
+        lidMapping: {
+          async getPNForLID(lid) {
+            calls.push(lid);
+            if (fail.includes(lid)) throw new Error('boom');
+            return map[lid] || null;
+          }
+        }
+      }
+    }
+  };
+}
+
+const makeCtx = ({ metadata, rest = '', sock = null, extra = {} }) => {
+  const sends = [];
+  const panels = [];
+  return {
+    sends,
+    panels,
+    ctx: {
+      jid: 'g@g.us',
+      sender: '967711111111@s.whatsapp.net',
+      isOwner: true,
+      isGroup: true,
+      isAdmin: true,
+      metadata,
+      sock,
+      rest,
+      args: rest ? rest.split(/\s+/) : [],
+      cfg: { version: '1.10.16' },
+      reply: async (body, opts = {}) => sends.push({ body, opts }),
+      panel: async (title, lines, opts = {}) => panels.push({ title, lines, opts }),
+      outbound: {
+        sendText: async (jid, body, opts = {}) => sends.push({ jid, body, opts })
+      },
+      ...extra
+    }
+  };
+};
+
+test('1.10.16: الأوامر مسجّلة وتتجاوز النسخ القديمة في السجل', () => {
+  const reg = buildRegistry();
+  assert.equal(reg.findByName('منشن').id, 'tagAll');
+  assert.equal(reg.findById('tagAll'), tagAllCommand);
+  assert.equal(reg.findById('groupInfo'), groupInfoCommand);
+  assert.equal(reg.findById('hideTag'), hideTagCommand);
+  assert.equal(reg.findById('update'), updateCommand);
+  assert.match(reg.findById('update').description, /GitHub/);
+  // أمر .منشن ما زال للمشرفين/المجموعات
+  assert.equal(reg.findById('tagAll').adminOnly, true);
+  assert.equal(reg.findById('tagAll').groupOnly, true);
+});
+
+test('normalizePnJid يطبّع لاحقة الجهاز ويقبل الكائنات ويرفض غير الأرقام', () => {
+  assert.equal(normalizePnJid('967711111111:0@s.whatsapp.net'), '967711111111@s.whatsapp.net');
+  assert.equal(normalizePnJid('967711111111@s.whatsapp.net'), '967711111111@s.whatsapp.net');
+  assert.equal(normalizePnJid({ pn: '967722222222:3@s.whatsapp.net' }), '967722222222@s.whatsapp.net');
+  assert.equal(normalizePnJid(''), null);
+  assert.equal(normalizePnJid('abc@s.whatsapp.net'), null);
+});
+
+test('lid-resolver يحوّل ويستفيد من الذاكرة المؤقتة ولا يعيد الاستعلام', async () => {
+  clearLidCache();
+  const { sock, calls } = mockSock();
+  const first = await resolveLidsToPns(['159266497376496@lid', '174561094053905@lid'], sock);
+  assert.equal(first.get('159266497376496@lid'), '967711111111@s.whatsapp.net');
+  assert.equal(first.get('174561094053905@lid'), '967722222222@s.whatsapp.net');
+  assert.equal(calls.length, 2);
+  const again = await resolveLidToPn('159266497376496@lid', sock);
+  assert.equal(again, '967711111111@s.whatsapp.net');
+  assert.equal(calls.length, 2, 'الاستعلام الثاني من الذاكرة المؤقتة');
+  assert.ok(lidCacheSize() >= 2);
+  rememberLidMapping('888888888888888@lid', '967788888888:0@s.whatsapp.net');
+  assert.equal(await resolveLidToPn('888888888888888@lid', null), '967788888888@s.whatsapp.net');
+});
+
+test('lid-resolver يستخدم getPNsForLIDs الدفعية أولًا إن توفرت', async () => {
+  clearLidCache();
+  let batchCalls = 0;
+  let singleCalls = 0;
+  const sock = {
+    signalRepository: {
+      lidMapping: {
+        async getPNsForLIDs(lids) {
+          batchCalls += 1;
+          return lids.map((lid) => ({ lid, pn: '967700000001:0@s.whatsapp.net' }));
+        },
+        async getPNForLID() {
+          singleCalls += 1;
+          return null;
+        }
+      }
+    }
+  };
+  const map = await resolveLidsToPns(['111111111111111@lid', '222222222222222@lid'], sock);
+  assert.equal(batchCalls, 1);
+  assert.equal(singleCalls, 0);
+  assert.equal(map.get('111111111111111@lid'), '967700000001@s.whatsapp.net');
+});
+
+test('.منشن يحوّل @lid إلى أرقام هواتف فيعرض واتساب الأسماء بدل LID خام', async () => {
+  clearLidCache();
+  const { sock } = mockSock();
+  const { ctx, sends } = makeCtx({ metadata: LID_GROUP, rest: 'اجتماع الليلة', sock });
+  await tagAllCommand.run(ctx);
+  assert.equal(sends.length, 1);
+  const { body, opts } = sends[0];
+  assert.ok(body.includes('اجتماع الليلة'));
+  assert.ok(body.includes('@967711111111'));
+  assert.ok(body.includes('@967722222222'));
+  assert.ok(body.includes('@967733333333'));
+  assert.ok(!body.includes('159266497376496'), 'ما يطبع رقم LID خام');
+  assert.deepEqual(opts.mentions, [
+    '967711111111@s.whatsapp.net',
+    '967722222222@s.whatsapp.net',
+    '967733333333@s.whatsapp.net'
+  ]);
+  for (const jid of opts.mentions) assert.ok(body.includes(`@${jid.split('@')[0]}`));
+});
+
+test('.منشن يفضّل participant.phoneNumber الجاهز ولا يستدعي الخريطة له', async () => {
+  clearLidCache();
+  const { sock, calls } = mockSock();
+  const meta = {
+    participants: [
+      { id: '555555555555555@lid', phoneNumber: '967755555555@s.whatsapp.net' },
+      { id: '666666666666666@lid' }
+    ]
+  };
+  const { ctx, sends } = makeCtx({ metadata: meta, sock });
+  await tagAllCommand.run(ctx);
+  assert.equal(calls.length, 1, 'يستعلم فقط عن العضو بلا رقم');
+  assert.equal(calls[0], '666666666666666@lid');
+  assert.ok(sends[0].body.includes('@967755555555'));
+});
+
+test('.منشن: أي فشل في التحويل يبقي معرّف LID الأصلي', async () => {
+  clearLidCache();
+  const { sock } = mockSock(PN_BY_LID, { fail: ['159266497376496@lid'] });
+  const { ctx, sends } = makeCtx({ metadata: LID_GROUP, sock });
+  await tagAllCommand.run(ctx);
+  const { body, opts } = sends[0];
+  assert.ok(body.includes('@159266497376496'));
+  assert.ok(opts.mentions.includes('159266497376496@lid'));
+  assert.ok(body.includes('@967722222222'));
+  assert.ok(opts.mentions.includes('967722222222@s.whatsapp.net'));
+});
+
+test('.منشن بلا اتصال/خريطة يعمل كما هو (LID أصلي)', async () => {
+  clearLidCache();
+  const { ctx, sends } = makeCtx({ metadata: { participants: ['444444444444444@lid'] } });
+  await tagAllCommand.run(ctx);
+  assert.deepEqual(sends[0].opts.mentions, ['444444444444444@lid']);
+  assert.ok(sends[0].body.includes('@444444444444444'));
+});
+
+test('.منشن مع مجموعة كبيرة يقسّم الإشارات لدفعات (40 في الرسالة)', async () => {
+  clearLidCache();
+  const big = {
+    participants: Array.from({ length: 45 }, (_, i) => ({
+      id: `${100000000000000 + i}@lid`,
+      phoneNumber: `9677${String(i).padStart(8, '0')}@s.whatsapp.net`
+    }))
+  };
+  const { ctx, sends } = makeCtx({ metadata: big, rest: 'تنبيه' });
+  await tagAllCommand.run(ctx);
+  assert.equal(sends.length, 2);
+  assert.equal(sends[0].opts.mentions.length, 40);
+  assert.equal(sends[1].opts.mentions.length, 5);
+  assert.ok(sends[1].body.includes('(2/2)'));
+});
+
+test('.مخفي (hidetag) يستخدم أرقام الهواتف المحوّلة في mentions', async () => {
+  clearLidCache();
+  const { sock } = mockSock();
+  const { ctx, sends } = makeCtx({ metadata: LID_GROUP, rest: 'تنبيه سري', sock });
+  await hideTagCommand.run(ctx);
+  assert.equal(sends.length, 1);
+  assert.deepEqual(sends[0].opts.mentions, [
+    '967711111111@s.whatsapp.net',
+    '967722222222@s.whatsapp.net',
+    '967733333333@s.whatsapp.net'
+  ]);
+});
+
+test('.معلومات_المجموعه يعرض مشرفي @lid بأرقامهم المحوّلة، وغير المحوّل يبقى اسمه', async () => {
+  clearLidCache();
+  const { sock } = mockSock(PN_BY_LID, { fail: ['174561094053905@lid'] });
+  const meta = {
+    subject: 'مجموعة',
+    participants: [
+      { id: '159266497376496@lid', admin: 'superadmin' },
+      { id: '174561094053905@lid', notify: 'مشرف بلا رقم', admin: 'admin' }
+    ]
+  };
+  const { ctx, sends } = makeCtx({ metadata: meta, sock });
+  await groupInfoCommand.run(ctx);
+  const { body, opts } = sends[0];
+  assert.ok(body.includes('@967711111111'));
+  assert.ok(body.includes('مشرف بلا رقم'));
+  assert.ok(!body.includes('159266497376496'));
+  assert.ok(opts.mentions.includes('967711111111@s.whatsapp.net'));
+});
+
+test('.معلومات_المجموعه يرسل صورة المجموعة إن وُجدت', async () => {
+  clearLidCache();
+  const sent = [];
+  const { ctx } = makeCtx({
+    metadata: LID_GROUP,
+    extra: {
+      groupPictureUrl: async () => 'https://example.test/group.jpg',
+      outbound: {
+        send: async (jid, content, opts) => sent.push({ jid, content, opts }),
+        sendText: async () => {}
+      }
+    }
+  });
+  await groupInfoCommand.run(ctx);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].content.image.url, 'https://example.test/group.jpg');
+  assert.ok(sent[0].content.caption.includes('معلومات المجموعة'));
+});
+
+test('groupMentionTargets يمنع التكرار ويرجع مشاركًا واحدًا لنفس الشخص', async () => {
+  clearLidCache();
+  const meta = {
+    participants: [
+      { id: '555@lid', phoneNumber: '967755555555@s.whatsapp.net' },
+      { id: '555@lid' }
+    ]
+  };
+  const list = await groupMentionTargets(meta, null);
+  assert.equal(list.length, 1);
+  assert.equal(list[0].jid, '967755555555@s.whatsapp.net');
+});
+
+test('.تحديث يشغّل npm install تلقائيًا قبل جدولة إعادة التشغيل', async () => {
+  let installCalled = 0;
+  let scheduled = false;
+  const { ctx, panels } = makeCtx({
+    metadata: null,
+    extra: {
+      fetch: async () => ({
+        ok: true,
+        json: async () => [
+          {
+            sha: 'abcdef1234567890',
+            html_url: 'https://github.com/haiderbyte/dazai-whatsapp-bot/commit/abcdef1',
+            commit: { message: 'v1.10.16: إصلاح المنشن', author: { date: '2026-12-27T05:30:00Z' } }
+          }
+        ]
+      }),
+      installDeps: async () => {
+        installCalled += 1;
+        return { ok: true, status: 0, error: '' };
+      },
+      scheduleRestart: () => {
+        scheduled = true;
+      }
+    }
+  });
+  await updateCommand.run(ctx);
+  assert.equal(installCalled, 1, 'npm install اتشغّل قبل إعادة التشغيل');
+  assert.equal(scheduled, true);
+  assert.equal(panels.length, 1);
+  const text = panels[0].lines.join('\n');
+  assert.ok(text.includes('npm install'));
+  assert.ok(text.includes('1.10.16'));
+});
+
+test('.تحديث يخبر بتعذّر تثبيت الحزم ويستمر بإعادة التشغيل', async () => {
+  let scheduled = false;
+  const { ctx, panels } = makeCtx({
+    metadata: null,
+    extra: {
+      fetch: async () => ({
+        ok: true,
+        json: async () => [{ sha: 'abc1234', commit: { message: 'x' } }]
+      }),
+      installDeps: async () => ({ ok: false, status: 1, error: 'network' }),
+      scheduleRestart: () => {
+        scheduled = true;
+      }
+    }
+  });
+  await updateCommand.run(ctx);
+  assert.ok(panels[0].lines.join('\n').includes('npm install يدويًا'));
+  assert.equal(scheduled, true);
+});
+
+test('runNpmInstall يشغّل npm install ويرجع ok حسب رمز الخروج', () => {
+  const calls = [];
+  const ok = runNpmInstall('/tmp/x', {
+    exec: (cmd, args, opts) => {
+      calls.push({ cmd, args, opts });
+      return { status: 0, stderr: '' };
+    }
+  });
+  assert.equal(ok.ok, true);
+  assert.equal(calls[0].cmd, 'npm');
+  assert.equal(calls[0].args[0], 'install');
+  assert.equal(calls[0].opts.cwd, '/tmp/x');
+  const bad = runNpmInstall('/tmp/x', { exec: () => ({ status: 1, stderr: 'network error' }) });
+  assert.equal(bad.ok, false);
+  const threw = runNpmInstall('/tmp/x', {
+    exec: () => {
+      throw new Error('npm not found');
+    }
+  });
+  assert.equal(threw.ok, false);
+  assert.ok(threw.error.includes('npm not found'));
+});
+
+test('رسالة فشل .ملصق تذكر npm install عند غياب المكتبة', async () => {
+  const cmd = stickerCommands.find((c) => c.id === 'sticker');
+  const { ctx, sends } = makeCtx({
+    metadata: null,
+    extra: {
+      quoted: { imageMessage: { mimetype: 'image/jpeg' } },
+      downloadMedia: async () => ({ buffer: Buffer.from('img'), tooBig: false }),
+      sendSticker: async () => {},
+      stickerLibraryLoader: async () => {
+        const e = new Error("Cannot find package 'wa-sticker-formatter' imported from /app/src/plugins/stickers.js");
+        e.code = 'ERR_MODULE_NOT_FOUND';
+        throw e;
+      }
+    }
+  });
+  await cmd.run(ctx);
+  assert.equal(sends.length, 1);
+  assert.ok(sends[0].body.includes('npm install'));
+});
