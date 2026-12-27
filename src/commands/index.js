@@ -16,6 +16,10 @@
  * ملاحظة 1.10.10: بحث الصور «.صور» في src/plugins/image-search.js.
  * ملاحظة 1.10.11: أوامر Stellar القصيرة (برات، دمج، سكرين، كلم، غنا، ستكر،
  *               كيو) في src/plugins/stellar-media.js.
+ * ملاحظة 1.10.23: أوامر الأعضاء الجديدة (حب، توافق، نسبة، رقم، حروف، برج،
+ *               جدول، عداد، اذكار، نصيحه، لو_خيروك، كذبه، صحيح، تكرار،
+ *               مثل، معلومه، عضو، نشاطي، توب، ستريك، شارات، دعاء، قرار)
+ *               في src/plugins/member.js.
  */
 
 import { normalizeArabic } from '../lib/text.js';
@@ -50,6 +54,7 @@ import { hideTagCommand } from '../plugins/hidetag.js';
 import { tagAllCommand } from '../plugins/tagall.js';
 import { groupInfoCommand } from '../plugins/groupinfo.js';
 import { updateCommand } from '../plugins/update.js';
+import { memberCommands } from '../plugins/member.js';
 
 /**
  * يبني السجل من كل الأوامر (مع إمكانية تمرير أوامر إضافية للاختبارات).
@@ -111,6 +116,7 @@ export function buildRegistry(extraCommands = []) {
     ...uploadCommands,
     ...muteCommands,
     ...broadcastCommands,
+    ...memberCommands,
     ...extraCommands
   ];
   const byName = new Map();

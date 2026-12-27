@@ -260,6 +260,46 @@ export function isBotAdmin(metadata, botJid) {
   return isGroupAdmin(metadata, ids);
 }
 
+/** هل المعرّف هدفه البوت نفسه؟ (مقارنة مع sock.user والمعرّفات المسجّلة) */
+export function isBotSelf(target, user = null) {
+  if (!target) return false;
+  const botIds = [...botIdentifiers(user || {}), ...activeBotIds].filter(Boolean);
+  if (!botIds.length) return false;
+  return anySameUser(botIdentifiers(target), botIds);
+}
+
+/**
+ * حماية البوت من الطرد والتنزيل (1.10.23):
+ * نلفّ sock.groupParticipantsUpdate بحيث لا يمكن لأي مسار كود طرد البوت
+ * (remove) أو تنزيله من الإشراف (demote)؛ إذا كان البوت هو الهدف الوحيد
+ * لا نستدعي واتساب أصلًا، وإذا كان مع غيره نستثنيه ونكمل للآخرين.
+ */
+export function protectBotFromGroupUpdates(sock, logger = null) {
+  if (!sock || typeof sock.groupParticipantsUpdate !== 'function' || sock.__botShielded) return sock;
+  const original = sock.groupParticipantsUpdate.bind(sock);
+  sock.groupParticipantsUpdate = async (jid, participants = [], action) => {
+    if (action === 'remove' || action === 'demote') {
+      const list = Array.isArray(participants) ? participants : [participants];
+      const safe = list.filter((p) => {
+        if (isBotSelf(p, sock?.user || null)) {
+          logger?.warn?.({ jid, action }, 'حماية البوت: تم تجاهل محاولة طرد/تنزيل البوت');
+          return false;
+        }
+        return true;
+      });
+      if (!safe.length) return [];
+      return original(jid, safe, action);
+    }
+    return original(jid, participants, action);
+  };
+  try {
+    sock.__botShielded = true;
+  } catch {
+    // الكائن مغلق — نكمل، اللففة أُضيفت أصلًا
+  }
+  return sock;
+}
+
 /**
  * هل يملك المرسل صلاحية أمر إداري؟
  * المالك دائمًا. وإذا كان ownerOnlyGroupAdmin مفعّلًا (الافتراضي) فلا أحد غيره،
