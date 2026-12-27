@@ -8,7 +8,7 @@ import * as baileys from './lib/baileys.js';
 import { parseCommand, normalizeArabic, extractTargetJid, jidUser } from './lib/text.js';
 import { matchPlainIntent } from './lib/plain-intents.js';
 import { extractMessageText, containsLink, sanitizeText, LruCache } from './lib/safety.js';
-import { matchOwner, senderIdentifiers, isGroupAdmin, isBotAdmin, sameUser } from './lib/permissions.js';
+import { matchOwner, senderIdentifiers, isGroupAdmin, isBotAdmin, sameUser, botIdentifiers, getBotIdentity } from './lib/permissions.js';
 import { createMemberDirectory } from './lib/members.js';
 import { frame, errFrame } from './lib/frames.js';
 import { extractViewOnceMedia, unwrapViewOnce, buildQuotedMediaTarget, buildOwnMediaTarget } from './lib/viewonce.js';
@@ -606,6 +606,20 @@ export class MessageHandler {
       ownerCheck,
       botJid: this.sock?.user?.id || '',
       aiLimiter: this.services.limiters.ai,
+      // 1.10.23: توافق السياق مع الأوامر التي تقرأ ctx.env/ctx.fetchImpl
+      // وخدمات العرض (تُستخدم في الاختبارات وقد تغيب في التشغيل الحقيقي)
+      env: process.env,
+      fetchImpl: typeof fetch === 'function' ? fetch : undefined,
+      getCapturedViewOnce: (id) => this.services.runtime?.viewOnceVault?.getCaptured?.(id) || null,
+      sendImageUrl: async (url, caption = '') => {
+        try {
+          if (!url) return false;
+          await this.services.outbound.send(jid, { image: { url }, caption: String(caption || '').slice(0, 900) }, { quoted: msg });
+          return true;
+        } catch {
+          return false;
+        }
+      },
       reply: (body, opts = {}) =>
         this.services.outbound.sendText(jid, body, {
           quoted: opts.quote === false ? null : msg,
@@ -809,6 +823,20 @@ export class MessageHandler {
     const isAdd = action === 'add';
     const isRemove = action === 'remove';
     if (!isAdd && !isRemove) return;
+    // 1.10.23: حماية البوت — إذا أُخرج البوت من المجموعة نسجّل فقط ولا نعيد إضافته
+    // (بطلب المالك: لو انطرد بأي طريقة خلاص عادي ولا يعيد إضافة نفسه تلقائيًا)
+    if (isRemove) {
+      const botIds = [...botIdentifiers(this.sock?.user || {}), ...getBotIdentity(), this.sock?.user?.id || ''].filter(Boolean);
+      const botRemoved = (participants || []).some((p) => {
+        const raw = typeof p === 'string' ? p : p?.id || p?.lid || p?.phoneNumber;
+        if (!raw) return false;
+        return botIds.some((b) => sameUser(b, raw));
+      });
+      if (botRemoved) {
+        this.logger?.warn?.({ group: id }, 'تم إخراج البوت من المجموعة — لن يعيد إضافة نفسه');
+        return;
+      }
+    }
     const settings = this.services.groups.get(id);
     if (isAdd ? !settings.welcome : !settings.goodbye) return;
     const template = isAdd

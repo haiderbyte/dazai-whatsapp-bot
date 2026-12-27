@@ -23,7 +23,7 @@ import {
 import { Outbound } from './lib/outbound.js';
 import { MessageHandler } from './handler.js';
 import { ViewOnceVault } from './lib/viewonce-runtime.js';
-import { setBotIdentity } from './lib/permissions.js';
+import { setBotIdentity, protectBotFromGroupUpdates } from './lib/permissions.js';
 
 /** يفتح جلسة واتساب: SQLite هي الافتراضية (ذرّية وآمنة)، وملفات كاحتياط */
 export async function openAuth({ cfg, root, logger }) {
@@ -46,12 +46,12 @@ export async function openAuth({ cfg, root, logger }) {
       }
       return { state: res.state, saveCreds: res.saveCreds, close: res.close || (() => {}), kind: 'sqlite', path: dbPath };
     } catch (err) {
-      logger.warn({ err: err?.message }, 'تعرّԱ فتح جلسة SQLite، نرجع لملفات الجلسة');
+      logger.warn({ err: err?.message }, 'تعذّر فتح جلسة SQLite، نرجع لملفات الجلسة');
     }
   }
 
   if (typeof useMultiFileAuthState !== 'function') {
-    throw new Error('مكتبة baileys لا توف�� مخزن جلسات — تأكد من التثبيت الصحيح');
+    throw new Error('مكتبة baileys لا توفّر مخزن جلسات — تأكد من التثبيت الصحيح');
   }
   const folder = dbPath.replace(/\.db$/i, '');
   fs.mkdirSync(folder, { recursive: true });
@@ -166,6 +166,8 @@ export function createBot({ cfg, root, logger, services }) {
 
     sock = makeWASocket(sockConfig);
     runtime.sock = sock;
+    // 1.10.23: حماية البوت — لا يمكن طرده أو تنزيله من الإشراف بأي مسار
+    protectBotFromGroupUpdates(sock, logger);
     // نسجّل معرّفات البوت (id/lid) لفحص صلاحيته كمشرف مع معرّفات LID في Baileys 7.3
     const registerBotIdentity = () => {
       const u = sock?.user || {};
@@ -199,7 +201,7 @@ export function createBot({ cfg, root, logger, services }) {
       if (qr) {
         const registered = Boolean(state.creds?.registered);
         if (!registered && pairingPhone && typeof sock.requestPairingCode === 'function') {
-          // الربط بكود رقم البوت: يُٷلب بعد أول QR فقط (شرط Baileys)
+          // الربط بكود رقم البوت: يُطلب بعد أول QR فقط (شرط Baileys)
           if (!pairRequested && !pairGaveUp) {
             pairRequested = true;
             pairAttempts += 1;
