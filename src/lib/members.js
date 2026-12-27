@@ -3,7 +3,7 @@
  * Ø§Ù„ÙˆØ¸ÙŠÙØ©: Resolver Ù…ÙˆØ­Ù‘Ø¯ Ù„Ø£Ø¹Ø¶Ø§Ø¡ Ø§Ù„Ù…Ø¬Ù…ÙˆØ¹Ø©: ÙŠØ¨Ù†ÙŠ Ù…Ù† groupMetadata.participants
  *         (id/lid/phoneNumber/jid) ÙˆØ¯ÙØªØ± pushNames Ø®Ø±ÙŠØ·Ø© ÙˆØ§Ø­Ø¯Ø© Ù„ÙƒÙ„ Ø¹Ø¶ÙˆØŒ
  *         ÙÙŠØ­ÙˆÙ‘Ù„ @lid Ø¥Ù„Ù‰ Ø±Ù‚Ù… Ø§Ù„Ù‡Ø§ØªÙ (Ø£Ùˆ Ø§Ù„Ø¹ÙƒØ³) ÙˆÙŠØ¹Ø·ÙŠ Ù…ÙØªØ§Ø­Ù‹Ø§ Ø«Ø§Ø¨ØªÙ‹Ø§ Ù„Ù„ØªØ®Ø²ÙŠÙ†
- *         (Ù†Ù‚Ø§Ø·?Ø±ØµÙŠØ¯/Ø£Ù„Ø¹Ø§Ø¨/ØªØ­Ø°ÙŠØ±Ø§Øª) ÙˆØ§Ø³Ù…Ù‹Ø§ Ù„Ù„Ø¹Ø±Ø¶ Ø¨Ø¯Ù„ Ø·Ø¨Ø§Ø¹Ø© Ø£Ø±Ù‚Ø§Ù… LID Ø§Ù„Ø®Ø§Ù….
+ *         (Ù†Ù‚Ø§Ø·/Ø±ØµÙŠØ¯/Ø£Ù„Ø¹Ø§Ø¨/ØªØ­Ø°ÙŠØ±Ø§Øª) ÙˆØ§Ø³Ù…Ù‹Ø§ Ù„Ù„Ø¹Ø±Ø¶ Ø¨Ø¯Ù„ Ø·Ø¨Ø§Ø¹Ø© Ø£Ø±Ù‚Ø§Ù… LID Ø§Ù„Ø®Ø§Ù….
  */
 import { jidUser } from './text.js';
 import { sameUser } from './permissions.js';
@@ -41,7 +41,7 @@ function idsFrom(raw) {
   return {
     p,
     ids: unique([
-      p.phoneNumber ? normalizeMemberId(p.phoneNumber, 'phone') : '',
+      p.phoneNumber ? normalizeMemberJid(p.phoneNumber, 'phone') : '',
       p.jid ? normalizeMemberJid(p.jid, 'phone') : '',
       p.lid ? normalizeMemberJid(p.lid, 'lid') : '',
       p.id ? normalizeMemberJid(p.id, LID_RE.test(String(p.id)) ? 'lid' : '') : '',
@@ -73,7 +73,7 @@ function sameMemberIds(a, b) {
 }
 
 /**
- * ÙŠØ†Ø´Ø¦ ÙƒÙ„ÙŠÙ„ Ø£Ø¹Ø¶Ø§Ø¡ Ù…Ù† metadata ÙˆØ¯ÙØªØ± Ø§Ù„Ø£Ø±Ù…Ø§Ø¡.
+ * ÙŠÙ†Ø´Ø¦ Ø¯Ù„ÙŠÙ„ Ø£Ø¹Ø¶Ø§Ø¡ Ù…Ù† metadata ÙˆØ¯ÙØªØ± Ø§Ù„Ø£Ø³Ù…Ø§Ø¡.
  * @param {{ metadata?: object, pushNames?: Map|object, extra?: Array }} opts
  */
 export function createMemberDirectory({ metadata, pushNames, extra = [] } = {}) {
@@ -141,62 +141,69 @@ export function createMemberDirectory({ metadata, pushNames, extra = [] } = {}) 
     }
     let raw = input;
     if (typeof input === 'object') {
-      // ÙƒØ§Ø¦Ù† Ø¹ÙˆØ¸ (p.id/p.lid/p.phoneNumber) Ø£Ùˆ ÙƒØ§Ø¦Ù† Ù†Ø¶*¶b¶c6+6*H6,ö)ö*6`¶*BˆYˆ
-[œ]šÙ^H	‰ˆ[œ]ššY	‰ˆ\œ˜^Kš\Ğ\œ˜^J[œ]šYÊJH™]\›ˆ[œ]Âˆ˜]ÈH[œ]œÛ™S[X™\ˆ[œ]œÛ™H[œ]›Y[œ]ššY[œ]šY	ÉÎÂˆBˆÛÛœİYÈHYÑœ›ÛJ˜]ÊKšYÎÂˆYˆ
-ZYË›[™İ
-HÂˆ™]\›ˆÈ›İ[™ˆ˜[ÙKYÎˆ×KÛ™Nˆ	ÉËYˆ	ÉËÙ^Nˆ	ÉËšYˆ	ÉË˜[YNˆ	ÉËYZ[ˆ[\ĞYZ[ˆ˜[ÙHNÂˆBˆ]™XÈH™XÛÜ™Ë™š[™
+      // ÙƒØ§Ø¦Ù† Ø¹Ø¶Ùˆ (p.id/p.lid/p.phoneNumber) Ø£Ùˆ ÙƒØ§Ø¦Ù† Ù†ØªÙŠØ¬Ø© Ø³Ø§Ø¨Ù‚Ø©
+      if (input.key && input.jid && Array.isArray(input.ids)) return input;
+      raw = input.phoneNumber || input.phone || input.lid || input.jid || input.id || '';
+    }
+    const ids = idsFrom(raw).ids;
+    if (!ids.length) {
+      return { found: false, ids: [], phone: '', lid: '', key: '', jid: '', name: '', admin: null, isAdmin: false };
+    }
+    let rec = records.find((r) => sameMemberIds(r.ids, ids));
+    if (rec) return finalize(rec);
+    // Ø¹Ø¶Ùˆ ØºÙŠØ± Ù…ÙˆØ¬ÙˆØ¯ ÙÙŠ Ø¨ÙŠØ§Ù†Ø§Øª Ø§Ù„Ù…Ø¬Ù…ÙˆØ¹Ø© (Ù…Ø­Ø§Ø¯Ø«Ø© Ø®Ø§ØµØ© Ø£Ùˆ Ø¹Ø¶Ùˆ Ù‚Ø¯ÙŠÙ…): Ù†Ø¨Ù†ÙŠ Ø³Ø¬Ù„Ù‹Ø§ Ù…Ø¤Ù‚ØªÙ‹Ø§
+    const phone = ids.find((x) => PHONE_RE.test(x)) || '';
+    const lid = ids.find((x) => LID_RE.test(x)) || '';
+    const temp = append({ id: ids[0], ...(phone ? { phoneNumber: phone } : {}), ...(lid ? { lid } : {}) });
+    const res = finalize(temp);
+    res.found = false;
+    return res;
+  };
 
-ŠHOˆØ[YSY[X™\’YÊ‹šYËYÊJNÂˆYˆ
-™XÊH™]\›ˆš[˜[^™J™XÊNÂˆËÈ6.v-¶b6.¶b¶,H6avb6+6b6+È6`vbˆ6*6b¶)öa¶)ö*ˆ6)öa6av+6avb6.v*H
-6av+v)ö+ö*ö*H6+¶)ö-v*H6(öb6.v-¶b6`¶+öb¶aJNˆ6a¶*6a¶bˆ6,ö+6a6bö)È6av)6`¶*¶bö)ÂˆÛÛœİÛ™HHYË™š[™
+  const keyOf = (input) => resolve(input).key || '';
+  const nameOf = (input) => {
+    const r = resolve(input);
+    if (r.name) return r.name;
+    if (r.phone) return jidUser(r.phone);
+    return 'Ø¹Ø¶Ùˆ';
+  };
+  /**
+   * Ø´ÙƒÙ„ Ø§Ù„Ø¥Ø´Ø§Ø±Ø© Ø§Ù„Ù†ØµÙŠØ©: phone â†’ @Ø±Ù‚Ù… + jid ÙÙŠ mentionsØŒ
+   * Ø¨Ù„Ø§ phone Ù„ÙƒÙ† ÙÙŠÙ‡ Ø§Ø³Ù… â†’ Ø§Ù„Ø§Ø³Ù… ÙƒÙ†Øµ Ø¹Ø§Ø¯ÙŠ Ø¨Ù„Ø§ @ØŒ ÙˆØ¥Ù„Ø§ Â«Ø¹Ø¶ÙˆÂ».
+   */
+  const mentionOf = (input) => {
+    const r = resolve(input);
+    if (r.phone) {
+      const user = jidUser(r.phone);
+      return { text: `@${user}`, jids: [r.phone], key: r.key };
+    }
+    if (r.name) return { text: r.name, jids: [], key: r.key };
+    return { text: 'Ø¹Ø¶Ùˆ', jids: [], key: r.key || r.jid || '' };
+  };
+  const mentionJids = (inputs = []) => {
+    const jids = [];
+    for (const i of inputs) for (const j of mentionOf(i).jids || []) if (j) jids.push(j);
+    return unique(jids);
+  };
 
-
-HOˆÓ‘WÔ‘K\İ
-
-JH	ÉÎÂˆÛÛœİYHYË™š[™
+  const admins = () => all().filter((r) => r.isAdmin);
+  const owner = () => all().find((r) => r.admin === 'superadmin') || null;
 
-
-HOˆQÔ‘K\İ
-
-JH	ÉÎÂˆÛÛœİ[\H\[™
-ÈYˆYÖÌK‹‹ŠÛ™HÈÈÛ™S[X™\ˆÛ™HHˆßJK‹‹ŠYÈÈYHˆßJHJNÂˆÛÛœİ™\ÈHš[˜[^™J[\
-NÂˆ™\Ë™›İ[™H˜[ÙNÂˆ™]\›ˆ™\ÎÂˆNÂ‚ˆÛÛœİÙ^SÙˆH
-[œ]
-HOˆ™\ÛÛ™J[œ]
-KšÙ^H	ÉÎÂˆÛÛœİ˜[YSÙˆH
-[œ]
-HOˆÂˆÛÛœİˆH™\ÛÛ™J[œ]
-NÂˆYˆ
-‹›˜[YJH™]\›ˆ‹›˜[YNÂˆYˆ
-‹œÛ™JH™]\›ˆšY\Ù\Š‹œÛ™JNÂˆ™]\›ˆ	ö.v-¶b	ÎÂˆNÂˆÊŠ‚ˆ
-ˆ6-6`öa6)öa6)v-6)ö,v*H6)öa6a¶-vb¶*NˆÛ™H8¡¤ˆ6,v`¶aH
-ÈšY6`vbˆY[[Ûœö#ˆ
-ˆ6*6a6)ÈÛ™H6a6`öaˆ6`vb¶aÈ6)ö,öaH8¡¤ˆ6)öa6)ö,öaH6`öa¶-H6.v)ö+öbˆ6*6a6)È6#6b6)va6)È0ªö.v-¶b0®Ë‚ˆ
-‹ÂˆÛÛœİY[[Û“ÙˆH
-[œ]
-HOˆÂˆÛÛœİˆH™\ÛÛ™J[œ]
-NÂˆYˆ
-‹œÛ™JHÂˆÛÛœİ\Ù\ˆHšY\Ù\Š‹œÛ™JNÂˆ™]\›ˆÈ^ˆ	İ\Ù\ŸXšYÎˆÜ‹œÛ™WKÙ^Nˆ‹šÙ^HNÂˆBˆYˆ
-‹›˜[YJH™]\›ˆÈ^ˆ‹›˜[YKšYÎˆ×KÙ^Nˆ‹šÙ^HNÂˆ™]\›ˆÈ^ˆ	ö.v-¶b	ËšYÎˆ×KÙ^Nˆ‹šÙ^H‹ššY	ÉÈNÂˆNÂˆÛÛœİY[[Û’šYÈH
-[œ]ÈH×JHOˆÂˆÛÛœİšYÈH×NÂˆ›Üˆ
-ÛÛœİHÙˆ[œ]ÊH›Üˆ
-ÛÛœİˆÙˆY[[Û“ÙŠJKššYÈ×JHYˆ
-ŠHšYËœ\Ú
-ŠNÂˆ™]\›ˆ[š\]YJšYÊNÂˆNÂ‚ˆÛÛœİYZ[œÈH
+  return {
+    resolve,
+    keyOf,
+    nameOf,
+    mentionOf,
+    mentionJids,
+    all,
+    admins,
+    owner,
+    records: all
+  };
+}
 
-HOˆ[
-
-K™š[\Š
-ŠHOˆ‹š\ĞYZ[ŠNÂˆÛÛœİİÛ™\ˆH
-
-HOˆ[
-
-K™š[™
-
-ŠHOˆ‹˜YZ[ˆOOH	Üİ\\˜YZ[‰ÊH[Â‚ˆ™]\›ˆÂˆ™\ÛÛ™KˆÙ^SÙ‹ˆ˜[YSÙ‹ˆY[[Û“Ù‹ˆY[[Û’šYËˆ[ˆYZ[œËˆİÛ™\‹ˆ™XÛÜ™Îˆ[ˆNÂŸB‚‹ÊŠˆ6+ö)öa6*H6av,ö)ö.v+ö*H6,ö,vb¶.v*H6a6.v,v-ˆ6)öa6)v-6)ö,v*H6avaˆİ6(öb6*6+öb6aˆ™\ÛÛ™\ˆ
-‹Â™^Ü[˜İ[ÛˆY[X™\“Y[[Û•^
-İšY
-HÂˆYˆ
-İË›Y[X™\œÏË›Y[[Û“ÙŠH™]\›ˆİ›Y[X™\œË›Y[[Û“ÙŠšY
-NÂˆ™]\›ˆÈ^ˆ	ÚšY\Ù\ŠšY
-_XšYÎˆšYÈÚšYHˆ×HNÂŸB
+/** Ø¯Ø§Ù„Ø© Ù…Ø³Ø§Ø¹Ø¯Ø© Ø³Ø±ÙŠØ¹Ø© Ù„Ø¹Ø±Ø¶ Ø§Ù„Ø¥Ø´Ø§Ø±Ø© Ù…Ù† ctx Ø£Ùˆ Ø¨Ø¯ÙˆÙ† resolver */
+export function memberMentionText(ctx, jid) {
+  if (ctx?.members?.mentionOf) return ctx.members.mentionOf(jid);
+  return { text: `@${jidUser(jid)}`, jids: jid ? [jid] : [] };
+}
