@@ -1,13 +1,16 @@
 /**
  * ملف: src/plugins/see.js
- * الوظيفة: أمر «.شوف» (1.10.15) — نسخة مستقلة من كود المالك لفتح «العرض مرة واحدة»:
- *         downloadContentFromMessage على المحتوى الداخلي (صورة/فيديو/صوت)
- *         وتجميع البث، ثم downloadMediaMessage والالتقاط (ViewOnceVault) احتياطًا،
- *         وإرسال الوسائط مع تعليق «تم كشف ... المخفي» واقتباس DAZAI VERIFIED.
+ * الوظيفة: أمر «.شوف» — فتح «العرض مرة واحدة».
+ *
+ * 1.10.26 (طلب المالك): صار المسار الأساسي هو نسخة YukiBot-MD حرفيًا
+ * (https://github.com/iamDestroy/YukiBot-MD/blob/main/cmds/utils/read.js):
+ *   extractMessageContent ← downloadContentFromMessage → تجميع البث → إرسال.
+ * وإذا فشل هذا المسار (وسائط منتهية، جلسة بلا مفتاح، إلخ) تُستعمل مسارات 1.10.4–1.10.15
+ * الاحتياطية كما هي حتى لا يتعطل الأمر أبدًا.
  */
 import { mediaTypeOf, isViewOnceWrapper, mediaCaption, resolveInnerMedia } from '../lib/viewonce.js';
 import { shortStack, downloadInnerContent } from '../lib/media-download.js';
-import { downloadMediaMessage, downloadContentFromMessage } from '../lib/baileys.js';
+import { baileysExport, downloadMediaMessage, downloadContentFromMessage } from '../lib/baileys.js';
 import {
   buildViewOnceDiagnostics,
   notCapturedNote,
@@ -21,6 +24,38 @@ export function revealCaption(kind) {
   if (kind === 'video') return 'تم كشف الفيديو المخفي';
   if (kind === 'audio') return 'تم كشف الصوت المخفي';
   return 'تم كشف الصورة المخفي';
+}
+
+/**
+ * 1.10.26: نسخة YukiBot-MD كما هي (cmds/utils/read.js)
+ * ترجع true لو أرسلت الوسائط، وfalse لو ما نفعت حتى نكمل بالاحتياط.
+ */
+async function yukiReadViewOnce(ctx, quotedSource) {
+  if (!quotedSource || typeof ctx.sendImage !== 'function') return false;
+  const extractMessageContent = baileysExport('extractMessageContent');
+  const rawContent = quotedSource?.message || quotedSource;
+  const content = typeof extractMessageContent === 'function' ? extractMessageContent(rawContent) : rawContent;
+  if (!content) return false;
+  const messageType = Object.keys(content).find((k) => /Message$/.test(k)) || Object.keys(content)[0];
+  const mediaMessage = content[messageType];
+  if (!mediaMessage || !/Message$/.test(String(messageType))) return false;
+  const kind = String(messageType).replace('Message', '').toLowerCase();
+  if (!['image', 'video', 'audio'].includes(kind)) return false;
+  if (typeof downloadContentFromMessage !== 'function') return false;
+  const stream = await downloadContentFromMessage(mediaMessage, kind, {});
+  if (!stream) return false;
+  let buffer = Buffer.from([]);
+  const maxBytes = ctx.cfg?.limits?.maxMediaBytes ?? Infinity;
+  for await (const chunk of stream) {
+    buffer = Buffer.concat([buffer, chunk]);
+    if (buffer.length > maxBytes) break;
+  }
+  if (!buffer.length) return false;
+  const caption = mediaMessage.caption || '';
+  if (kind === 'video') await ctx.sendVideo(buffer, caption, mediaMessage.mimetype || 'video/mp4');
+  else if (kind === 'audio') await ctx.sendAudio(buffer, mediaMessage.mimetype || 'audio/ogg; codecs=opus', { ptt: mediaMessage.ptt || false });
+  else await ctx.sendImage(buffer, caption, mediaMessage.mimetype || 'image/jpeg');
+  return true;
 }
 
 async function downloadReplyMedia(ctx) {
@@ -60,14 +95,21 @@ export const seeCommand = {
         const vault = ctx.runtime?.viewOnceVault;
         const captured = ctx.getCapturedViewOnce?.(ctx.quotedId) || vault?.getCaptured?.(ctx.quotedId) || null;
         const quotedSource = ctx.quotedRaw || ctx.quoted || null;
-        // 1.10.4: المحتوى الداخلي بأسلوب كود الإضافة الجاهز
-        // (quoted.viewOnce ? quoted : quoted.mediaMessage?.imageMessage|videoMessage|audioMessage)
-        const inner = resolveInnerMedia(quotedSource);
         if (!quotedSource && !captured) {
           return ctx.reply('ردّ على صورة أو فيديو «العرض مرة واحدة» واكتب: .شوف');
         }
-        // 1.10.15: الأساس — كود المالك: تنزيل المحتوى الداخلي عبر downloadContentFromMessage
-        // (viewOnceMessage.imageMessage/videoMessage/audioMessage) وتجميع البث في Buffer
+        // 1.10.26: الأساس — نسخة YukiBot-MD (cmds/utils/read.js)
+        try {
+          if (await yukiReadViewOnce(ctx, quotedSource)) return null;
+        } catch (err) {
+          ctx.logger?.debug?.(
+            { err: err?.message, quotedId: ctx.quotedId },
+            'فشل مسار YukiBot-MD لـ«عرض مرة واحدة» — نكمل بالمسارات الاحتياطية'
+          );
+        }
+        // 1.10.4: المحتوى الداخلي بأسلوب كود الإضافة الجاهز
+        const inner = resolveInnerMedia(quotedSource);
+        // 1.10.15: مسار المالك — downloadContentFromMessage على المحتوى الداخلي
         let content = null;
         if (quotedSource) {
           try {
@@ -100,7 +142,7 @@ export const seeCommand = {
             );
           }
         }
-        // 1.10.14: مسار downloadMediaMessage (احتياطي بعد downloadContentFromMessage)
+        // 1.10.14: مسار downloadMediaMessage (احتياطي)
         let direct = null;
         if (!content && quotedSource) {
           try {
@@ -113,7 +155,6 @@ export const seeCommand = {
                 typeof ctx.sock?.updateMediaMessage === 'function'
                   ? ctx.sock.updateMediaMessage.bind(ctx.sock)
                   : null,
-              // نفس downloadMediaMessage التي تحملها الخزنة (full بايلز)؛ تبقى قابلة للاختبار
               downloadMedia: typeof vault?.downloadMedia === 'function' ? vault.downloadMedia : downloadMediaMessage,
               logger: ctx.logger
             });
@@ -175,7 +216,7 @@ export const seeCommand = {
           mimetype = String(raw.mimetype || defaultMime(kind)).toLowerCase();
         }
         if (!caption) caption = mediaCaption(ctx.quoted) || revealCaption(kind);
-        // الإرسال بلا اقتباس (اختياري) — أنظف وأأمن من الاعتماد على رسالة مردود عليها انتهت صلاحيتها
+        // الإرسال بلا اقتباس — أنظف وأأمن من رسالة مردود عليها انتهت صلاحيتها
         const sendOpts = { quoted: null };
         if (kind === 'video') await ctx.sendVideo(buffer, caption, mimetype, sendOpts);
         else if (kind === 'audio') await ctx.sendAudio(buffer, mimetype, ptt ? { ...sendOpts, ptt: true } : sendOpts);
