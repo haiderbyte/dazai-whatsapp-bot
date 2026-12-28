@@ -279,9 +279,12 @@ export function createBot({ cfg, root, logger, services }) {
     });
 
     sock.ev.on('messages.upsert', (u) => handler.onUpsert(u));
-    // 1.10.26: تفاعل البوت على رسائل المالك بإيموجي متنوّعة (يُشغّل/يُوقف بأمر «.تفاعل»)
+    // 1.10.26 (محدَّث 1.11.1): تفاعل البوت على كل رسالة يرسلها المالك — نص/صورة/فيديو/ملصق/صوت/ملف —
+    // بإيموجي متنوّعة بلا تكرار متتالٍ (يُشغّل/يُوقف بأمر «.تفاعل»)
     sock.ev.on('messages.upsert', (u) => {
       reactToOwnerMessages(sock, u, {
+        owners: cfg.owners || [],
+        prefixes: cfg.prefixes || [],
         isOwn: (id) => Boolean(services?.outbound?.isOwnMessage?.(id)),
         logger
       }).catch((err) => logger?.debug?.({ err: err?.message }, 'فشل تفاعل رسائل المالك'));
