@@ -141,6 +141,16 @@ export function buildViewOnceDiagnostics(ctx, media = {}, extra = {}) {
     `fields: outer=${(keys.outerKeys || []).join(',') || 'لا شيء'} · fileEncSha256=${keys.hasFileEncSha256 ? `نعم (${keys.fileEncSha256Length})` : 'لا'} · directPath=${keys.hasDirectPath ? `نعم (${keys.directPathLength})` : 'لا'} · url=${keys.hasUrl ? keys.urlHost || 'نعم' : 'لا'}`
   );
   if (extra?.captured === false) lines.push('captured: لا توجد نسخة ملتقطة');
+  // 1.11.6: تفاصيل استعادة رسائل fromMe (مرسلة من رقم المالك) التي تصل من واتساب فاضية
+  if (extra?.fromMeEmpty) {
+    lines.push('fromMe: نعم (الرسالة من رقم المالك) — واتساب يعطي الأجهزة المرتبطة نسخة بلا ملف الوسائط.');
+  }
+  if (extra?.recovery) {
+    const rec = extra.recovery;
+    lines.push(
+      `recovery: ${(rec.attempts || []).join(', ') || 'لا محاولات'}${rec.requestId ? ` · request=${rec.requestId}` : ''}`
+    );
+  }
   // 1.11.3: حجم المخزن + آخر 5 مفاتيح + هل onUpsert شاف الـ stanzaId المردود عليه
   const state = extra?.vaultState || vaultStateOf(ctx);
   if (state) {

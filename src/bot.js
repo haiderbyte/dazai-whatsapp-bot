@@ -193,6 +193,13 @@ export function createBot({ cfg, root, logger, services }) {
         logger.warn({ err: err?.message }, 'فشل التقاط عرض مرة واحدة')
       );
     });
+    // 1.11.6: رسائل التاريخ/إعادة الإرسال (on-demand في Baileys 7) — نمرّرها للـvault
+    // ليلتقط فقط ما كنا ننتظر استعادته (وسائط fromMe التي وصلت فاضية)
+    sock.ev.on('messaging-history.set', (e) => {
+      runtime.viewOnceVault?.onHistory?.(e)?.catch?.((err) =>
+        logger.warn({ err: err?.message }, 'فشل التقاط وسائط التاريخ')
+      );
+    });
 
     const outbound = new Outbound({ sock, logger, limits: cfg.limits });
     services.outbound = outbound;

@@ -8,7 +8,7 @@
  * وإذا فشل هذا المسار (وسائط منتهية، جلسة بلا مفتاح، إلخ) تُستعمل مسارات 1.10.4–1.10.15
  * الاحتياطية كما هي حتى لا يتعطل الأمر أبدًا.
  */
-import { mediaTypeOf, isViewOnceWrapper, mediaCaption, resolveInnerMedia } from '../lib/viewonce.js';
+import { mediaTypeOf, isViewOnceWrapper, mediaCaption, resolveInnerMedia, hasEmptyMedia } from '../lib/viewonce.js';
 import { shortStack, downloadInnerContent } from '../lib/media-download.js';
 import { baileysExport, downloadMediaMessage, downloadContentFromMessage } from '../lib/baileys.js';
 import {
@@ -19,6 +19,10 @@ import {
   openQuotedWithBaileys,
   vaultStateOf
 } from './images.js';
+
+/** 1.11.6: نص فشل .شوف على وسائط مرسلة من رقم المالك نفسه وصلت من واتساب فاضية */
+export const FROM_ME_EMPTY_TEXT =
+  'الوسائط مرسلة من رقمك نفسه، وواتساب يعطي الأجهزة المرتبطة نسخة فاضية منها (بلا ملف) — ما أقدر أنزّلها. جرّب ترسل «عرض مرة واحدة» من رقم ثاني، أو أرسلها عادية.';
 
 /** 1.10.15: تعليق كشف الوسائط المخفية */
 export function revealCaption(kind) {
@@ -84,6 +88,20 @@ function ownMediaKind(ctx) {
   return null;
 }
 
+/**
+ * 1.11.6: هل الرسالة المردود عليها من رقم المالك نفسه وجاءت من واتساب بلا ملف وسائط؟
+ * نفرّق بين «وصلت فاضية» (recovering/no_media أو الأصل بلا مفتاح/رابط) وبين وسائط
+ * حقيقية فشل تنزيلها لسبب آخر (منتهية/شبكة) — الثانية تبقى رسالتها العامة.
+ */
+function isFromMeEmptyQuoted(vault, ctx, quotedSource, seenInfo) {
+  const fromMe = Boolean(ctx?.quotedFromMe || seenInfo?.fromMe);
+  if (!fromMe) return false;
+  if (seenInfo?.status === 'recovering' || seenInfo?.status === 'no_media') return true;
+  const original = vault?.getOriginal?.(ctx?.jid, ctx?.quotedId) || null;
+  const source = original?.message || original || quotedSource || null;
+  return source ? hasEmptyMedia(source) : false;
+}
+
 export const seeCommand = {
     id: 'see',
     name: 'شوف',
@@ -94,8 +112,22 @@ export const seeCommand = {
     async run(ctx) {
       try {
         const vault = ctx.runtime?.viewOnceVault;
-        const captured = ctx.getCapturedViewOnce?.(ctx.quotedId) || vault?.getCaptured?.(ctx.quotedId) || null;
+        let captured = ctx.getCapturedViewOnce?.(ctx.quotedId) || vault?.getCaptured?.(ctx.quotedId) || null;
         const quotedSource = ctx.quotedRaw || ctx.quoted || null;
+        const seenInfo = vault?.seenInfo?.(ctx.quotedId) || null;
+        const fromMeQuoted = Boolean(ctx.quotedFromMe || seenInfo?.fromMe);
+        let recovery = null;
+        // 1.11.6: رسالة من رقم المالك نفسه (fromMe) — واتساب يعطي الأجهزة المرتبطة نسخة فاضية
+        // من «عرض مرة واحدة»، فنحاول استعادتها من الهاتف قبل ما نستسلم.
+        if (!captured?.buffer && fromMeQuoted && ctx.quotedId && typeof vault?.recoverFromMe === 'function') {
+          try {
+            const rec = await vault.recoverFromMe({ jid: ctx.jid, id: ctx.quotedId });
+            if (rec?.buffer) captured = rec;
+          } catch (err) {
+            ctx.logger?.debug?.({ err: err?.message, quotedId: ctx.quotedId }, 'فشل استعادة وسائط fromMe');
+          }
+          recovery = vault?.recoveryOf?.(ctx.quotedId) || null;
+        }
         if (!quotedSource && !captured) {
           return ctx.reply('ردّ على صورة أو فيديو «العرض مرة واحدة» واكتب: .شوف');
         }
@@ -183,13 +215,20 @@ export const seeCommand = {
         if (!kind && quotedKind && quotedKind !== 'document' && quotedKind !== 'sticker') kind = quotedKind;
         if (!kind) kind = ownMediaKind(ctx);
         if (!kind || kind === 'document' || kind === 'sticker') {
-          const baseText = isViewOnceWrapper(quotedSource)
-            ? 'الوسائط انتهت صلاحيتها أو ما نزلت — رد على الرسالة بسرعة قبل ما تنفتح.'
-            : 'الرسالة المردود عليها ما فيها صورة أو فيديو أقدر أعرضه.';
+          const fromMeEmpty = isFromMeEmptyQuoted(vault, ctx, quotedSource, seenInfo);
+          const baseText = fromMeEmpty
+            ? FROM_ME_EMPTY_TEXT
+            : isViewOnceWrapper(quotedSource)
+              ? 'الوسائط انتهت صلاحيتها أو ما نزلت — رد على الرسالة بسرعة قبل ما تنفتح.'
+              : 'الرسالة المردود عليها ما فيها صورة أو فيديو أقدر أعرضه.';
           if (!ctx.isOwner) return ctx.reply(baseText);
           const state = vaultStateOf(ctx);
-          const diag = buildViewOnceDiagnostics(ctx, { error: 'no_media', reason: isViewOnceWrapper(quotedSource) ? 'no_inner_media' : 'not_media' }, { captured: Boolean(captured), vaultState: state });
-          const note = notCapturedNote(captured, quotedSource, state);
+          const diag = buildViewOnceDiagnostics(
+            ctx,
+            { error: 'no_media', reason: fromMeEmpty ? 'from_me_empty_media' : isViewOnceWrapper(quotedSource) ? 'no_inner_media' : 'not_media' },
+            { captured: Boolean(captured), vaultState: state, recovery, fromMeEmpty }
+          );
+          const note = fromMeEmpty ? '' : notCapturedNote(captured, quotedSource, state);
           return ctx.reply(`${baseText}\n\n${diag}${note ? `\n${note}` : ''}`);
         }
         // 1.10.15: التجربة الملتقطة (ViewOnceVault) احتياطًا، ثم مسار downloadReplyMedia
@@ -214,11 +253,14 @@ export const seeCommand = {
           }
           if (!media?.buffer) {
             // 1.10.6: لا نسكت أبدًا — دايمًا نرد بالنص (والتشخيص الكامل للمالك)
-            const baseText = mediaDownloadErrorText(media, 'تعذّر تنزيل الوسائط — الوسائط انتهت صلاحيتها أو ما نزلت، رد على الرسالة بسرعة.');
+            const fromMeEmpty = isFromMeEmptyQuoted(vault, ctx, quotedSource, seenInfo);
+            const baseText = fromMeEmpty
+              ? FROM_ME_EMPTY_TEXT
+              : mediaDownloadErrorText(media, 'تعذّر تنزيل الوسائط — الوسائط انتهت صلاحيتها أو ما نزلت، رد على الرسالة بسرعة.');
             if (!ctx.isOwner) return ctx.reply(baseText);
             const state = vaultStateOf(ctx);
-            const diag = buildViewOnceDiagnostics(ctx, media, { captured: Boolean(captured), vaultState: state });
-            const note = notCapturedNote(captured, quotedSource, state);
+            const diag = buildViewOnceDiagnostics(ctx, media, { captured: Boolean(captured), vaultState: state, recovery, fromMeEmpty });
+            const note = fromMeEmpty ? '' : notCapturedNote(captured, quotedSource, state);
             return ctx.reply(`${baseText}\n\n${diag}${note ? `\n${note}` : ''}`);
           }
           buffer = media.buffer;

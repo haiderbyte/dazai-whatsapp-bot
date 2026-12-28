@@ -545,6 +545,22 @@ export function resolveInnerMedia(source) {
   return null;
 }
 
+/**
+ * 1.11.6: هل في بيانات الوسائط ما يكفي فعلًا للتنزيل (مفتاح mediaKey + رابط/مسار)؟
+ * الوسائط المرسلة من رقم المالك قد تصل كغلاف بـ imageMessage: {} بلا أي منهما.
+ */
+export function mediaHasPayload(media) {
+  const state = inspectMedia(media);
+  return state.hasMediaKey && state.hasLocator;
+}
+
+/** 1.11.6: هل الرسالة فيها وسائط لكن محتواها فاضٍ (بلا مفتاح ولا رابط)؟ */
+export function hasEmptyMedia(message) {
+  const info = resolveInnerMedia(message);
+  if (!info) return false;
+  return !mediaHasPayload(info.media);
+}
+
 /** هل هذا الكائن محتوى وسائط خام (فيه mimetype ومفتاح/رابط)؟ */
 export function isMediaContent(obj) {
   if (!obj || typeof obj !== 'object') return false;

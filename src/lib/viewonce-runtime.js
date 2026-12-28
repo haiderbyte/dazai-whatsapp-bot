@@ -31,6 +31,8 @@ import {
   mediaCaption,
   mediaTypeOf,
   describeMessageShape,
+  inspectMedia,
+  mediaHasPayload,
   ViewOnceCache
 } from './viewonce.js';
 import { downloadTargetMedia, downloadInnerContent, shortStack } from './media-download.js';
@@ -103,6 +105,12 @@ export class ViewOnceVault {
     // 1.11.3: سجل كل الرسائل التي مرّت على onUpsert (المعرّف ← الحالة) للتشخيص
     this.seen = new Map();
     this.mediaSeen = 0;
+    // 1.11.6: استعادة وسائط الرسائل المرسلة من رقم المالك (fromMe) التي تصل فاضية:
+    // طلبات إعادة الإرسال من الهاتف (requestPlaceholderResend/fetchMessageHistory)
+    // وتتبّع محاولات الاستعادة لكل معرّف رسالة.
+    this.recovering = new Map();
+    this.resendRequests = new Map();
+    this.recovered = new Map();
   }
 
   /** 1.11.3: يسجّل معرّفات الرسالة في سجل «شوهدت» مع حالة الالتقاط */
@@ -114,6 +122,8 @@ export class ViewOnceVault {
       const prev = this.seen.get(id) || { id, firstAt: now, kind: null, fromMe: false, status: 'seen', reason: null, shape: null, type: null };
       // 1.11.5: لا نطمس التقاطًا ناجحًا/جاريًا بحالة no_media لرسالة أخرى تشير لنفس المعرّف
       if (patch.status === 'no_media' && (prev.status === 'captured' || prev.status === 'pending')) continue;
+      // 1.11.6: لا نطمس حالة استعادة fromMe (recovering) أو النجاح بفشل التقاط متأخر
+      if (patch.status === 'failed' && (prev.status === 'captured' || prev.status === 'recovering')) continue;
       this.seen.set(id, { ...prev, ...patch, updatedAt: now });
     }
     while (this.seen.size > 1000) this.seen.delete(this.seen.keys().next().value);
@@ -128,6 +138,19 @@ export class ViewOnceVault {
     const alias = this.aliases.get(key);
     if (alias && this.seen.has(alias)) return { ...this.seen.get(alias) };
     return null;
+  }
+
+  /** 1.11.6: آخر محاولات استعادة لرسالة fromMe (للتشخيص في رد المالك) */
+  recoveryOf(id) {
+    if (!id) return null;
+    const hit = this.recovered.get(String(id));
+    return hit ? { ...hit, attempts: [...(hit.attempts || [])] } : null;
+  }
+
+  /** 1.11.6: تتبّع معرّف طلب إعادة الإرسال ← معرّف الرسالة */
+  messageIdForRequest(requestId) {
+    if (!requestId) return null;
+    return this.resendRequests.get(String(requestId)) || null;
   }
 
   /** 1.11.3: آخر 5 مفاتيح محفوظة في المخزنين (للتشخيص) */
@@ -262,6 +285,8 @@ export class ViewOnceVault {
         const info = extractViewOnceMedia(message);
         if (!info) {
           this._rememberSeen(ids, { kind: null, status: 'no_media', reason: 'viewonce_without_media', shape, type });
+          // 1.11.6: رسالة عرض مرة واحدة من رقم المالك بلا محتوى — نحاول استعادتها من الهاتف
+          if (fromMe) jobs.push(this._recoverFromMeSafely(normalized, ids, { shape, type, reason: 'viewonce_without_media' }));
           continue;
         }
         this.mediaSeen += 1;
@@ -269,6 +294,10 @@ export class ViewOnceVault {
         this.rememberOriginal(jid, ids, message);
         this._linkAliases(ids, key.id);
         jobs.push(this._captureSafely(normalized, 'viewonce'));
+        // 1.11.6: وسائط fromMe وصلت بلا مفتاح/رابط (النسخة التي يعطيها واتساب للأجهزة المرتبطة)
+        if (fromMe && !mediaHasPayload(info.media)) {
+          jobs.push(this._recoverFromMeSafely(normalized, ids, { shape, type, reason: 'from_me_empty_media' }));
+        }
         continue;
       }
       // 1.11.3: أي وسائط — صورة/فيديو/صوت/ملصق/مستند/ptv — تُلتقط لحظة وصولها
@@ -281,6 +310,9 @@ export class ViewOnceVault {
         this.rememberOriginal(jid, ids, message);
         this._linkAliases(ids, key.id);
         jobs.push(this._captureSafely(normalized, 'ordinary'));
+        if (fromMe && info.kind !== 'sticker' && !mediaHasPayload(info.media)) {
+          jobs.push(this._recoverFromMeSafely(normalized, ids, { shape, type, reason: 'from_me_empty_media' }));
+        }
       } else {
         this._rememberSeen(ids, { status: 'no_media', reason: info ? `kind_${info.kind}` : 'no_media_in_shape', shape, type });
       }
@@ -436,6 +468,233 @@ export class ViewOnceVault {
       'التُقطت وسائط الرسالة'
     );
     return entry;
+  }
+
+  /**
+   * 1.11.6: استعادة وسائط رسالة مرسلة من رقم المالك نفسه (fromMe) وصلت فاضية.
+   * واتساب (منذ تحديث نوفمبر 2026) يعطي الأجهزة المرتبطة نسخة بلا ملف للعرض مرة واحدة
+   * المرسل من الهاتف، فنجرب: (أ) إعادة تنزيل مع updateMediaMessage (media retry)،
+   * (ب) تحميل الرسالة من مخزن السوكت/دوال loadMessage، (ج) طلب إعادة إرسالها من الهاتف
+   * (requestPlaceholderResend/fetchMessageHistory) ثم انتظار وصولها في messages.upsert
+   * أو messaging-history.set. يرجع النسخة الملتقطة أو null، ولا يرمي أبدًا.
+   */
+  async _recoverFromMeSafely(msg, ids = [], meta = {}) {
+    try {
+      return await this._recoverFromMeStep(msg, ids, meta);
+    } catch (err) {
+      this.logger?.warn?.({ err: err?.message, msgId: msg?.key?.id }, 'فشل استعادة وسائط fromMe');
+      return null;
+    }
+  }
+
+  async _recoverFromMeStep(msg, ids = [], { shape = null, reason = 'from_me_empty_media' } = {}) {
+    const key = msg?.key || {};
+    const id = key?.id;
+    const jid = key?.remoteJid;
+    if (!id || !jid) return null;
+    const existing = this.getCaptured(id);
+    if (existing?.buffer) return existing;
+    const attempts = [];
+    const info = resolveInnerMedia(msg.message);
+    const payloadState = info ? inspectMedia(info.media) : null;
+    // نسجّل حالة «جاري الاستعادة» أولًا حتى لا يطمسها فشل الالتقاط المتوازي
+    this._rememberSeen(ids, { status: 'recovering', reason, shape });
+    // (أ) جرّب تنزيل الرسالة الأصلية مع إعادة الرفع (updateMediaMessage + downloadMediaMessage)
+    // حتى لو كان mediaKey ناقصًا/فارغًا — تُسجّل المحاولة للتشخيص.
+    const target = buildOwnMediaTarget(msg);
+    if (target) {
+      const res = await this._downloadTarget(target, { timeoutMs: 8000, contentTimeoutMs: 8000, updateTimeoutMs: 8000, retryTimeoutMs: 8000 });
+      if (res?.buffer) {
+        const entry = this._storeRecovered(id, target.kind || info?.kind, res.buffer, {
+          mimetype: info?.mimetype || info?.media?.mimetype || target.media?.mimetype,
+          caption: info?.caption || '',
+          viewOnce: isViewOnceWrapper(msg.message)
+        });
+        attempts.push('media_retry_ok');
+        this.recovered.set(id, { attempts, requestId: null, at: Date.now(), shape });
+        this._rememberSeen(ids, { status: 'captured', reason: null, kind: entry.kind });
+        return entry;
+      }
+      attempts.push(`media_retry:${res?.reason || 'failed'}`);
+    } else if (info) {
+      attempts.push(payloadState?.hasMediaKey ? 'media_no_locator' : payloadState?.emptyMediaKey ? 'empty_media_key' : 'missing_media_key');
+    } else {
+      attempts.push('no_media_object');
+    }
+    // (ب) اسأل الهاتف/واتساب يعيد إرسال الرسالة ثم استنى تلقط في onUpsert/onHistory
+    const reqId = await this._requestResend(key, id);
+    if (reqId) attempts.push(`resend_requested:${reqId}`);
+    else attempts.push('resend_unavailable');
+    this.recovered.set(id, { attempts, requestId: reqId || null, at: Date.now(), shape });
+    this._rememberSeen(ids, { status: 'recovering', reason: reqId ? 'resend_requested' : reason, shape });
+    return null;
+  }
+
+  /** يخزّن نسخة مستعادة في مخزن العرض أو مخزن الوسائط العادية حسب نوع الرسالة */
+  _storeRecovered(id, kind, buffer, { mimetype = '', caption = '', viewOnce = false } = {}) {
+    const finalKind = kind || 'image';
+    const entry = {
+      buffer,
+      kind: finalKind,
+      mimetype: String(mimetype || '').toLowerCase() || DEFAULT_MIME[finalKind] || 'image/jpeg',
+      caption: caption || '',
+      msgId: id,
+      at: Date.now()
+    };
+    if (viewOnce) this.cache.set(id, entry);
+    else this.mediaCache.set(id, entry);
+    return entry;
+  }
+
+  /**
+   * 1.11.6: استعادة عند الطلب من أمر `.شوف` على رسالة fromMe غير ملتقطة.
+   * ترجع النسخة الملتقطة إن نجحت، وإلا null (ومحاولات الاستعادة في `recoveryOf(id)`).
+   */
+  async recoverFromMe({ jid, id, key = null, timeoutMs = 6000 } = {}) {
+    if (!id) return null;
+    const existing = this.getCaptured(id);
+    if (existing?.buffer) return existing;
+    const attempts = [];
+    const original = this.getOriginal(jid, id);
+    const msgKey = { ...(original?.key || {}), ...(key || {}), ...(jid ? { remoteJid: jid } : {}), id, fromMe: true };
+    const message = original?.message || (original && typeof original === 'object' ? original : null);
+    // (1) جرّب تنزيل الأصل المخزن مع إعادة الرفع (updateMediaMessage + downloadMediaMessage)
+    if (message) {
+      const target = buildOwnMediaTarget({ key: msgKey, message });
+      if (target) {
+        const res = await this._downloadTarget(target, { timeoutMs: 6000, contentTimeoutMs: 6000, updateTimeoutMs: 6000, retryTimeoutMs: 6000 });
+        if (res?.buffer) {
+          const entry = this._storeRecovered(id, target.kind, res.buffer, {
+            mimetype: String(target.media?.mimetype || ''),
+            caption: mediaCaption(message),
+            viewOnce: isViewOnceWrapper(message)
+          });
+          attempts.push('media_retry_ok');
+          this.recovered.set(id, { attempts, requestId: null, at: Date.now() });
+          this._rememberSeen([id], { status: 'captured', reason: null, kind: entry.kind });
+          return entry;
+        }
+        attempts.push(`media_retry:${res?.reason || 'failed'}`);
+      }
+    }
+    // (2) اسأل الهاتف يعيد إرسال الرسالة
+    const reqId = await this._requestResend(msgKey, id);
+    if (reqId) attempts.push(`resend_requested:${reqId}`);
+    else attempts.push('resend_unavailable');
+    // (3) جرّب تحميل الرسالة من مخزن السوكت/دوال loadMessage
+    const loaded = await this._loadStoredMessage(jid, id);
+    if (loaded) {
+      attempts.push('loaded');
+      await this.onUpsert({ messages: [loaded], type: 'history' });
+      const hit = this.getCaptured(id);
+      if (hit?.buffer) {
+        attempts.push('loaded_ok');
+        this.recovered.set(id, { attempts, requestId: reqId || null, at: Date.now() });
+        return hit;
+      }
+      attempts.push('loaded_no_media');
+    }
+    // (4) انتظر النسخة المعاد إرسالها (تجي في messages.upsert أو messaging-history.set)
+    const waitUntil = reqId ? Date.now() + Math.max(0, Number(timeoutMs) || 0) : 0;
+    while (Date.now() < waitUntil) {
+      const hit = this.getCaptured(id);
+      if (hit?.buffer) {
+        attempts.push('resend_ok');
+        this.recovered.set(id, { attempts, requestId: reqId || null, at: Date.now() });
+        return hit;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    if (reqId) attempts.push('no_media_after_wait');
+    this.recovered.set(id, { attempts, requestId: reqId || null, at: Date.now() });
+    return null;
+  }
+
+  /** 1.11.6: يطلب من الهاتف إعادة إرسال رسالة (placeholder resend ثم on-demand history) */
+  async _requestResend(key = {}, fallbackId = '') {
+    const sock = this.sock;
+    const jid = key?.remoteJid;
+    const id = key?.id || fallbackId;
+    if (!jid || !id) return null;
+    const baseKey = { remoteJid: jid, id, fromMe: key?.fromMe !== false };
+    if (key?.participant) baseKey.participant = key.participant;
+    try {
+      if (typeof sock?.requestPlaceholderResend === 'function') {
+        const reqId = await sock.requestPlaceholderResend(baseKey);
+        if (reqId) {
+          this.resendRequests.set(String(reqId), id);
+          return String(reqId);
+        }
+      }
+    } catch (err) {
+      this.logger?.debug?.({ err: err?.message, msgId: id }, 'تعذّر requestPlaceholderResend');
+    }
+    try {
+      if (typeof sock?.fetchMessageHistory === 'function') {
+        const stamp = Number(key?.messageTimestamp || 0);
+        const ms = stamp > 1e12 ? stamp : stamp > 1e9 ? stamp * 1000 : Date.now();
+        const reqId = await sock.fetchMessageHistory(5, baseKey, ms);
+        if (reqId) {
+          this.resendRequests.set(String(reqId), id);
+          return String(reqId);
+        }
+      }
+    } catch (err) {
+      this.logger?.debug?.({ err: err?.message, msgId: id }, 'تعذّر fetchMessageHistory');
+    }
+    return null;
+  }
+
+  /** 1.11.6: يحاول قراءة الرسالة من دوال السوكت/المخزن إن كانت موجودة */
+  async _loadStoredMessage(jid, id) {
+    const sock = this.sock;
+    const lookups = [];
+    if (typeof sock?.loadMessage === 'function') lookups.push(() => sock.loadMessage(jid, id));
+    if (typeof sock?.loadMessageById === 'function') lookups.push(() => sock.loadMessageById(id));
+    if (typeof sock?.loadMessages === 'function') lookups.push(() => sock.loadMessages(jid, 10));
+    if (typeof sock?.store?.loadMessage === 'function') lookups.push(() => sock.store.loadMessage(jid, id));
+    if (typeof sock?.store?.loadMessageById === 'function') lookups.push(() => sock.store.loadMessageById(id));
+    for (const fn of lookups) {
+      try {
+        const res = await fn();
+        const candidates = Array.isArray(res) ? res : [res];
+        for (const cand of candidates) {
+          if (!cand || typeof cand !== 'object') continue;
+          const candId = cand.key?.id || cand.id;
+          if (candId && String(candId) !== String(id)) continue;
+          const message = cand.message || (cand.key ? null : cand);
+          if (!message || typeof message !== 'object') continue;
+          return { key: cand.key || { remoteJid: jid, id, fromMe: true }, message };
+        }
+      } catch {
+        // نتجاهل ونكمل بالدالة التالية
+      }
+    }
+    return null;
+  }
+
+  /**
+   * 1.11.6: رسائل التاريخ/إعادة الإرسال (messaging-history.set في Baileys 7).
+   * نلتقط فقط الرسائل التي كنا ننتظر استعادتها (fromMe فاضية أو طلبنا إعادة إرسالها)
+   * حتى لا نملأ المخزن بوسائط قديمة.
+   */
+  async onHistory({ messages = [], type = 'history' } = {}) {
+    const wanted = new Set([...this.recovering.keys(), ...this.resendRequests.values()]);
+    const now = Date.now();
+    for (const [id, rec] of this.recovered) {
+      if (rec?.at && now - rec.at < 10 * 60 * 1000) wanted.add(id);
+    }
+    const list = (messages || []).filter((entry) => {
+      if (!entry || typeof entry !== 'object') return false;
+      const id = entry.key?.id || entry.msg?.key?.id || entry.id || '';
+      if (!id) return false;
+      if (wanted.has(String(id))) return true;
+      const seen = this.seen.get(String(id));
+      return Boolean(seen && seen.fromMe && (seen.status === 'failed' || seen.status === 'no_media' || seen.status === 'recovering'));
+    });
+    if (!list.length) return 0;
+    await this.onUpsert({ messages: list, type });
+    return list.length;
   }
 
   /** هل الرد على رسالة البوت نفسه؟ (رقم البوت أو LID أو رسالة أرسلها البوت) */
