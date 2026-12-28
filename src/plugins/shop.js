@@ -70,6 +70,12 @@ export const shopCommands = [
       ctx.economy.addXp(ctx.groupId, ctx.sender, r.xp);
       ctx.economy.addGems(ctx.groupId, ctx.sender, r.gems);
       ctx.economy.setUser(ctx.groupId, ctx.sender, { lastDaily: now });
+      // 1.11.0: تقدّم مهمة «خذ جائزتك اليومية»
+      try {
+        ctx.economy.addMissionProgress?.(ctx.groupId, ctx.sender, 'daily', 1, now);
+      } catch {
+        // تقدّم المهام تحسيني
+      }
       return ctx.panel('🎁 الجائزة اليومية', [
         `🪙 جولد: +${formatNumber(r.gold)}`,
         `⭐ خبرة: +${formatNumber(r.xp)}`,

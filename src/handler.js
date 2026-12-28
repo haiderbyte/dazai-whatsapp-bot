@@ -14,6 +14,8 @@ import { frame, errFrame } from './lib/frames.js';
 import { extractViewOnceMedia, unwrapViewOnce, buildQuotedMediaTarget, buildOwnMediaTarget } from './lib/viewonce.js';
 import { downloadTargetMedia } from './lib/media-download.js';
 import { buildWelcomeImage } from './lib/stellar-media.js';
+// 1.11.0: معرّفات أوامر الألعاب التي تُحتسب في مهام «العب ألعابًا»
+import { GAME_COMMAND_IDS } from './data/missions.js';
 
 const { getContentType, downloadMediaMessage } = baileys;
 
@@ -231,6 +233,14 @@ export class MessageHandler {
       }
     }
 
+    // 1.11.0: تقدّم مهمة «أرسل رسائل» — كل رسالة من عضو مسموح له تُحسب في مجموعته
+    try {
+      const missionGroupId = isGroup ? jid : 'private';
+      this.services.economy?.addMissionProgress?.(missionGroupId, senderKey, 'messages', 1);
+    } catch {
+      // تقدّم المهام تحسيني ولا يوقف المعالجة
+    }
+
     // حفظ تلقائي لوسائط «العرض مرة واحدة» لو المالك فعّل الإعداد
     if (viewOnceMedia) {
       if (this.cfg.viewOnceAutoSave) {
@@ -307,6 +317,26 @@ export class MessageHandler {
           name: normalizeArabic('شراء'),
           rest: item,
           args: item ? [item] : []
+        };
+      } else if (interactionId.startsWith('mission:')) {
+        // 1.11.0: أزرار المهام (استلام مهمة / استلام الكل / التبديل بين اليومي والأسبوعي)
+        const value = interactionId.slice(8).replace(/:/g, ' ');
+        parsed = {
+          isCommand: true,
+          rawName: 'مهام',
+          name: normalizeArabic('مهام'),
+          rest: value,
+          args: value ? value.split(/\s+/).filter(Boolean) : []
+        };
+      } else if (interactionId.startsWith('pshop:')) {
+        // 1.11.0: أزرار أقسام متجر النقاط (ألقاب/أدوات/مزايا)
+        const value = interactionId.slice(6).replace(/:/g, ' ');
+        parsed = {
+          isCommand: true,
+          rawName: 'متجر',
+          name: normalizeArabic('متجر'),
+          rest: value,
+          args: value ? value.split(/\s+/).filter(Boolean) : []
         };
       } else if (interactionId.startsWith('rps:')) {
         // زر اختيار في لعبة حجر/ورقة/مقص
@@ -491,6 +521,16 @@ export class MessageHandler {
         );
         return;
       }
+    }
+
+    // 1.11.0: تقدّم مهمتي «استخدم أوامر» و«العب ألعابًا»
+    try {
+      this.services.economy?.addMissionProgress?.(ctx.groupId, ctx.sender, 'commands', 1);
+      if (GAME_COMMAND_IDS.includes(command.id)) {
+        this.services.economy?.addMissionProgress?.(ctx.groupId, ctx.sender, 'games', 1);
+      }
+    } catch {
+      // تقدّم المهام تحسيني
     }
 
     try {
