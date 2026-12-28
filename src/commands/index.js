@@ -6,7 +6,8 @@
  *
  * ملاحظة 1.10.26: أوامر YukiBot-MD في src/plugins/yuki-11026.js، وتفاعل تلقائي
  *               على رسالة كل أمر (⏳ ثم إيموجي الأمر) لكل الناس، وأمر مالك
- *               «.تفاعل» للتحكم بتفاعل رسائل المالك و«.تفاعل الاوامر» للتفعيل العام.
+ *               «.تفاعل» للتحكم بتفاعل رسائل المالك و«.تفاعل الاوامر» للعام،
+ *               و«.جديد» في src/plugins/whatsnew.js لسهولة تحديثه.
  */
 
 import { normalizeArabic } from '../lib/text.js';
@@ -46,6 +47,7 @@ import { memberPlusCommands } from '../plugins/member-plus.js';
 import { cleanupCommand } from '../plugins/cleanup.js';
 import { yuki11026Commands } from '../plugins/yuki-11026.js';
 import { reactionToggleCommand } from '../plugins/reaction-toggle.js';
+import { whatsnewCommand } from '../plugins/whatsnew.js';
 import { emojiForCommand } from '../data/command-meta.js';
 import { reactionsEnabled } from '../data/reactions.js';
 
@@ -138,8 +140,9 @@ export function buildRegistry(extraCommands = []) {
         ? { ...c, aliases: (c.aliases || []).filter((a) => normalizeArabic(a) !== 'لوحه') }
         : c
     );
-  // 1.10.26: .تحميل صار من YukiBot-MD (yuki-11026.js)
+  // 1.10.26: .تحميل صار من YukiBot-MD (yuki-11026.js)، و«.جديد» في whatsnew.js
   const toolsListCommands = toolsCommands.filter((c) => c.id !== 'info' && c.id !== 'download');
+  const generalListCommands = generalCommands.filter((c) => c.id !== 'whatsnew');
   const adminListCommands = adminCommands.map((c) => {
     if (c.id === 'hideTag') return hideTagCommand;
     if (c.id === 'tagAll') return tagAllCommand;
@@ -164,7 +167,7 @@ export function buildRegistry(extraCommands = []) {
     c.id === 'stellarQr' ? { ...c, name: 'كود', aliases: ['باركود', 'كيو'] } : c
   );
   const registeredCommands = [
-    ...generalCommands,
+    ...generalListCommands,
     ...funCommands,
     ...economyListCommands,
     ...shopCommands,
@@ -198,6 +201,7 @@ export function buildRegistry(extraCommands = []) {
     cleanupCommand,
     ...yuki11026Commands,
     reactionToggleCommand,
+    whatsnewCommand,
     ...extraCommands
   ];
   // 1.10.26: تفاعل تلقائي على كل أمر (⏳ ثم إيموجي الأمر) — إيقافه بـ reactions: false أو بأمر «.تفاعل الاوامر»
