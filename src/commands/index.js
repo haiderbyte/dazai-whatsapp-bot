@@ -22,6 +22,9 @@
  *               في src/plugins/member.js.
  * ملاحظة 1.10.25: عضويات إضافية — .دقه (تحدي السرعة) و.هات (اقتباس عشوائي)
  *               في src/plugins/member-plus.js.
+ * ملاحظة 1.10.26: أوامر YukiBot-MD في src/plugins/yuki-11026.js،
+ *               وتفاعل تلقائي على رسالة الأمر (⏳ ثم ✅ أو ❌) مع إمكانية
+ *               تخصيص الإيموجي لكل أمر عبر خاصية reactions.
  */
 
 import { normalizeArabic } from '../lib/text.js';
@@ -60,6 +63,48 @@ import { memberCommands } from '../plugins/member.js';
 import { memberPlusCommands } from '../plugins/member-plus.js';
 import { cleanupCommand } from '../plugins/cleanup.js';
 import { yuki11026Commands } from '../plugins/yuki-11026.js';
+
+/** إيموجيات التفاعل الافتراضية (1.10.26) */
+export const DEFAULT_REACTIONS = Object.freeze({ running: '⏳', success: '✅', error: '❌' });
+
+/**
+ * 1.10.26: يضيف تفاعلًا تلقائيًا على رسالة الأمر:
+ *   reactions: { running, success, error } لتخصيص أي منها، أو reactions: false لإيقافه لأمر واحد.
+ * التفاعل يظهر تحت الرسالة نفسها (react على مفتاح رسالة الأمر).
+ */
+export function withCommandReactions(cmd) {
+  if (!cmd || typeof cmd.run !== 'function' || cmd.reactions === false) return cmd;
+  const custom = cmd.reactions && typeof cmd.reactions === 'object' ? cmd.reactions : {};
+  const running = custom.running ?? DEFAULT_REACTIONS.running;
+  const success = custom.success ?? DEFAULT_REACTIONS.success;
+  const error = custom.error ?? DEFAULT_REACTIONS.error;
+  return {
+    ...cmd,
+    async run(ctx) {
+      const react = async (emoji) => {
+        if (!emoji) return;
+        try {
+          const key = ctx?.key || ctx?.msg?.key;
+          if (!key || typeof ctx?.sock?.sendMessage !== 'function') return;
+          await ctx.sock.sendMessage(ctx.jid, { react: { text: emoji, key } });
+        } catch {
+          // التفاعل تجميلي — أي فشل يُتجاهل
+        }
+      };
+      await react(running);
+      let failed = false;
+      try {
+        return await cmd.run(ctx);
+      } catch (err) {
+        failed = true;
+        await react(error);
+        throw err;
+      } finally {
+        if (!failed) await react(success);
+      }
+    }
+  };
+}
 
 /**
  * يبني السجل من كل الأوامر (مع إمكانية تمرير أوامر إضافية للاختبارات).
@@ -118,7 +163,7 @@ export function buildRegistry(extraCommands = []) {
   const stellarListCommands = stellarMediaCommands.map((c) =>
     c.id === 'stellarQr' ? { ...c, name: 'كود', aliases: ['باركود', 'كيو'] } : c
   );
-  const list = [
+  const registeredCommands = [
     ...generalCommands,
     ...funCommands,
     ...economyListCommands,
@@ -154,6 +199,8 @@ export function buildRegistry(extraCommands = []) {
     ...yuki11026Commands,
     ...extraCommands
   ];
+  // 1.10.26: تفاعل تلقائي على رسالة الأمر (⏳ ثم ✅/❌) — يمكن إيقافه لأمر واحد بـ reactions: false
+  const list = registeredCommands.map(withCommandReactions);
   const byName = new Map();
   const byId = new Map();
   const entries = [];
