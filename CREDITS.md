@@ -83,7 +83,7 @@
 ### الدردشة والتحميل والبحث
 
 - **الدردشة:** Worker محمد (`dazai-chat`) فقط؛ لا يوجد مزوّد دردشة عام احتياطي شغّال.
-- **التحميل:** تيك توك وإنستغرام وبينترست ويوتيوب تعمل بلا مفاتيح عبر `src/plugins/downloads.js` (1.10.8)؛ فيسبوك غير مدعوم حاليًا.
+- **التحميل:** تيك توك وإنستغرام وبينترست ويوتيوب تعمل بلا مفاتيح عبر `src/plugins/downloads.js` (1.10.8)؛ ومنذ 1.10.26 صار فيسبوك مدعومًا بكود YukiBot-MD في `src/plugins/yuki-11026.js`.
 - **البحث:** `.بحث` يعتمد على ويكيبيديا فقط بعد إزالة مزوّد البحث العام المتوقف.
 
 ## ملاحظة إزالة المزوّدات غير الموثوقة (24 ديسمبر 2026)
@@ -104,6 +104,30 @@
 - من `config/config.json` قسم `providers`: `enabled`، `timeoutMs`، `maxAttempts`، وقوائم `chat`/`translate`/`image`/`tts`/`download`/`search` بالترتيب الذي تريد.
 - من `.env`: `PROVIDERS_ENABLED=0` لتعطيل المزوّدات الاحتياطية كلها مؤقتًا.
 - أي معرّف غير موجود في الفهرس يُحذف تلقائيًا عند التحقق من الإعدادات.
+
+---
+
+## 1.10.26 — أوامر منقولة من YukiBot-MD (نقل بكود المصدر ورخصته MIT)
+
+المصدر: [iamDestroy/YukiBot-MD](https://github.com/iamDestroy/YukiBot-MD) — رخصة MIT. نُقل الكود ومسار الـAPI كما هو، وعُدّل فقط ما يلزم لتوافق السياق العربي والإطارات:
+
+| الأمر | ملف المصدر في YukiBot-MD | نقطة النهاية المستخدمة |
+|---|---|---|
+| `.فيس` | `cmds/downloads/facebook.js` | قراءة صفحة الريل/الفيديو من facebook.com واستخراج `browser_native_hd_url`/`browser_native_sd_url` |
+| `.بينترست` | `cmds/downloads/pinterest.js` | `https://fare.ink/dl/pin` و`https://fare.ink/search/pin` |
+| `.يوتيوب` (صوت/فيديو) | `cmds/downloads/ytmp3.js` و`ytmp4.js` | `https://api.lempi.lat/dl/yta` و`/dl/ytv` بالمفتاح `montekey28` |
+| `.تحميل` (عام) | يجمع `facebook.js`/`pinterest.js`/`ytmp3.js`/`ytmp4.js`/`tiktok.js`/`instagram.js`/`twitter.js`/`mediafire.js`/`gdrive.js` | تيك توك: `https://api.yuki-wabot.my.id/dl/tiktok` بمفتاح `YukiBot-MD`؛ إنستغرام: yuki ثم `api.ootaizumi.web.id` ثم `api.delirius.online` ثم `api.zenzxz.my.id`؛ تويتر: `https://api.fxtwitter.com/status/` |
+| `.وايفو` / `.نيكو` | `cmds/anime/waifu.js` | `https://nekos.best/api/v2/` |
+| `.اتشدي` | `cmds/utils/hd.js` | `https://us-central1-vector-ink.cloudfunctions.net/upscaleImage` ثم تحويل PNG بـffmpeg |
+| `.جيت_كلون` | `cmds/utils/gitclone.js` | `https://api.github.com` (`/repos/...` و`/zipball`) |
+| `.تفاعل_انمي` | `cmds/anime/shares.js` | `https://api.yuki-wabot.my.id/sfw/interaction` |
+| `.تنفيذ_كود` | `cmds/owner/exec.js` | — (تنفيذ JS داخلي للمالك) |
+| `.امر_نظام` | `cmds/owner/exec2.js` | — (تنفيذ أوامر نظام للمالك) |
+| `.شوف` | `cmds/utils/read.js` | صار المسار الأساسي في `src/plugins/see.js`: `extractMessageContent` ثم `downloadContentFromMessage`، مع بقاء مسارات 1.10.4–1.10.15 احتياطًا |
+
+- **الألعاب/الاقتصاد والإدارة (1.10.26 السابقة):** `.صيد` `.قنص` `.مغامره` `.دنجن` `.قلابه` `.روليت` `.اسبوعي` `.شهري` من `cmds/economy/*`، و`.حد_التحذيرات` من `cmds/group/setwarnlimit.js`، و`.صوره_المجموعه` من `cmds/group/setgpbanner.js`، و`.تطبيق` من `cmds/downloads/apk.js`.
+- **تفاعل الأوامر التلقائي (1.10.26):** فكرة عامة من البوتات المنقولة (كل أمر يتفاعل بـ⏳ ثم ✅/❌ على رسالته) ونُفّذت محليًا في `withCommandReactions` داخل `src/commands/index.js`، ويمكن تخصيصها لكل أمر عبر خاصية `reactions`.
+- الملفات: `src/plugins/yuki-11026.js` و`src/data/yuki.js` القديم للأوامر السابقة، والتسجيل في `src/commands/index.js`.
 
 ## الترخيص
 
