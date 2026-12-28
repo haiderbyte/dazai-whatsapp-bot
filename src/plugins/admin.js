@@ -576,6 +576,34 @@ export const adminCommands = [
         mentions: mm.jids
       });
     }
+  },
+  {
+    id: 'deleteMsg',
+    name: 'حذف',
+    aliases: ['حذف_الرسالة', 'حذف_رسالة', 'احذف', 'امسح_الرسالة', 'delete', 'del'],
+    category: 'admin',
+    description: 'حذف الرسالة المردود عليها للجميع',
+    usage: '.حذف (رد على الرسالة)',
+    ...adminGuard,
+    async run(ctx) {
+      if (!ctx.botIsAdmin) return ctx.reply('لازم أكون مشرفًا في المجموعة أولًا.');
+      if (!ctx.quotedId) return ctx.reply('رد على الرسالة اللي تبي أحذفها.');
+      const botIds = [...botIdentifiers(ctx?.sock?.user || {}), ...getBotIdentity()];
+      const fromMe =
+        Boolean(ctx.quotedFromMe) || botIds.some((id) => sameUser(id, ctx.quotedParticipant));
+      const key = {
+        remoteJid: ctx.jid,
+        fromMe,
+        id: ctx.quotedId
+      };
+      if (ctx.quotedParticipant) key.participant = ctx.quotedParticipant;
+      try {
+        await ctx.sock.sendMessage(ctx.jid, { delete: key });
+        return ctx.panel('🗑️ حذف رسالة', ['تم حذف الرسالة للجميع.']);
+      } catch {
+        return ctx.reply('تعذّر حذف الرسالة.');
+      }
+    }
   }
 ];
 
