@@ -82,6 +82,9 @@ test('1.10.25: كل الأوامر المقترحة مسجّلة بأسمائه�
   // «لوحه» صارت لوحة نقاط التفاعل مو ترتيب الجولد
   assert.equal(reg.findByName('لوحه').id, 'pointstop');
   assert.equal(reg.findByName('ترتيب').id, 'top');
+  // اسم أمر فيسبوك «.فيس» و«فيسبوك» مرادف
+  assert.equal(reg.findByName('فيس').id, 'facebook');
+  assert.equal(reg.findByName('فيسبوك').id, 'facebook');
 });
 
 test('1.10.25: الأقسام والصلاحيات صحيحة للأوامر الجديدة', () => {
@@ -116,7 +119,7 @@ test('1.10.25: الأوامر تظهر في قوائم الأعضاء والإد
   assert.ok(memberText.includes('دقه'));
   assert.ok(memberText.includes('هات'));
   const full = buildFullMenu(reg, { isOwner: true, isGroup: true, isAdmin: true }).join('\n');
-  for (const name of ['دقه', 'هات', 'فيسبوك', 'معنى', 'قصير', 'عملات', 'ذهب', 'انمي', 'تحذيرات', 'قفل', 'فتح']) {
+  for (const name of ['دقه', 'هات', 'فيس', 'معنى', 'قصير', 'عملات', 'ذهب', 'انمي', 'تحذيرات', 'قفل', 'فتح']) {
     assert.ok(full.includes(name), `ناقص من القائمة الكاملة: ${name}`);
   }
 });
