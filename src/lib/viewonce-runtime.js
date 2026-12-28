@@ -35,13 +35,14 @@ import {
 import { downloadTargetMedia, downloadInnerContent, shortStack } from './media-download.js';
 
 // 1.11.1: أنواع الوسائط التي نلتقطها لحظة وصول الرسالة (أي وسائط، من رقم المالك أيضًا)
-export const CAPTURE_KINDS = Object.freeze(['image', 'video', 'audio', 'sticker']);
+export const CAPTURE_KINDS = Object.freeze(['image', 'video', 'audio', 'sticker', 'document']);
 
 const DEFAULT_MIME = Object.freeze({
   image: 'image/jpeg',
   video: 'video/mp4',
   audio: 'audio/ogg',
-  sticker: 'image/webp'
+  sticker: 'image/webp',
+  document: 'application/pdf'
 });
 
 function sameJidUser(a, b) {
@@ -79,6 +80,54 @@ export class ViewOnceVault {
     this.aliases = new Map();
     this.originals = new Map();
     this.pending = new Set();
+    // 1.11.3: وقت بدء الالتقاط (لتمييز الرسائل التي وصلت قبل تشغيل النسخة الجديدة)
+    this.startedAt = Date.now();
+    // 1.11.3: سجل كل الرسائل التي مرّت على onUpsert (المعرّف ← الحالة) للتشخيص
+    this.seen = new Map();
+    this.mediaSeen = 0;
+  }
+
+  /** 1.11.3: يسجّل معرّفات الرسالة في سجل «شوهدت» مع حالة الالتقاط */
+  _rememberSeen(ids, patch = {}) {
+    const now = Date.now();
+    for (const raw of ids || []) {
+      const id = typeof raw === 'string' ? raw.trim() : '';
+      if (!id) continue;
+      const prev = this.seen.get(id) || { id, firstAt: now, kind: null, fromMe: false, status: 'seen', reason: null };
+      this.seen.set(id, { ...prev, ...patch, updatedAt: now });
+    }
+    while (this.seen.size > 1000) this.seen.delete(this.seen.keys().next().value);
+  }
+
+  /** 1.11.3: هل شاهد onUpsert هذا المعرّف (أو alias له)؟ */
+  seenInfo(id) {
+    if (!id) return null;
+    const key = String(id);
+    const direct = this.seen.get(key);
+    if (direct) return { ...direct };
+    const alias = this.aliases.get(key);
+    if (alias && this.seen.has(alias)) return { ...this.seen.get(alias) };
+    return null;
+  }
+
+  /** 1.11.3: آخر 5 مفاتيح محفوظة في المخزنين (للتشخيص) */
+  recentKeys(limit = 5) {
+    const keys = [...this.cache.entries.keys(), ...this.mediaCache.entries.keys()];
+    return keys.slice(-Math.max(1, Number(limit) || 5));
+  }
+
+  /** 1.11.3: حالة المخزن كاملة تُطبع للمالك في رسالة الفشل */
+  describeState(quotedId = null) {
+    return {
+      startedAt: this.startedAt,
+      uptimeMs: Date.now() - this.startedAt,
+      size: this.cache.size + this.mediaCache.size,
+      viewOnceSize: this.cache.size,
+      mediaSize: this.mediaCache.size,
+      keys: this.recentKeys(5),
+      mediaSeen: this.mediaSeen,
+      seen: this.seenInfo(quotedId)
+    };
   }
 
   attachSock(sock) {
@@ -165,34 +214,42 @@ export class ViewOnceVault {
     return null;
   }
 
-  /** مستمع messages.upsert: يبدأ الالتقاط دون تعطيل بقية المعالجة */
-  async onUpsert({ messages = [], type } = {}) {
-    if (type && type !== 'notify' && type !== 'append') return;
+  /** مستمع messages.upsert: يلتقط فورًا كل رسالة فيها وسائط مهما كان نوع الحدث أو fromMe */
+  async onUpsert({ messages = [] } = {}) {
     const jobs = [];
     for (const msg of messages || []) {
       if (!msg?.message || !msg?.key?.id) continue;
       const jid = msg.key.remoteJid;
       if (!jid || jid === 'status@broadcast' || jid.endsWith('@broadcast')) continue;
       const ids = this._messageIds(msg);
-      // 1.10.9: نلتقط «العرض مرة واحدة» للرسائل الواردة والمرسلة من رقم المالك نفسه
-      // (fromMe=true — البوت يعمل على رقمه، والرد قد يكون على عرض أرسله هو).
+      const fromMe = Boolean(msg.key.fromMe);
+      // 1.11.3: نسجّل كل رسالة مرّت على الالتقاط حتى نقدر نقول في التشخيص:
+      // هل onUpsert شاف الـ stanzaId المردود عليه ولا لا؟
+      this._rememberSeen(ids, { fromMe, status: 'seen', reason: null, kind: null });
       if (isViewOnceWrapper(msg.message)) {
-        if (!extractViewOnceMedia(msg.message)) continue;
+        const info = extractViewOnceMedia(msg.message);
+        if (!info) {
+          this._rememberSeen(ids, { kind: null, status: 'no_media', reason: 'viewonce_without_media' });
+          continue;
+        }
+        this.mediaSeen += 1;
+        this._rememberSeen(ids, { kind: info.kind, status: 'pending', reason: null });
         this.rememberOriginal(jid, ids, msg.message);
-        // 1.11.1: نربط الـ stanzaId بالمعرّف الأساسي فورًا (قبل انتهاء التنزيل)
-        // حتى يلقاه `.شوف`/`.احفظ` بالمعرّفين.
         this._linkAliases(ids, msg.key.id);
         jobs.push(this._captureSafely(msg, 'viewonce'));
         continue;
       }
-      // 1.11.1: أي رسالة فيها وسائط (صورة/فيديو/صوت/ملصق) تُلتقط لحظة وصولها
-      // وتُحفظ بالمعرّف وstanzaId في المخزن القصير، حتى يعمل الرد عليها بـ
-      // `.شوف`/`.احفظ` ولو جاء الاقتباس بلا مفتاح وسائط (fromMe=true مشمولة).
+      // 1.11.3: أي وسائط — صورة/فيديو/صوت/ملصق/مستند/ptv — تُلتقط لحظة وصولها
+      // من أي مرسل ومن fromMe، وبلا اعتماد على نوع messages.upsert.
       const info = resolveInnerMedia(msg.message);
       if (info && CAPTURE_KINDS.includes(info.kind)) {
+        this.mediaSeen += 1;
+        this._rememberSeen(ids, { kind: info.kind, status: 'pending', reason: null });
         this.rememberOriginal(jid, ids, msg.message);
         this._linkAliases(ids, msg.key.id);
         jobs.push(this._captureSafely(msg, 'ordinary'));
+      } else {
+        this._rememberSeen(ids, { status: 'no_media', reason: info ? `kind_${info.kind}` : null });
       }
     }
     if (jobs.length) await Promise.allSettled(jobs);
@@ -201,17 +258,29 @@ export class ViewOnceVault {
   async _captureSafely(msg, kind) {
     const id = msg?.key?.id;
     if (!id) return null;
+    const ids = this._messageIds(msg);
     const pendingKey = `${kind}:${id}`;
     if (this.pending.has(pendingKey)) return null;
-    if (this.getCaptured(id)?.buffer) return this.getCaptured(id);
+    const already = this.getCaptured(id);
+    if (already?.buffer) {
+      this._rememberSeen(ids, { status: 'captured', reason: null });
+      return already;
+    }
     this.pending.add(pendingKey);
     try {
       const entry = kind === 'ordinary' ? await this.captureOrdinary(msg) : await this.captureMessage(msg);
       if (entry) {
+        this._rememberSeen(ids, { status: 'captured', reason: null, kind: entry.kind || null });
         this.logger?.debug?.({ msgId: id, kind, fromMe: Boolean(msg.key.fromMe) }, 'اكتمل التقاط الوسائط');
+      } else {
+        const current = this.seenInfo(id);
+        if (!current || current.status === 'pending') {
+          this._rememberSeen(ids, { status: 'failed', reason: 'capture_returned_empty' });
+        }
       }
       return entry;
     } catch (err) {
+      this._rememberSeen(ids, { status: 'failed', reason: `exception: ${String(err?.message || err).slice(0, 120)}` });
       this.logger?.warn?.({ err: err?.message, msgId: id, kind }, 'فشل التقاط وسائط الرسالة');
       return null;
     } finally {
@@ -273,6 +342,7 @@ export class ViewOnceVault {
         { msgId: msg.key.id, keys: describeMediaKeys(msg.message), reason: dl?.reason, details: dl?.details },
         'فشل التقاط وسائط عرض مرة واحدة'
       );
+      this._rememberSeen(ids, { status: 'failed', reason: dl?.reason || 'download_failed' });
       return null;
     }
     const entry = {
@@ -315,6 +385,7 @@ export class ViewOnceVault {
     }
     if (!dl?.buffer) {
       this.logger?.debug?.({ msgId: msg.key.id, kind: info.kind, reason: dl?.reason }, 'تعذّر التقاط وسائط الرسالة');
+      this._rememberSeen(ids, { status: 'failed', reason: dl?.reason || 'download_failed' });
       return null;
     }
     const entry = {

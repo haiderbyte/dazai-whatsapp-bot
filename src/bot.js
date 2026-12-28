@@ -81,6 +81,8 @@ export function createBot({ cfg, root, logger, services }) {
   let pairAttempts = 0;
   let pairGaveUp = false;
   let qrNoticeShown = false;
+  // 1.11.3: مخزن التقاط الوسائط يبقى نفسه عبر إعادة الاتصال
+  let viewOnceVault = null;
   const runtime = services.runtime;
   const waLogger = pino({ level: process.env.BAILEYS_LOG_LEVEL || 'warn' });
 
@@ -181,18 +183,21 @@ export function createBot({ cfg, root, logger, services }) {
     };
     registerBotIdentity();
 
-    const outbound = new Outbound({ sock, logger, limits: cfg.limits });
-    services.outbound = outbound;
-    handler = new MessageHandler({ sock, cfg, logger, services });
-    services.handler = handler;
-
-    // خدمة التقاط «العرض مرة واحدة» عند وصوله (قبل أن يفقد اقتباس واتساب مفتاحه)
-    runtime.viewOnceVault = new ViewOnceVault({ sock, cfg, logger });
+    // 1.11.3: خدمة التقاط الوسائط تُسجَّل قبل المعالج الرئيسي (تشتغل أولًا لكل رسالة)
+    // وتُعاد استخدامها عبر إعادة الاتصال حتى لا تُمحى النسخ الملتقطة.
+    if (!viewOnceVault) viewOnceVault = new ViewOnceVault({ sock, cfg, logger });
+    else viewOnceVault.attachSock(sock);
+    runtime.viewOnceVault = viewOnceVault;
     sock.ev.on('messages.upsert', (u) => {
       runtime.viewOnceVault?.onUpsert(u)?.catch?.((err) =>
         logger.warn({ err: err?.message }, 'فشل التقاط عرض مرة واحدة')
       );
     });
+
+    const outbound = new Outbound({ sock, logger, limits: cfg.limits });
+    services.outbound = outbound;
+    handler = new MessageHandler({ sock, cfg, logger, services });
+    services.handler = handler;
 
     sock.ev.on('creds.update', saveCreds);
 

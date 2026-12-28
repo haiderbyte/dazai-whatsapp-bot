@@ -100,6 +100,28 @@ async function downloadReplyMedia(ctx) {
  * reason/details + مفاتيح الرسالة: mediaKey وطوله، نوع الرسالة، mimetype،
  * fileEncSha256، directPath) حتى يرسله المالك للمطور ويُصلح بسرعة.
  */
+/** 1.11.3: حالة مخزن الالتقاط للتشخيص (null لو ما فيه مخزن) */
+export function vaultStateOf(ctx) {
+  const vault = ctx?.runtime?.viewOnceVault;
+  if (!vault || typeof vault.describeState !== 'function') return null;
+  try {
+    return vault.describeState(ctx?.quotedId || null);
+  } catch {
+    return null;
+  }
+}
+
+/** 1.11.3: وقت قصير آمن للعرض في التشخيص (UTC) */
+export function shortClock(ms) {
+  const n = Number(ms);
+  if (!Number.isFinite(n) || n <= 0) return 'غير معروف';
+  try {
+    return `${new Date(n).toISOString().slice(11, 16)} UTC`;
+  } catch {
+    return 'غير معروف';
+  }
+}
+
 export function buildViewOnceDiagnostics(ctx, media = {}, extra = {}) {
   const source = ctx?.quotedRaw || ctx?.quoted || null;
   const keys = describeMediaKeys(source);
@@ -119,16 +141,48 @@ export function buildViewOnceDiagnostics(ctx, media = {}, extra = {}) {
     `fields: outer=${(keys.outerKeys || []).join(',') || 'لا شيء'} · fileEncSha256=${keys.hasFileEncSha256 ? `نعم (${keys.fileEncSha256Length})` : 'لا'} · directPath=${keys.hasDirectPath ? `نعم (${keys.directPathLength})` : 'لا'} · url=${keys.hasUrl ? keys.urlHost || 'نعم' : 'لا'}`
   );
   if (extra?.captured === false) lines.push('captured: لا توجد نسخة ملتقطة');
+  // 1.11.3: حجم المخزن + آخر 5 مفاتيح + هل onUpsert شاف الـ stanzaId المردود عليه
+  const state = extra?.vaultState || vaultStateOf(ctx);
+  if (state) {
+    lines.push(
+      `vault: size=${state.size} (viewonce=${state.viewOnceSize} · media=${state.mediaSize}) · started=${shortClock(state.startedAt)} · version=${ctx?.cfg?.version || 'غير معروف'}`
+    );
+    lines.push(`vault keys (آخر 5): ${state.keys?.length ? state.keys.join(', ') : 'فارغ'}`);
+    if (ctx?.quotedId) {
+      const seen = state.seen;
+      lines.push(
+        seen
+          ? `quoted ${ctx.quotedId}: onUpsert شافها (status=${seen.status}${seen.reason ? `, reason=${seen.reason}` : ''}${seen.kind ? `, kind=${seen.kind}` : ''})`
+          : `quoted ${ctx.quotedId}: onUpsert ما شافها`
+      );
+    }
+  }
   return lines.join('\n');
 }
 
 /** 1.10.6: نص الخطأ المختصر لاستثناء غير متوقع داخل الأمر */
 /** 1.10.9: تنبيه المالك لو الرسالة وصلت قبل التحديث وما انلتقطت وقتها */
-export const NOT_CAPTURED_NOTE =
-  'ما التقطتها وقت وصولها؛ من الحين ألتقطها — حدّث البوت وأرسل «عرض مرة واحدة» جديد وجرّب .شوف عليه.';
+export const NOT_CAPTURED_NOTE = 'ما التقطتها وقت وصولها؛ من الحين ألتقطها';
 
-export function notCapturedNote(captured, quotedSource) {
+export function notCapturedNote(captured, quotedSource, state = null) {
   if (captured?.buffer) return '';
+  const seen = state?.seen || null;
+  if (seen) {
+    if (seen.status === 'failed') {
+      return `الالتقاط شاف الرسالة وقت وصولها لكن ما قدر ينزّل الوسائط (${seen.reason || 'سبب غير معروف'}) — أرسلها مرة ثانية وجرّب .شوف.`;
+    }
+    if (seen.status === 'no_media') {
+      return 'الالتقاط شاف الرسالة وقت وصولها لكن ما فيها وسائط تُلتقط — تأكد إنك ترد على صورة/فيديو «العرض مرة واحدة» أو صورة عادية.';
+    }
+    return `الالتقاط شاف الرسالة وقت وصولها (${seen.status}) لكن ما فيها نسخة محفوظة — أرسلها مرة ثانية وجرّب .شوف.`;
+  }
+  if (state) {
+    const fresh = Number(state.startedAt) > 0 && Date.now() - Number(state.startedAt) < 20 * 60 * 1000;
+    if (fresh) {
+      return `${NOT_CAPTURED_NOTE} — غالبًا الصورة وصلت قبل تشغيل النسخة الجديدة (الالتقاط بدأ ${shortClock(state.startedAt)}). أرسل صورة جديدة وجرّب .شوف.`;
+    }
+    return `${NOT_CAPTURED_NOTE} — الالتقاط ما لقطها: الرسالة ما مرّت على البوت بعد تشغيل النسخة الجديدة (يمكن وصلت والبوت كان مفصولًا). أرسل صورة جديدة وجرّب .شوف.`;
+  }
   return isViewOnceWrapper(quotedSource) ? NOT_CAPTURED_NOTE : '';
 }
 
@@ -273,8 +327,9 @@ export const imageCommands = [
             ? 'الوسائط انتهت صلاحيتها أو ما نزلت — رد على الرسالة بسرعة قبل ما تنفتح.'
             : 'الرسالة المردود عليها ما فيها صورة أو فيديو أقدر أعرضه.';
           if (!ctx.isOwner) return ctx.reply(baseText);
-          const diag = buildViewOnceDiagnostics(ctx, { error: 'no_media', reason: isViewOnceWrapper(quotedSource) ? 'no_inner_media' : 'not_media' }, { captured: Boolean(captured) });
-          const note = notCapturedNote(captured, quotedSource);
+          const state = vaultStateOf(ctx);
+          const diag = buildViewOnceDiagnostics(ctx, { error: 'no_media', reason: isViewOnceWrapper(quotedSource) ? 'no_inner_media' : 'not_media' }, { captured: Boolean(captured), vaultState: state });
+          const note = notCapturedNote(captured, quotedSource, state);
           return ctx.reply(`${baseText}\n\n${diag}${note ? `\n${note}` : ''}`);
         }
         // 1.10.14: الالتقاط (ViewOnceVault) احتياطًا إذا فشل التنزيل المباشر
@@ -299,8 +354,9 @@ export const imageCommands = [
             // 1.10.6: لا نسكت أبدًا — دايمًا نرد بالنص (والتشخيص الكامل للمالك)
             const baseText = mediaDownloadErrorText(media, 'تعذّر تنزيل الوسائط — الوسائط انتهت صلاحيتها أو ما نزلت، رد على الرسالة بسرعة.');
             if (!ctx.isOwner) return ctx.reply(baseText);
-            const diag = buildViewOnceDiagnostics(ctx, media, { captured: Boolean(captured) });
-            const note = notCapturedNote(captured, quotedSource);
+            const state = vaultStateOf(ctx);
+            const diag = buildViewOnceDiagnostics(ctx, media, { captured: Boolean(captured), vaultState: state });
+            const note = notCapturedNote(captured, quotedSource, state);
             return ctx.reply(`${baseText}\n\n${diag}${note ? `\n${note}` : ''}`);
           }
           buffer = media.buffer;

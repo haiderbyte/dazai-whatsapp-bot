@@ -16,7 +16,8 @@ import {
   notCapturedNote,
   thrownDiagnostics,
   mediaDownloadErrorText,
-  openQuotedWithBaileys
+  openQuotedWithBaileys,
+  vaultStateOf
 } from './images.js';
 
 /** 1.10.15: تعليق كشف الوسائط المخفية */
@@ -186,8 +187,9 @@ export const seeCommand = {
             ? 'الوسائط انتهت صلاحيتها أو ما نزلت — رد على الرسالة بسرعة قبل ما تنفتح.'
             : 'الرسالة المردود عليها ما فيها صورة أو فيديو أقدر أعرضه.';
           if (!ctx.isOwner) return ctx.reply(baseText);
-          const diag = buildViewOnceDiagnostics(ctx, { error: 'no_media', reason: isViewOnceWrapper(quotedSource) ? 'no_inner_media' : 'not_media' }, { captured: Boolean(captured) });
-          const note = notCapturedNote(captured, quotedSource);
+          const state = vaultStateOf(ctx);
+          const diag = buildViewOnceDiagnostics(ctx, { error: 'no_media', reason: isViewOnceWrapper(quotedSource) ? 'no_inner_media' : 'not_media' }, { captured: Boolean(captured), vaultState: state });
+          const note = notCapturedNote(captured, quotedSource, state);
           return ctx.reply(`${baseText}\n\n${diag}${note ? `\n${note}` : ''}`);
         }
         // 1.10.15: التجربة الملتقطة (ViewOnceVault) احتياطًا، ثم مسار downloadReplyMedia
@@ -214,8 +216,9 @@ export const seeCommand = {
             // 1.10.6: لا نسكت أبدًا — دايمًا نرد بالنص (والتشخيص الكامل للمالك)
             const baseText = mediaDownloadErrorText(media, 'تعذّر تنزيل الوسائط — الوسائط انتهت صلاحيتها أو ما نزلت، رد على الرسالة بسرعة.');
             if (!ctx.isOwner) return ctx.reply(baseText);
-            const diag = buildViewOnceDiagnostics(ctx, media, { captured: Boolean(captured) });
-            const note = notCapturedNote(captured, quotedSource);
+            const state = vaultStateOf(ctx);
+            const diag = buildViewOnceDiagnostics(ctx, media, { captured: Boolean(captured), vaultState: state });
+            const note = notCapturedNote(captured, quotedSource, state);
             return ctx.reply(`${baseText}\n\n${diag}${note ? `\n${note}` : ''}`);
           }
           buffer = media.buffer;

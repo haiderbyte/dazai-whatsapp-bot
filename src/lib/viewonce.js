@@ -406,7 +406,8 @@ export function resolveInnerMedia(source) {
     const declared = MEDIA_KINDS[mediaKey] || 'image';
     // 1.11.1: الملصق يبقى «sticker» رغم أن mimetype الخاص به image/webp
     const kind = mediaKey === 'stickerMessage' ? 'sticker' : (kindFromMimetype(mimetype) || declared);
-    const type = mimetype ? mimetype.split('/')[0] : downloadTypeOf(mediaKey);
+    // 1.11.3: المستند يُنزَّل بنوع document (لا application)، وptv فيديو
+    const type = mediaKey === 'documentMessage' ? 'document' : mediaKey === 'ptvMessage' ? 'video' : mimetype ? mimetype.split('/')[0] : downloadTypeOf(mediaKey);
     return {
       inner,
       media: inner,
@@ -420,7 +421,7 @@ export function resolveInnerMedia(source) {
   };
 
   for (const cand of candidates) {
-    for (const key of ['imageMessage', 'videoMessage', 'audioMessage', 'stickerMessage']) {
+    for (const key of ['imageMessage', 'videoMessage', 'audioMessage', 'stickerMessage', 'documentMessage', 'ptvMessage']) {
       const media = cand?.[key];
       if (media && typeof media === 'object') {
         return make(media, key, isViewOnceWrapper(source) || Boolean(source.viewOnce));
