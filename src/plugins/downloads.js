@@ -1,10 +1,11 @@
 /**
  * ملف: src/plugins/downloads.js
  * الوظيفة: أوامر التحميل بلا أي مفتاح API خارجي:
- *   - تيك توك: Dazai API (/api/dl/tiktok) ثم TikWM العامة مباشرة كبديل.
+ *   - تيك توك: Dazai API (/api/dl/tiktok) ثم TikWM العامة ثم Yuki API (/dl/tiktok) كبديل أخير.
  *   - يوتيوب: p.oceansaver.in (طريقة ytdown المنقولة من LoliBot-MD — بلا مفتاح).
  *   - بينترست: Pinterest resource endpoint (طريقة pinterest من LoliBot-MD — بلا مفتاح).
- *   - إنستغرام: siputzx igdl العامة (طريقة downloadAttempts من LoliBot-MD — بلا مفتاح).
+ *   - إنستغرام: سلسلة YukiBot-MD نفسها (api.yuki-wabot.my.id /dl/instagram ثم ootaizumi ثم delirius ثم zenzxz).
+ * 1.10.28: .انستا تحوّل لسلسلة YukiBot-MD (لأن siputzx صار 404)، و.تيك يجرّب نقطة Yuki كبديل أخير.
  * كل المصادر مجانية وبلا مفاتيح، مع رسائل عربية واضحة عند الفشل.
  * (المصادر مذكورة في CREDITS.md)
  */
@@ -24,6 +25,10 @@ export const PLATFORM_LABELS = {
   youtube: 'يوتيوب',
   facebook: 'فيسبوك'
 };
+
+/** نقطة Yuki API ومفتاحها العام كما في YukiBot-MD (settings.js) */
+export const YUKI_API = 'https://api.yuki-wabot.my.id';
+export const YUKI_KEY = 'YukiBot-MD';
 
 /** مهلة كل طلب خارجي */
 const TIMEOUT_MS = 15000;
@@ -135,7 +140,7 @@ async function sendMedia(ctx, out, platform) {
 }
 
 // ---------------------------------------------------------------------------
-// تيك توك: Dazai API أولًا ثم TikWM العامة
+// تيك توك: Dazai API أولًا ثم TikWM العامة ثم Yuki API
 // ---------------------------------------------------------------------------
 
 /**
@@ -165,6 +170,25 @@ export async function runTikwmTiktok(ctx, link) {
   const d = payload.data;
   const abs = (v) => (typeof v !== 'string' || !v ? null : v.startsWith('http') ? v : `https://www.tikwm.com${v.startsWith('/') ? '' : '/'}${v}`);
   return sendMedia(ctx, { video: abs(d.play), title: d.title }, 'tiktok');
+}
+
+/** تحميل تيك توك عبر Yuki API (/dl/tiktok) — نفس نقطة YukiBot-MD (بديل أخير) */
+export async function runYukiTiktok(ctx, link) {
+  const payload = await fetchJson(
+    `${YUKI_API}/dl/tiktok?url=${encodeURIComponent(link)}&key=${encodeURIComponent(YUKI_KEY)}`,
+    { fetchImpl: ctx.fetchImpl || fetch }
+  );
+  const d = payload?.status ? payload.data : null;
+  const list = Array.isArray(d?.dl) ? d.dl : d?.dl ? [d.dl] : [];
+  if (!d || !list.length) {
+    const e = new Error('empty');
+    e.code = 'empty';
+    throw e;
+  }
+  if (d.type === 'image') {
+    return sendMedia(ctx, { images: list.slice(0, 10), title: d.title }, 'tiktok');
+  }
+  return sendMedia(ctx, { video: list[0], title: d.title }, 'tiktok');
 }
 
 // ---------------------------------------------------------------------------
@@ -300,26 +324,71 @@ export async function fetchPinterest(link, { fetchImpl = fetch, timeoutMs = TIME
 }
 
 // ---------------------------------------------------------------------------
-// إنستغرام: siputzx igdl العامة (فكرة downloadAttempts من LoliBot-MD)
+// إنستغرام: سلسلة YukiBot-MD (api.yuki-wabot ثم ootaizumi ثم delirius ثم zenzxz)
 // ---------------------------------------------------------------------------
 
-/** يجلب وسائط إنستغرام من واجهة عامة بلا مفتاح */
+/** يجلب وسائط إنستغرام بنفس مصادر cmds/downloads/instagram.js في YukiBot-MD */
 export async function fetchInstagram(link, { fetchImpl = fetch, timeoutMs = TIMEOUT_MS } = {}) {
-  const payload = await fetchJson(
-    `https://api.siputzx.my.id/api/d/igdl?url=${encodeURIComponent(link)}`,
-    { fetchImpl, timeoutMs }
-  );
-  const items = Array.isArray(payload?.data) ? payload.data : [];
-  const urls = items.map((it) => it?.url).filter((u) => typeof u === 'string' && /^https?:\/\//.test(u));
-  if (!urls.length) {
-    const e = new Error('empty');
-    e.code = 'empty';
-    throw e;
+  const enc = encodeURIComponent(link);
+  const sources = [
+    {
+      url: `${YUKI_API}/dl/instagram?url=${enc}&key=${encodeURIComponent(YUKI_KEY)}`,
+      pick: (r) => {
+        const item = Array.isArray(r?.data) ? r.data[0] : null;
+        if (!item?.url) return null;
+        const isVideo = !/\.(?:jpe?g|png|webp)(?:\?|$)/i.test(String(item.url));
+        return { url: item.url, isVideo, title: '' };
+      }
+    },
+    {
+      url: `https://api.ootaizumi.web.id/downloader/instagram/v1?url=${enc}`,
+      pick: (r) => {
+        const item = r?.result?.media?.[0];
+        if (!item?.url) return null;
+        return { url: item.url, isVideo: Boolean(item.isVideo), title: r.result.metadata?.author || '' };
+      }
+    },
+    {
+      url: `https://api.delirius.online/download/instagram?url=${enc}`,
+      pick: (r) => {
+        const item = Array.isArray(r?.data) ? r.data[0] : null;
+        if (!item?.url) return null;
+        const type = String(item.type || '').toLowerCase();
+        const isVideo = type === 'video' || (!type && /\.mp4(?:\?|$)/i.test(String(item.url)));
+        return { url: item.url, isVideo, title: '' };
+      }
+    },
+    {
+      url: `https://api.zenzxz.my.id/download/instagram?url=${enc}`,
+      pick: (r) => {
+        const item = r?.result;
+        if (!item?.url) return null;
+        const type = String(item.type || '').toLowerCase();
+        const isVideo = item.is_video === true || type === 'video' || /\.mp4(?:\?|$)/i.test(String(item.url));
+        return { url: item.url, isVideo, title: item.username || '' };
+      }
+    }
+  ];
+  let lastErr = null;
+  for (const source of sources) {
+    try {
+      const payload = await fetchJson(source.url, { fetchImpl, timeoutMs });
+      const found = source.pick(payload);
+      if (found?.url) {
+        return {
+          video: found.isVideo ? found.url : null,
+          images: found.isVideo ? [] : [found.url],
+          title: found.title || ''
+        };
+      }
+      lastErr = Object.assign(new Error('empty'), { code: 'empty' });
+    } catch (err) {
+      lastErr = err;
+    }
   }
-  const video = urls.find((u) => /\.mp4(\?|$)/i.test(u) || /video/i.test(u)) || null;
-  const images = urls.filter((u) => u !== video);
-  const title = payload?.title || payload?.caption || '';
-  return { video, images, title };
+  const e = new Error(lastErr?.message || 'empty');
+  e.code = lastErr?.code || 'empty';
+  throw e;
 }
 
 /**
@@ -428,6 +497,11 @@ export async function runPlatformDownload(ctx, rawInput, { platformHint = null }
       if (!error) return null;
       try {
         return await runTikwmTiktok(ctx, link);
+      } catch (e) {
+        error = e;
+      }
+      try {
+        return await runYukiTiktok(ctx, link);
       } catch (e) {
         error = e;
       }
