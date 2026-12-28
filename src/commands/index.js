@@ -59,6 +59,7 @@ import { updateCommand } from '../plugins/update.js';
 import { memberCommands } from '../plugins/member.js';
 import { memberPlusCommands } from '../plugins/member-plus.js';
 import { cleanupCommand } from '../plugins/cleanup.js';
+import { yuki11026Commands } from '../plugins/yuki-11026.js';
 
 /**
  * يبني السجل من كل الأوامر (مع إمكانية تمرير أوامر إضافية للاختبارات).
@@ -92,7 +93,8 @@ export function buildRegistry(extraCommands = []) {
         ? { ...c, aliases: (c.aliases || []).filter((a) => normalizeArabic(a) !== 'لوحه') }
         : c
     );
-  const toolsListCommands = toolsCommands.filter((c) => c.id !== 'info');
+  // 1.10.26: .تحميل صار من YukiBot-MD (yuki-11026.js)
+  const toolsListCommands = toolsCommands.filter((c) => c.id !== 'info' && c.id !== 'download');
   const adminListCommands = adminCommands.map((c) => {
     if (c.id === 'hideTag') return hideTagCommand;
     if (c.id === 'tagAll') return tagAllCommand;
@@ -123,7 +125,8 @@ export function buildRegistry(extraCommands = []) {
     ...shopCommands,
     ...aiCommands,
     ...toolsListCommands,
-    ...downloadCommands,
+    // 1.10.26: .فيس/.بينترست/.يوتيوب صارت من YukiBot-MD (yuki-11026.js)
+    ...downloadCommands.filter((c) => !['facebook', 'pinterest', 'youtube'].includes(c.id)),
     ...adminListCommands,
     ...stickerCommands,
     // «المطور» في about.js وحده (متاح للجميع) — لا نسخة محمية له في owner.js
@@ -148,6 +151,7 @@ export function buildRegistry(extraCommands = []) {
     ...memberListCommands,
     ...memberPlusCommands,
     cleanupCommand,
+    ...yuki11026Commands,
     ...extraCommands
   ];
   const byName = new Map();
