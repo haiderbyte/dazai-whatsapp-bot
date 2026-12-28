@@ -1,0 +1,202 @@
+name: pally-patch-11027
+on:
+  push:
+    paths:
+      - .github/workflows/pally-patch-11027.yml
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply patch
+        run: |
+          python3 - <<'PY'
+          import json, io, sys
+
+          # --- package.json ---
+          pj='package.json'
+          s=open(pj,encoding='utf-8').read()
+          if '"version": "1.10.26"' in s:
+              s=s.replace('"version": "1.10.26"', '"version": "1.10.27"', 1)
+              open(pj,'w',encoding='utf-8').write(s)
+
+          # --- command-meta.js ---
+          m='src/data/command-meta.js'
+          s=open(m,encoding='utf-8').read()
+          if 'uploadLink:' not in s:
+              add = """  whitelist: '📋',
+                // 1.10.27: إيموجي مميز لكل أمر كان بلا إيموجي (كان يأخذ إيموجي القسم العام)
+                groupMenu: '👥',
+                leave: '🚪',
+                quran: '📖',
+                crypto: '🪙',
+                books: '📚',
+                randomImage: '🖼️',
+                cat: '🐱',
+                dog: '🐶',
+                anime: '🌸',
+                meme: '😂',
+                qr: '📱',
+                color: '🎨',
+                age: '🎂',
+                ipinfo: '🌐',
+                domain: '🔗',
+                hash: '🧾',
+                stellarBrat: '🟩',
+                stellarEmojiMix: '🧩',
+                stellarScreen: '📸',
+                stellarTts: '🔊',
+                stellarVocal: '🎤',
+                stellarSticker: '🪄',
+                stellarQr: '📲',
+                spam: '💥',
+                uploadLink: '📤',
+                muteMember: '🔇',
+                unmuteMember: '🔊',
+                broadcastStrong: '📢',
+                cleanup: '🧹',
+                waifu: '💮',
+                hdImage: '🔼',
+                gitclone: '📦',
+                animeReaction: '💞',
+                ownerEval: '🧑‍💻',
+                ownerShell: '⌨️',
+                reactionToggle: '💠'
+              };"""
+              old = "  whitelist: '📋'\n};"
+              if old in s:
+                  s=s.replace(old, add, 1)
+                  open(m,'w',encoding='utf-8').write(s)
+
+          # --- whatsnew.js ---
+          w='src/plugins/whatsnew.js'
+          s=open(w,encoding='utf-8').read()
+          if '1.10.27' not in s:
+              s=s.replace("ctx.cfg.version || '1.10.26'", "ctx.cfg.version || '1.10.27'", 1)
+              needle = "      DIVIDER,\n"
+              addw = ("      DIVIDER,\n"
+                      "      `${ORN.star} 1.10.27: .لرابط (و.رفع) يجرّب عدة سيرفرات رفع مجانية بالترتيب — adofiles ثم fare ثم catbox ثم uguu — ويعرض الرابط والحجم واسم السيرفر`,\n"
+                      "      `${ORN.star} 1.10.27: السيرفرات منقولة من أمر tourl في YukiBot-MD، ويمكن تحديد سيرفر: .لرابط catbox|fare|uguu|adofiles|auto`,\n"
+                      "      `${ORN.star} 1.10.27: قسم «عام» صار في القائمة الرئيسية، وأوامر المجموعات من زر أوامر المجموعات، وإيموجي مميز لكل أمر`,\n")
+              if needle in s:
+                  s=s.replace(needle, addw, 1)
+                  open(w,'w',encoding='utf-8').write(s)
+
+
+          # --- general.js ---
+          g='src/plugins/general.js'
+          s=open(g,encoding='utf-8').read()
+          old="export const MENU_CATEGORIES = ['ai', 'economy', 'fun', 'shop', 'admin', 'stickers', 'tools', 'owner'];"
+          new=("// 1.10.27 (طلب المالك): كل الأوامر تظهر في قوائم الأقسام — أُضيف قسم «عام» للقائمة الرئيسية،\n"
+               "// وقسم admin صار من زر «أوامر المجموعات» (قسم المشرفين) مع member حتى لا تتجاوز القائمة 10 صفوف.\n"
+               "export const MENU_CATEGORIES = ['general', 'ai', 'economy', 'fun', 'shop', 'stickers', 'tools', 'owner'];")
+          if old in s:
+              s=s.replace(old,new,1)
+          old2="  if (!category) return { mode: 'home', category: null, page: 1 };\n  if (category === 'general') return { mode: 'text', category: null, page: 1 };\n  return { mode: 'category', category, page };"
+          new2="  if (!category) return { mode: 'home', category: null, page: 1 };\n  return { mode: 'category', category, page };"
+          if old2 in s:
+              s=s.replace(old2,new2,1)
+          old3="""  // 1.10.13: زر «أوامر المجموعات» بقسمين منفصلين: للمشرفين وللأعضاء العاديين
+            rows.push({
+              id: 'menu:gmenu',
+              title: '👥 أوامر المجموعات',
+              description: 'قسم للمشرفين وقسم للأعضاء العاديين',
+              hint: '.اوامر المجموعات'
+            });"""
+          new3="""  // 1.10.13: زر «أوامر المجموعات» بقسمين منفصلين: للمشرفين وللأعضاء العاديين
+            // 1.10.27: يظهر في المجموعات فقط (في الخاص يكفي قسم «عام» وأمر .قروب/اوامر المجموعات)
+            if (isGroup) {
+              rows.push({
+                id: 'menu:gmenu',
+                title: '👥 أوامر المجموعات',
+                description: 'قسم للمشرفين وقسم للأعضاء العاديين',
+                hint: '.اوامر المجموعات'
+              });
+            }"""
+          if old3 in s:
+              s=s.replace(old3,new3,1)
+          open(g,'w',encoding='utf-8').write(s)
+
+          # --- tests ---
+          t='test/menu.test.js'
+          s=open(t,encoding='utf-8').read()
+          s=s.replace("for (const key of ['ai', 'economy', 'fun', 'shop', 'admin', 'stickers', 'tools', 'owner']) {",
+                      "for (const key of ['general', 'ai', 'economy', 'fun', 'shop', 'stickers', 'tools', 'owner']) {",1)
+          s=s.replace("  assert.equal(parseMenuArg('عام').mode, 'text');",
+                      "  assert.equal(parseMenuArg('عام').mode, 'category');\n  assert.equal(parseMenuArg('عام').category, 'general');",1)
+          s=s.replace("  assert.ok(memberIds.includes('cmd:help'));", "  assert.ok(memberIds.includes('cmd:profile'));",1)
+          open(t,'w',encoding='utf-8').write(s)
+
+          t2='test/registry.test.js'
+          s=open(t2,encoding='utf-8').read()
+          s=s.replace("  assert.ok(ids.includes('menu:admin'));",
+                      "  assert.ok(ids.includes('menu:general'));\n  assert.ok(ids.includes('menu:gmenu'));",1)
+          open(t2,'w',encoding='utf-8').write(s)
+
+          t3='test/group-menu.test.js'
+          s=open(t3,encoding='utf-8').read()
+          s=s.replace("  assert.ok(member.some((r) => r.id === 'cmd:help'));", "  assert.ok(member.some((r) => r.id === 'cmd:profile'));",1)
+          open(t3,'w',encoding='utf-8').write(s)
+
+          # --- CREDITS ---
+          c='CREDITS.md'
+          s=open(c,encoding='utf-8').read()
+          if "1.10.27 —" not in s:
+              marker="## الترخيص"
+              section = """## 1.10.27 — إصلاح `.لرابط` بعدة سيرفرات رفع + تغطية القائمة لكل الأوامر
+
+          catbox صار يفشل عند الرفع، فنُقلت سيرفرات أمر `tourl` من [iamDestroy/YukiBot-MD — `cmds/utils/tourl.js`](https://github.com/iamDestroy/YukiBot-MD/blob/main/cmds/utils/tourl.js) (رخصة MIT) بواجهاتها وطريقة الرفع نفسها، وصار `.لرابط` (ومرادفه `.رفع`) يجرّبها بالترتيب حتى ينجح واحد، ويعيد الرابط والحجم واسم السيرفر:
+
+          | الترتيب | السيرفر | نقطة النهاية | طريقة الرفع | ملاحظة |
+          |---|---|---|---|---|
+          | 1 | `adofiles` | `https://cdn.adoolab.xyz/api/upload` | JSON: `filename` + `data` base64 + `expiration: never` | دائم (افتراضي Yuki) |
+          | 2 | `fare` | `https://u.fare.ink/api/upload` | multipart باسم الحقل `file` | دائم |
+          | 3 | `catbox` | `https://catbox.moe/user/api.php` | multipart: `reqtype=fileupload` + `fileToUpload` | القديم، بقي احتياطًا |
+          | 4 | `uguu` | `https://uguu.se/upload.php` | multipart باسم الحقل `files[]` | مؤقّت (حوالي 3 ساعات) |
+
+          - الملف: `src/plugins/upload.js` (`uploadToAdoFiles`، `uploadToFare`، `uploadToUguu`، `uploadToHosts`)، ويقبل وسيطًا اختياريًا لاختيار سيرفر: `.لرابط adofiles|fare|catbox|uguu|auto`، والاختبارات في `test/upload-hosts-11027.test.js`.
+          - بلا أي مفاتيح (كلها نقاط عامة)، ولا يوجد كود خاص منسوخ من Yuki غير منطق الرفع نفسه.
+          - القائمة: أُضيف قسم «عام» للقائمة الرئيسية (وبقي قسم المشرفين والأعضاء في زر «أوامر المجموعات» حتى تبقى القائمة ضمن 10 صفوف)، وأُضيف إيموجي مميز لكل أمر في `src/data/command-meta.js` كان يأخذ إيموجي القسم العام، مع اختبار `test/menu-coverage-11027.test.js` يتأكد أن كل أمر في السجل يظهر في قائمة قسم ويحمل إيموجيًا.
+
+          """
+              if marker in s:
+                  s=s.replace(marker, section+marker, 1)
+                  open(c,'w',encoding='utf-8').write(s)
+
+          # --- docs ---
+          k='كل-الأوامر.md'
+          s=open(k,encoding='utf-8').read()
+          old="| الأدوات | 🧰 | `.لرابط` | رفع صورة/فيديو/صوت مردود عليه إلى catbox.moe وإرجاع الرابط والحجم |"
+          new="| الأدوات | 📤 | `.لرابط` | رفع صورة/فيديو/صوت مردود عليه إلى سيرفرات مجانية بالترتيب (adofiles ← fare ← catbox ← uguu) وإرجاع الرابط والحجم واسم السيرفر (مرادفه `.رفع`) |"
+          if old in s:
+              s=s.replace(old,new,1)
+              open(k,'w',encoding='utf-8').write(s)
+
+          cc='COMMANDS.ar.md'
+          s=open(cc,encoding='utf-8').read()
+          old="| 🧰 | `.لرابط` | رفع صورة/فيديو/صوت مردود عليه إلى catbox.moe وإرجاع الرابط والحجم |"
+          new="| 📤 | `.لرابط` | رفع صورة/فيديو/صوت مردود عليه إلى سيرفرات مجانية بالترتيب (adofiles/fare/catbox/uguu) وإرجاع الرابط والحجم واسم السيرفر (مرادفه `.رفع`) |"
+          if old in s:
+              s=s.replace(old,new,1)
+              open(cc,'w',encoding='utf-8').write(s)
+
+          r='README.md'
+          s=open(r,encoding='utf-8').read()
+          old="`.لرابط` (رفع الوسائط المردود عليها إلى catbox.moe)"
+          new="`.لرابط` (رفع الوسائط المردود عليها إلى سيرفرات مجانية: adofiles ثم fare ثم catbox ثم uguu؛ و`.رفع` مرادف)"
+          if old in s:
+              s=s.replace(old,new,1)
+              open(r,'w',encoding='utf-8').write(s)
+
+
+          print('patch applied')
+          PY
+      - name: Commit
+        run: |
+          git config user.name "haiderbyte"
+          git config user.email "knw986305@gmail.com"
+          git add -A
+          git commit -m "1.10.27: قسم عام في القائمة وتغطية كل الأوامر وإيموجي مميز للرابط" || echo "no changes"
+          git push
