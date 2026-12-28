@@ -1,0 +1,49 @@
+name: pally-patch-1117
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/pally-patch-1117.yml
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Apply 1.11.7 delete command
+        run: |
+          python3 - <<'PY'
+          import base64
+          def rep(path, pairs):
+              s = open(path, encoding='utf-8').read()
+              changed = False
+              for old_b64, new_b64 in pairs:
+                  old = base64.b64decode(old_b64).decode('utf-8')
+                  new = base64.b64decode(new_b64).decode('utf-8')
+                  if new in s:
+                      continue
+                  if old not in s:
+                      raise SystemExit('block not found in ' + path)
+                  s = s.replace(old, new, 1)
+                  changed = True
+              if changed:
+                  open(path, 'w', encoding='utf-8').write(s)
+                  print('patched', path)
+
+          rep('src/plugins/admin.js', [('ICB9Cl07', 'ICB9LAogIHsKICAgIGlkOiAnZGVsZXRlTXNnJywKICAgIG5hbWU6ICfYrdiw2YEnLAogICAgYWxpYXNlczogWyfYrdiw2YFf2KfZhNix2LPYp9mE2KknLCAn2K3YsNmBX9ix2LPYp9mE2KknLCAn2KfYrdiw2YEnLCAn2KfZhdiz2K1f2KfZhNix2LPYp9mE2KknLCAnZGVsZXRlJywgJ2RlbCddLAogICAgY2F0ZWdvcnk6ICdhZG1pbicsCiAgICBkZXNjcmlwdGlvbjogJ9it2LDZgSDYp9mE2LHYs9in2YTYqSDYp9mE2YXYsdiv2YjYryDYudmE2YrZh9inINmE2YTYrNmF2YrYuScsCiAgICB1c2FnZTogJy7Yrdiw2YEgKNix2K8g2LnZhNmJINin2YTYsdiz2KfZhNipKScsCiAgICAuLi5hZG1pbkd1YXJkLAogICAgYXN5bmMgcnVuKGN0eCkgewogICAgICBpZiAoIWN0eC5ib3RJc0FkbWluKSByZXR1cm4gY3R4LnJlcGx5KCfZhNin2LLZhSDYo9mD2YjZhiDZhdi02LHZgdmL2Kcg2YHZiiDYp9mE2YXYrNmF2YjYudipINij2YjZhNmL2KcuJyk7CiAgICAgIGlmICghY3R4LnF1b3RlZElkKSByZXR1cm4gY3R4LnJlcGx5KCfYsdivINi52YTZiSDYp9mE2LHYs9in2YTYqSDYp9mE2YTZiiDYqtio2Yog2KPYrdiw2YHZh9inLicpOwogICAgICBjb25zdCBib3RJZHMgPSBbLi4uYm90SWRlbnRpZmllcnMoY3R4Py5zb2NrPy51c2VyIHx8IHt9KSwgLi4uZ2V0Qm90SWRlbnRpdHkoKV07CiAgICAgIGNvbnN0IGZyb21NZSA9CiAgICAgICAgQm9vbGVhbihjdHgucXVvdGVkRnJvbU1lKSB8fCBib3RJZHMuc29tZSgoaWQpID0+IHNhbWVVc2VyKGlkLCBjdHgucXVvdGVkUGFydGljaXBhbnQpKTsKICAgICAgY29uc3Qga2V5ID0gewogICAgICAgIHJlbW90ZUppZDogY3R4LmppZCwKICAgICAgICBmcm9tTWUsCiAgICAgICAgaWQ6IGN0eC5xdW90ZWRJZAogICAgICB9OwogICAgICBpZiAoY3R4LnF1b3RlZFBhcnRpY2lwYW50KSBrZXkucGFydGljaXBhbnQgPSBjdHgucXVvdGVkUGFydGljaXBhbnQ7CiAgICAgIHRyeSB7CiAgICAgICAgYXdhaXQgY3R4LnNvY2suc2VuZE1lc3NhZ2UoY3R4LmppZCwgeyBkZWxldGU6IGtleSB9KTsKICAgICAgICByZXR1cm4gY3R4LnBhbmVsKCfwn5eR77iPINit2LDZgSDYsdiz2KfZhNipJywgWyfYqtmFINit2LDZgSDYp9mE2LHYs9in2YTYqSDZhNmE2KzZhdmK2LkuJ10pOwogICAgICB9IGNhdGNoIHsKICAgICAgICByZXR1cm4gY3R4LnJlcGx5KCfYqti52LDZkdixINit2LDZgSDYp9mE2LHYs9in2YTYqS4nKTsKICAgICAgfQogICAgfQogIH0KXTs=')])
+          rep('src/data/command-meta.js', [('ICAgICAgbGV2ZWx1cDogJ/Cfk4gnCiAgICB9Ow==', 'ICAgICAgbGV2ZWx1cDogJ/Cfk4gnLAogICAgICBkZWxldGVNc2c6ICfwn5eR77iPJwogICAgfTs=')])
+          rep('package.json', [('InZlcnNpb24iOiAiMS4xMS42Ig==', 'InZlcnNpb24iOiAiMS4xMS43Ig==')])
+          import os
+          os.makedirs('test', exist_ok=True)
+          open('test/delete-command.test.js', 'w', encoding='utf-8').write(base64.b64decode('LyoqCiAqINmF2YTZgTogdGVzdC9kZWxldGUtY29tbWFuZC50ZXN0LmpzCiAqINin2K7Yqtio2KfYsSDYo9mF2LEgwqsu2K3YsNmBwrsgKNmE2YTZhdi02LHZgdmK2YYg2YHZiiDYp9mE2YXYrNmF2YjYudin2KopOiDZitit2LDZgSDYp9mE2LHYs9in2YTYqSDYp9mE2YXYsdiv2YjYryDYudmE2YrZh9inINmE2YTYrNmF2YrYuQogKiDYudio2LEgc29jay5zZW5kTWVzc2FnZShjaGF0LCB7IGRlbGV0ZTogeyByZW1vdGVKaWQsIGZyb21NZSwgaWQsIHBhcnRpY2lwYW50IH0gfSkuCiAqLwppbXBvcnQgdGVzdCBmcm9tICdub2RlOnRlc3QnOwppbXBvcnQgYXNzZXJ0IGZyb20gJ25vZGU6YXNzZXJ0L3N0cmljdCc7CmltcG9ydCB7IGFkbWluQ29tbWFuZHMgfSBmcm9tICcuLi9zcmMvcGx1Z2lucy9hZG1pbi5qcyc7CmltcG9ydCB7IGVtb2ppRm9yQ29tbWFuZCB9IGZyb20gJy4uL3NyYy9kYXRhL2NvbW1hbmQtbWV0YS5qcyc7Cgpjb25zdCBjbWQgPSBhZG1pbkNvbW1hbmRzLmZpbmQoKGMpID0+IGMuaWQgPT09ICdkZWxldGVNc2cnKTsKCmZ1bmN0aW9uIG1ha2VDdHgob3ZlciA9IHt9KSB7CiAgY29uc3Qgc2VudCA9IFtdOwogIGNvbnN0IHJlcGxpZXMgPSBbXTsKICBjb25zdCBjdHggPSB7CiAgICBqaWQ6ICcxMjAzNjMwMDAwMDAwMDAwMDBAZy51cycsCiAgICBzb2NrOiB7CiAgICAgIHVzZXI6IHsgaWQ6ICc5Njc3Nzg2NjgyNTM6MUBzLndoYXRzYXBwLm5ldCcgfSwKICAgICAgc2VuZE1lc3NhZ2U6IGFzeW5jICguLi5hcmdzKSA9PiB7CiAgICAgICAgc2VudC5wdXNoKGFyZ3MpOwogICAgICAgIHJldHVybiB7IGtleTogeyBpZDogJ29rJyB9IH07CiAgICAgIH0KICAgIH0sCiAgICBib3RJc0FkbWluOiB0cnVlLAogICAgcXVvdGVkSWQ6ICdBQkMxMjMnLAogICAgcXVvdGVkUGFydGljaXBhbnQ6ICc5Njc3MDAwMDAwMDBAcy53aGF0c2FwcC5uZXQnLAogICAgcXVvdGVkRnJvbU1lOiBmYWxzZSwKICAgIHJlcGx5OiBhc3luYyAodGV4dCkgPT4gewogICAgICByZXBsaWVzLnB1c2goU3RyaW5nKHRleHQpKTsKICAgICAgcmV0dXJuIHRleHQ7CiAgICB9LAogICAgcGFuZWw6IGFzeW5jICh0aXRsZSwgbGluZXMpID0+IHsKICAgICAgcmVwbGllcy5wdXNoKGAke3RpdGxlfVxuJHsobGluZXMgfHwgW10pLmpvaW4oJ1xuJyl9YCk7CiAgICAgIHJldHVybiB0cnVlOwogICAgfSwKICAgIC4uLm92ZXIKICB9OwogIHJldHVybiB7IGN0eCwgc2VudCwgcmVwbGllcyB9Owp9Cgp0ZXN0KCcu2K3YsNmBINmF2LPYrNmR2YQg2YHZiiDZgtiz2YUg2KfZhNmF2LTYsdmB2YrZhiDYqNil2YrZhdmI2KzZiiDZiNmE2YTZhdis2YXZiNi52KfYqiDZgdmC2LcnLCAoKSA9PiB7CiAgYXNzZXJ0Lm9rKGNtZCk7CiAgYXNzZXJ0LmVxdWFsKGNtZC5uYW1lLCAn2K3YsNmBJyk7CiAgYXNzZXJ0LmVxdWFsKGNtZC5jYXRlZ29yeSwgJ2FkbWluJyk7CiAgYXNzZXJ0LmVxdWFsKGNtZC5hZG1pbk9ubHksIHRydWUpOwogIGFzc2VydC5lcXVhbChjbWQuZ3JvdXBPbmx5LCB0cnVlKTsKICBhc3NlcnQub2soZW1vamlGb3JDb21tYW5kKGNtZCkpOwp9KTsKCnRlc3QoJy7Yrdiw2YEg2YrYrdiw2YEg2KfZhNix2LPYp9mE2Kkg2KfZhNmF2LHYr9mI2K8g2LnZhNmK2YfYpyDZhNmE2KzZhdmK2LknLCBhc3luYyAoKSA9PiB7CiAgY29uc3QgeyBjdHgsIHNlbnQsIHJlcGxpZXMgfSA9IG1ha2VDdHgoKTsKICBhd2FpdCBjbWQucnVuKGN0eCk7CiAgYXNzZXJ0LmVxdWFsKHNlbnQubGVuZ3RoLCAxKTsKICBhc3NlcnQuZXF1YWwoc2VudFswXVswXSwgY3R4LmppZCk7CiAgYXNzZXJ0LmRlZXBFcXVhbChzZW50WzBdWzFdLCB7CiAgICBkZWxldGU6IHsKICAgICAgcmVtb3RlSmlkOiBjdHguamlkLAogICAgICBmcm9tTWU6IGZhbHNlLAogICAgICBpZDogJ0FCQzEyMycsCiAgICAgIHBhcnRpY2lwYW50OiAnOTY3NzAwMDAwMDAwQHMud2hhdHNhcHAubmV0JwogICAgfQogIH0pOwogIGFzc2VydC5tYXRjaChyZXBsaWVzWzBdLCAv2KrZhSDYrdiw2YEg2KfZhNix2LPYp9mE2KkvKTsKfSk7Cgp0ZXN0KCcu2K3YsNmBINmK2LTYqti62YQg2LnZhNmJINix2LPYp9mE2Kkg2KfZhNio2YjYqi/Yp9mE2YXYp9mE2YMg2YbZgdiz2YfYpyAoZnJvbU1lKScsIGFzeW5jICgpID0+IHsKICBjb25zdCB7IGN0eCwgc2VudCB9ID0gbWFrZUN0eCh7CiAgICBxdW90ZWRGcm9tTWU6IHRydWUsCiAgICBxdW90ZWRQYXJ0aWNpcGFudDogJzk2Nzc3ODY2ODI1M0BzLndoYXRzYXBwLm5ldCcKICB9KTsKICBhd2FpdCBjbWQucnVuKGN0eCk7CiAgYXNzZXJ0LmVxdWFsKHNlbnQubGVuZ3RoLCAxKTsKICBhc3NlcnQuZXF1YWwoc2VudFswXVsxXS5kZWxldGUuZnJvbU1lLCB0cnVlKTsKICBhc3NlcnQuZXF1YWwoc2VudFswXVsxXS5kZWxldGUuaWQsICdBQkMxMjMnKTsKfSk7Cgp0ZXN0KCcu2K3YsNmBINio2YTYpyDYsdivINmK2LfZhNioINin2YTYsdivINi52YTZiSDYp9mE2LHYs9in2YTYqScsIGFzeW5jICgpID0+IHsKICBjb25zdCB7IGN0eCwgc2VudCwgcmVwbGllcyB9ID0gbWFrZUN0eCh7IHF1b3RlZElkOiBudWxsIH0pOwogIGF3YWl0IGNtZC5ydW4oY3R4KTsKICBhc3NlcnQuZXF1YWwoc2VudC5sZW5ndGgsIDApOwogIGFzc2VydC5tYXRjaChyZXBsaWVzWzBdLCAv2LHYryDYudmE2Ykg2KfZhNix2LPYp9mE2KkvKTsKfSk7Cgp0ZXN0KCcu2K3YsNmBINio2K/ZhCDZhdinINmK2YPZiNmGINin2YTYqNmI2Kog2YXYtNix2YHZi9inINmK2LHYryDYqNin2YTYudix2KjZitipJywgYXN5bmMgKCkgPT4gewogIGNvbnN0IHsgY3R4LCBzZW50LCByZXBsaWVzIH0gPSBtYWtlQ3R4KHsgYm90SXNBZG1pbjogZmFsc2UgfSk7CiAgYXdhaXQgY21kLnJ1bihjdHgpOwogIGFzc2VydC5lcXVhbChzZW50Lmxlbmd0aCwgMCk7CiAgYXNzZXJ0Lm1hdGNoKHJlcGxpZXNbMF0sIC/Zhdi02LHZgS8pOwp9KTsK').decode('utf-8'))
+          print('test written')
+          PY
+          rm -f .github/workflows/pally-patch-1117.yml
+          git config user.name 'haiderbyte'
+          git config user.email 'knw986305@gmail.com'
+          git add -A
+          git commit -m '1.11.7: أمر .حذف للمشرفين (حذف الرسالة المردود عليها للجميع)'
+          git push origin HEAD:main
