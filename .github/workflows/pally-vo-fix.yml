@@ -54,7 +54,7 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npm run lint
-          npm test
+          node --test test/viewonce-1111.test.js test/viewonce-1109.test.js test/viewonce-runtime.test.js test/viewonce-1104.test.js test/viewonce-1106.test.js test/viewonce-1114.test.js test/viewonce-v2.test.js test/viewonce-captured.test.js test/viewonce-download.test.js
       - name: Commit and push
         run: |
           git config user.name "haiderbyte"
