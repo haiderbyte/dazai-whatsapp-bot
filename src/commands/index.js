@@ -49,6 +49,8 @@ import { yuki11026Commands } from '../plugins/yuki-11026.js';
 import { reactionToggleCommand } from '../plugins/reaction-toggle.js';
 import { whatsnewCommand } from '../plugins/whatsnew.js';
 import { levelupCommands } from '../plugins/levelup.js';
+// 1.11.0: نظام المهام ومتجر النقاط (.مهام .متجر .مقتنياتي .لقب)
+import { missionCommands } from '../plugins/missions.js';
 import { emojiForCommand } from '../data/command-meta.js';
 import { reactionsEnabled } from '../data/reactions.js';
 
@@ -141,6 +143,15 @@ export function buildRegistry(extraCommands = []) {
         ? { ...c, aliases: (c.aliases || []).filter((a) => normalizeArabic(a) !== 'لوحه') }
         : c
     );
+  // 1.11.0: «.متجر» و«.شراء» صارا متجر النقاط (missions.js)؛
+  // متجر الجولد القديم يبقى باسم «.متجر_الجولد» وأمر شراءه يُستدعى داخليًا من missions.js
+  const legacyShopCommands = shopCommands
+    .filter((c) => c.id !== 'buy')
+    .map((c) =>
+      c.id === 'shop'
+        ? { ...c, id: 'goldshop', name: 'متجر_الجولد', aliases: ['المتجر_الذهبي', 'سوق_الجولد', 'goldshop'] }
+        : c
+    );
   // 1.10.26: .تحميل صار من YukiBot-MD (yuki-11026.js)، و«.جديد» في whatsnew.js
   const toolsListCommands = toolsCommands.filter((c) => c.id !== 'info' && c.id !== 'download');
   const generalListCommands = generalCommands.filter((c) => c.id !== 'whatsnew');
@@ -171,7 +182,8 @@ export function buildRegistry(extraCommands = []) {
     ...generalListCommands,
     ...funCommands,
     ...economyListCommands,
-    ...shopCommands,
+    ...legacyShopCommands,
+    ...missionCommands,
     ...aiCommands,
     ...toolsListCommands,
     // 1.10.26: .فيس/.بينترست/.يوتيوب صارت من YukiBot-MD (yuki-11026.js)
