@@ -87,6 +87,12 @@ export const economyCommands = [
       ctx.economy.addGold(ctx.groupId, ctx.sender, r.gold);
       ctx.economy.addXp(ctx.groupId, ctx.sender, r.xp);
       ctx.economy.setUser(ctx.groupId, ctx.sender, { lastWork: now });
+      // 1.11.0: تقدّم مهمة «اشتغل مرتين»
+      try {
+        ctx.economy.addMissionProgress?.(ctx.groupId, ctx.sender, 'work', 1, now);
+      } catch {
+        // تقدّم المهام تحسيني
+      }
       return ctx.panel('💼 تمّت المهمة', [
         `اشتغلت وحصلت ${formatNumber(r.gold)} جولد و${formatNumber(r.xp)} نقطة خبرة.`,
         `رصيدك الآن: ${formatNumber(ctx.economy.getUser(ctx.groupId, ctx.sender).gold)} جولد`
