@@ -54,7 +54,8 @@ test('قوائم الأزرار لا تتجاوز حدود واتساب وتحت
   assert.ok(total <= 10);
   const ids = sections.flatMap((s) => s.rows.map((r) => r.id));
   assert.ok(ids.includes('menu:economy'));
-  assert.ok(ids.includes('menu:admin'));
+  assert.ok(ids.includes('menu:general'));
+  assert.ok(ids.includes('menu:gmenu'));
   assert.ok(!ids.includes('menu:owner'));
   for (const id of ids) assert.match(id, /^[a-zA-Z0-9_:.-]+$/);
 

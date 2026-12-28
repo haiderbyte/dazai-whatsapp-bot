@@ -96,7 +96,9 @@ export const SECTION_MAP = {
 };
 
 /** ترتيب الأقسام في القائمة الرئيسية (كما يراه المستخدم) */
-export const MENU_CATEGORIES = ['ai', 'economy', 'fun', 'shop', 'admin', 'stickers', 'tools', 'owner'];
+// 1.10.27 (طلب المالك): كل الأوامر تظهر في قوائم الأقسام — أُضيف قسم «عام» للقائمة الرئيسية،
+// وقسم admin صار من زر «أوامر المجموعات» (قسم المشرفين) مع member حتى لا تتجاوز القائمة 10 صفوف.
+export const MENU_CATEGORIES = ['general', 'ai', 'economy', 'fun', 'shop', 'stickers', 'tools', 'owner'];
 
 /** عدد صفوف صفحة واحدة في قائمة قسم (واتساب يسمح بـ10 صفوف للقائمة) */
 export const CATEGORY_PAGE_SIZE = 8;
@@ -136,12 +138,15 @@ export function mainMenuSections({ isGroup = false, isAdmin = false, isOwner = f
     });
   }
   // 1.10.13: زر «أوامر المجموعات» بقسمين منفصلين: للمشرفين وللأعضاء العاديين
-  rows.push({
-    id: 'menu:gmenu',
-    title: '👥 أوامر المجموعات',
-    description: 'قسم للمشرفين وقسم للأعضاء العاديين',
-    hint: '.اوامر المجموعات'
-  });
+  // 1.10.27: يظهر في المجموعات فقط (في الخاص يكفي قسم «عام» وأمر .قروب/اوامر المجموعات)
+  if (isGroup) {
+    rows.push({
+      id: 'menu:gmenu',
+      title: '👥 أوامر المجموعات',
+      description: 'قسم للمشرفين وقسم للأعضاء العاديين',
+      hint: '.اوامر المجموعات'
+    });
+  }
   const budget = Math.max(0, 10 - rows.length);
   const quick = QUICK_ROWS.slice(0, budget);
   const sections = [];
@@ -538,7 +543,6 @@ export function parseMenuArg(rest) {
   }
   const category = SECTION_MAP[first] || SECTION_MAP[keyPart] || SECTION_MAP[normalized] || null;
   if (!category) return { mode: 'home', category: null, page: 1 };
-  if (category === 'general') return { mode: 'text', category: null, page: 1 };
   return { mode: 'category', category, page };
 }
 

@@ -26,7 +26,7 @@ test('قائمة الأقسام الرئيسية بحد 10 صفوف وتحترم
   const ownerRows = ownerSections.flatMap((s) => s.rows);
   assert.ok(ownerRows.length <= 10, `صفوف كثيرة: ${ownerRows.length}`);
   const ids = ownerRows.map((r) => r.id);
-  for (const key of ['ai', 'economy', 'fun', 'shop', 'admin', 'stickers', 'tools', 'owner']) {
+  for (const key of ['general', 'ai', 'economy', 'fun', 'shop', 'stickers', 'tools', 'owner']) {
     assert.ok(ids.includes(`menu:${key}`), `قسم ناقص في القائمة: ${key}`);
   }
   assert.ok(ids.includes('menu:text'));
@@ -43,7 +43,7 @@ test('قائمة الأقسام الرئيسية بحد 10 صفوف وتحترم
   assert.ok(!memberIds.includes('menu:admin'));
   assert.ok(memberIds.includes('menu:fun'));
   assert.ok(memberIds.includes('menu:text'));
-  assert.ok(memberIds.includes('cmd:help'));
+  assert.ok(memberIds.includes('cmd:profile'));
   assert.ok(memberRows.length <= 10);
 });
 
@@ -96,7 +96,8 @@ test('قراءة وسيط القائمة: الرئيسية/قسم/نص كامل'
   assert.equal(parseMenuArg('ai:2').page, 2);
   assert.equal(parseMenuArg('نص').mode, 'text');
   assert.equal(parseMenuArg('كامل').mode, 'text');
-  assert.equal(parseMenuArg('عام').mode, 'text');
+  assert.equal(parseMenuArg('عام').mode, 'category');
+  assert.equal(parseMenuArg('عام').category, 'general');
   assert.equal(parseMenuArg('شي غريب').mode, 'home');
 });
 

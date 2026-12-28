@@ -178,8 +178,45 @@ export const COMMAND_EMOJIS = {
   unblock: '🔓',
   unallow: '❌',
   blacklist: '🚫',
-  whitelist: '📋'
-};
+  whitelist: '📋',
+      // 1.10.27: إيموجي مميز لكل أمر كان بلا إيموجي (كان يأخذ إيموجي القسم العام)
+      groupMenu: '👥',
+      leave: '🚪',
+      quran: '📖',
+      crypto: '🪙',
+      books: '📚',
+      randomImage: '🖼️',
+      cat: '🐱',
+      dog: '🐶',
+      anime: '🌸',
+      meme: '😂',
+      qr: '📱',
+      color: '🎨',
+      age: '🎂',
+      ipinfo: '🌐',
+      domain: '🔗',
+      hash: '🧾',
+      stellarBrat: '🟩',
+      stellarEmojiMix: '🧩',
+      stellarScreen: '📸',
+      stellarTts: '🔊',
+      stellarVocal: '🎤',
+      stellarSticker: '🪄',
+      stellarQr: '📲',
+      spam: '💥',
+      uploadLink: '📤',
+      muteMember: '🔇',
+      unmuteMember: '🔊',
+      broadcastStrong: '📢',
+      cleanup: '🧹',
+      waifu: '💮',
+      hdImage: '🔼',
+      gitclone: '📦',
+      animeReaction: '💞',
+      ownerEval: '🧑‍💻',
+      ownerShell: '⌨️',
+      reactionToggle: '💠'
+    };
 
 /** إيموجي افتراضي لكل قسم (يُستخدم إن غاب إيموجي الأمر) */
 export const CATEGORY_EMOJIS = {

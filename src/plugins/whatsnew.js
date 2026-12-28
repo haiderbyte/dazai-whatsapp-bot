@@ -14,8 +14,11 @@ export const whatsnewCommand = {
   usage: '.جديد',
   async run(ctx) {
     const lines = [
-      `${ORN.star} النسخة: ${ctx.cfg.version || '1.10.26'}`,
+      `${ORN.star} النسخة: ${ctx.cfg.version || '1.10.27'}`,
       DIVIDER,
+      `${ORN.star} 1.10.27: .لرابط (و.رفع) يجرّب عدة سيرفرات رفع مجانية بالترتيب — adofiles ثم fare ثم catbox ثم uguu — ويعرض الرابط والحجم واسم السيرفر`,
+      `${ORN.star} 1.10.27: السيرفرات منقولة من أمر tourl في YukiBot-MD، ويمكن تحديد سيرفر: .لرابط catbox|fare|uguu|adofiles|auto`,
+      `${ORN.star} 1.10.27: قسم «عام» صار في القائمة الرئيسية، وأوامر المجموعات من زر أوامر المجموعات، وإيموجي مميز لكل أمر`,
       `${ORN.star} 1.10.26: أوامر منقولة من YukiBot-MD بكودها وAPIها — .فيس .بينترست .يوتيوب (صوت/فيديو) .تحميل العام .وايفو .اتشدي .جيت_كلون .تفاعل_انمي`,
       `${ORN.star} 1.10.26: .شوف صار بنسخة Yuki (extractMessageContent ثم downloadContentFromMessage) مع بقاء المسارات الاحتياطية`,
       `${ORN.star} 1.10.26: تفاعل تلقائي على رسالة كل أمر وقائمة (⏳ ثم إيموجي الأمر نفسه من command-meta أو ❌) لكل من يستخدم الأمر`,

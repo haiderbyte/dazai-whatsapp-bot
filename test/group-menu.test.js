@@ -35,7 +35,7 @@ test('mainMenuSections يضيف زر «أوامر المجموعات» ولا ي
 
   const member = mainMenuSections({ isGroup: true, isAdmin: false, isOwner: false }).flatMap((s) => s.rows);
   assert.ok(member.some((r) => r.id === 'menu:gmenu'));
-  assert.ok(member.some((r) => r.id === 'cmd:help'));
+  assert.ok(member.some((r) => r.id === 'cmd:profile'));
   assert.ok(member.length <= 10);
 });
 

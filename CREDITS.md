@@ -129,6 +129,21 @@
 - **تفاعل الأوامر التلقائي (1.10.26):** فكرة عامة من البوتات المنقولة (كل أمر يتفاعل بـ⏳ ثم ✅/❌ على رسالته) ونُفّذت محليًا في `withCommandReactions` داخل `src/commands/index.js`، ويمكن تخصيصها لكل أمر عبر خاصية `reactions`.
 - الملفات: `src/plugins/yuki-11026.js` و`src/data/yuki.js` القديم للأوامر السابقة، والتسجيل في `src/commands/index.js`.
 
+## 1.10.27 — إصلاح `.لرابط` بعدة سيرفرات رفع + تغطية القائمة لكل الأوامر
+
+catbox صار يفشل عند الرفع، فنُقلت سيرفرات أمر `tourl` من [iamDestroy/YukiBot-MD — `cmds/utils/tourl.js`](https://github.com/iamDestroy/YukiBot-MD/blob/main/cmds/utils/tourl.js) (رخصة MIT) بواجهاتها وطريقة الرفع نفسها، وصار `.لرابط` (ومرادفه `.رفع`) يجرّبها بالترتيب حتى ينجح واحد، ويعيد الرابط والحجم واسم السيرفر:
+
+| الترتيب | السيرفر | نقطة النهاية | طريقة الرفع | ملاحظة |
+|---|---|---|---|---|
+| 1 | `adofiles` | `https://cdn.adoolab.xyz/api/upload` | JSON: `filename` + `data` base64 + `expiration: never` | دائم (افتراضي Yuki) |
+| 2 | `fare` | `https://u.fare.ink/api/upload` | multipart باسم الحقل `file` | دائم |
+| 3 | `catbox` | `https://catbox.moe/user/api.php` | multipart: `reqtype=fileupload` + `fileToUpload` | القديم، بقي احتياطًا |
+| 4 | `uguu` | `https://uguu.se/upload.php` | multipart باسم الحقل `files[]` | مؤقّت (حوالي 3 ساعات) |
+
+- الملف: `src/plugins/upload.js` (`uploadToAdoFiles`، `uploadToFare`، `uploadToUguu`، `uploadToHosts`)، ويقبل وسيطًا اختياريًا لاختيار سيرفر: `.لرابط adofiles|fare|catbox|uguu|auto`، والاختبارات في `test/upload-hosts-11027.test.js`.
+- بلا أي مفاتيح (كلها نقاط عامة)، ولا يوجد كود خاص منسوخ من Yuki غير منطق الرفع نفسه.
+- القائمة: أُضيف قسم «عام» للقائمة الرئيسية (وبقي قسم المشرفين والأعضاء في زر «أوامر المجموعات» حتى تبقى القائمة ضمن 10 صفوف)، وأُضيف إيموجي مميز لكل أمر في `src/data/command-meta.js` كان يأخذ إيموجي القسم العام، مع اختبار `test/menu-coverage-11027.test.js` يتأكد أن كل أمر في السجل يظهر في قائمة قسم ويحمل إيموجيًا.
+
 ## الترخيص
 
 هذا المستودع مرخّص MIT © 2026 haiderbyte (محمد) — [LICENSE](LICENSE).
