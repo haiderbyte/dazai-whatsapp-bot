@@ -214,7 +214,7 @@ test('1.11.0: مضاعف النقاط والترقية ومكافأة المست
   const { dir, economy } = tmpStore();
   try {
     const now = Date.UTC(2026, 11, 28, 9, 0, 0);
-    economy.setUser(GROUP, SENDER, { pointsMultiplierUntil: now + 3600 * 1000 });
+    economy.setUser(GROUP, SENDER, { pointsMultiplierUntil: Date.now() + 3600 * 1000 });
     economy.addPoints(GROUP, SENDER, 100);
     let u = economy.getUser(GROUP, SENDER);
     assert.equal(u.points, 200, 'المضاعف يضاعف النقاط');
