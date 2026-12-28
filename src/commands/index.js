@@ -22,9 +22,8 @@
  *               في src/plugins/member.js.
  * ملاحظة 1.10.25: عضويات إضافية — .دقه (تحدي السرعة) و.هات (اقتباس عشوائي)
  *               في src/plugins/member-plus.js.
- * ملاحظة 1.10.26: أوامر YukiBot-MD في src/plugins/yuki-11026.js،
- *               وتفاعل تلقائي على رسالة الأمر (⏳ ثم ✅ أو ❌) قابل للتخصيص
- *               لكل أمر عبر خاصية reactions.
+ * ملاحظة 1.10.26: أوامر YukiBot-MD في src/plugins/yuki-11026.js، وتفاعل تلقائي
+ *               على رسالة كل أمر (⏳ ثم إيموجي الأمر) مع أمر مالك «.تفاعل» للإيقاف.
  */
 
 import { normalizeArabic } from '../lib/text.js';
@@ -63,9 +62,15 @@ import { memberCommands } from '../plugins/member.js';
 import { memberPlusCommands } from '../plugins/member-plus.js';
 import { cleanupCommand } from '../plugins/cleanup.js';
 import { yuki11026Commands } from '../plugins/yuki-11026.js';
+import { reactionToggleCommand } from '../plugins/reaction-toggle.js';
+import { emojiForCommand } from '../data/command-meta.js';
+import { reactionsEnabled } from '../data/reactions.js';
 
 /** إيموجيات التفاعل الافتراضية (1.10.26) */
-export const DEFAULT_REACTIONS = Object.freeze({ running: '⏳', success: '✅', error: '❌' });
+export const DEFAULT_REACTIONS = Object.freeze({ running: '⏳', success: null, error: '❌' });
+
+/** علامة داخلية تمنع تكرار التغليف عند بناء السجل أكثر من مرة */
+const REACTION_WRAPPED = Symbol.for('dazai.commandReactions');
 
 /**
  * هل يمكن التفاعل الآن؟ يحتاج جلسة واتساب حقيقية (سوكت فيه مستخدم) ورسالة لها مفتاح،
@@ -79,40 +84,43 @@ function canReact(ctx) {
 }
 
 /**
- * 1.10.26: يضيف تفاعلًا تلقائيًا على رسالة الأمر:
- *   reactions: { running, success, error } لتخصيص أي منها، أو reactions: false لإيقافه لأمر واحد.
- * التفاعل يظهر تحت رسالة الأمر نفسها (react على مفتاح الرسالة).
+ * 1.10.26: تفاعل تلقائي على رسالة كل أمر — للقوائم والأوامر كلها بلا استثناء:
+ *   ⏳ أثناء التنفيذ، ثم إيموجي الأمر من command-meta عند النجاح (📥 لتحميل، 🔍 للبحث...) و❌ عند الخطأ.
+ * - التخصيص: reactions: { running, success, error } أو reactions: false لإيقافه لأمر واحد.
+ * - لا يتفاعل مع رسائل المالك/المطور، ويتوقف كليًا عند إيقافه بأمر «.تفاعل».
+ * - يعدّل الأمر في مكانه (بلا نسخة جديدة) حتى لا تتأثر مقارنات الهوية بالسجل.
  */
 export function withCommandReactions(cmd) {
   if (!cmd || typeof cmd.run !== 'function' || cmd.reactions === false) return cmd;
+  if (cmd[REACTION_WRAPPED]) return cmd;
   const custom = cmd.reactions && typeof cmd.reactions === 'object' ? cmd.reactions : {};
   const running = custom.running ?? DEFAULT_REACTIONS.running;
-  const success = custom.success ?? DEFAULT_REACTIONS.success;
+  const success = custom.success ?? emojiForCommand(cmd) ?? '✅';
   const error = custom.error ?? DEFAULT_REACTIONS.error;
-  return {
-    ...cmd,
-    async run(ctx) {
-      if (!canReact(ctx)) return cmd.run(ctx);
-      const react = async (emoji) => {
-        if (!emoji) return;
-        try {
-          const key = ctx.key || ctx.msg?.key;
-          await ctx.sock.sendMessage(ctx.jid, { react: { text: emoji, key } });
-        } catch {
-          // التفاعل تجميلي — أي فشل يُتجاهل ولا يوقف الأمر
-        }
-      };
-      await react(running);
+  const original = cmd.run.bind(cmd);
+  cmd.run = async (ctx) => {
+    if (!canReact(ctx) || ctx.isOwner || !reactionsEnabled()) return original(ctx);
+    const react = async (emoji) => {
+      if (!emoji) return;
       try {
-        const out = await cmd.run(ctx);
-        await react(success);
-        return out;
-      } catch (err) {
-        await react(error);
-        throw err;
+        const key = ctx.key || ctx.msg?.key;
+        await ctx.sock.sendMessage(ctx.jid, { react: { text: emoji, key } });
+      } catch {
+        // التفاعل تجميلي — أي فشل يُتجاهل ولا يوقف الأمر
       }
+    };
+    await react(running);
+    try {
+      const out = await original(ctx);
+      await react(success);
+      return out;
+    } catch (err) {
+      await react(error);
+      throw err;
     }
   };
+  Object.defineProperty(cmd, REACTION_WRAPPED, { value: true, enumerable: false });
+  return cmd;
 }
 
 /**
@@ -206,9 +214,10 @@ export function buildRegistry(extraCommands = []) {
     ...memberPlusCommands,
     cleanupCommand,
     ...yuki11026Commands,
+    reactionToggleCommand,
     ...extraCommands
   ];
-  // 1.10.26: تفاعل تلقائي على رسالة الأمر (⏳ ثم ✅/❌) — يمكن إيقافه لأمر واحد بـ reactions: false
+  // 1.10.26: تفاعل تلقائي على كل أمر (⏳ ثم إيموجي الأمر) — إيقافه بـ reactions: false أو بأمر «.تفاعل»
   const list = registeredCommands.map(withCommandReactions);
   const byName = new Map();
   const byId = new Map();
