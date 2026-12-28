@@ -1,0 +1,65 @@
+name: pally-vo-fix
+on:
+  push:
+    paths:
+      - .github/workflows/pally-vo-fix.yml
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Apply patch
+        run: |
+          cat > /tmp/p.b64 <<'B64'
+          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
+          B64
+          tr -d '\n' < /tmp/p.b64 | base64 -d | gunzip > /tmp/pally_patch.py
+          python3 /tmp/pally_patch.py
+          rm -f .github/workflows/pally-vo-fix.yml
+      - name: Install and test
+        run: |
+          npm install --no-audit --no-fund
+          npm run lint
+          npm test
+      - name: Commit and push
+        run: |
+          git config user.name "haiderbyte"
+          git config user.email "knw986305@gmail.com"
+          git add -A
+          git commit -m "1.11.2: التقاط كل وسائط الرسائل لحظة الوصول وحلّها بالـ stanzaId في .شوف/.احفظ" || echo "no changes"
+          git pull --rebase origin main || true
+          git push
