@@ -1,11 +1,17 @@
 /**
  * ملف: test/reactions.test.js
- * اختبارات تفاعل الأوامر (1.10.26): الإيموجي حسب الأمر، تخطّي المالك، وأمر «.تفاعل».
+ * اختبارات التفاعل (1.10.26): إيموجي الأمر، تفاعل رسائل المالك، وأوامر «.تفاعل».
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildRegistry, withCommandReactions, DEFAULT_REACTIONS } from '../src/commands/index.js';
-import { reactionsEnabled, setReactionsEnabled } from '../src/data/reactions.js';
+import {
+  reactionsEnabled,
+  setReactionsEnabled,
+  ownerReactionsEnabled,
+  setOwnerReactions
+} from '../src/data/reactions.js';
+import { reactToOwnerMessages, pickOwnerEmoji, OWNER_REACTION_EMOJIS } from '../src/lib/owner-reactions.js';
 import { reactionToggleCommand } from '../src/plugins/reaction-toggle.js';
 
 function liveCtx(overrides = {}) {
@@ -49,11 +55,11 @@ test('1.10.26: التفاعل يرسل ❌ عند فشل الأمر', async () =
   assert.equal(reacts.at(-1), '❌');
 });
 
-test('1.10.26: لا تفاعل على رسائل المالك ولا عند إيقافه', async () => {
+test('1.10.26: تفاعل الأوامر يطبَّق على المالك والأعضاء، ويتوقف عند إيقافه', async () => {
   const cmd = withCommandReactions({ id: 'menu', name: 'قائمة', category: 'general', async run() { return null; } });
   const owner = liveCtx({ isOwner: true });
   await cmd.run(owner.ctx);
-  assert.equal(owner.reacts.length, 0);
+  assert.ok(owner.reacts.length > 0);
 
   setReactionsEnabled(false);
   assert.equal(reactionsEnabled(), false);
@@ -64,17 +70,49 @@ test('1.10.26: لا تفاعل على رسائل المالك ولا عند إي
   assert.equal(reactionsEnabled(), true);
 });
 
-test('1.10.26: أمر «.تفاعل» يشغّل ويوقف ويحفظ الحالة', async () => {
+test('1.10.26: أمر «.تفاعل» يشغّل/يوقف تفاعل رسائل المالك وتفاعل الأوامر', async () => {
   assert.equal(reactionToggleCommand.ownerOnly, true);
   const off = liveCtx({ args: ['ايقاف'], rest: 'ايقاف' });
   await reactionToggleCommand.run(off.ctx);
-  assert.equal(reactionsEnabled(), false);
+  assert.equal(ownerReactionsEnabled(), false);
   const on = liveCtx({ args: ['تشغيل'], rest: 'تشغيل' });
   await reactionToggleCommand.run(on.ctx);
+  assert.equal(ownerReactionsEnabled(), true);
+
+  const cmdOff = liveCtx({ args: ['الاوامر', 'ايقاف'], rest: 'الاوامر ايقاف' });
+  await reactionToggleCommand.run(cmdOff.ctx);
+  assert.equal(reactionsEnabled(), false);
+  const cmdOn = liveCtx({ args: ['الاوامر', 'تشغيل'], rest: 'الاوامر تشغيل' });
+  await reactionToggleCommand.run(cmdOn.ctx);
   assert.equal(reactionsEnabled(), true);
+
   const status = liveCtx();
   await reactionToggleCommand.run(status.ctx);
   assert.ok(status.replies.join('\n').includes('مفعّل'));
+});
+
+test('1.10.26: البوت يتفاعل على رسائل المالك بإيموجي متنوّعة', async () => {
+  const sent = [];
+  const sock = { sendMessage: async (jid, content) => { if (content?.react) sent.push(content.react.text); return null; } };
+  const upsert = {
+    type: 'notify',
+    messages: [
+      { key: { id: 'm1', remoteJid: 'g@g.us', fromMe: true }, message: { conversation: 'هلا' } },
+      { key: { id: 'm2', remoteJid: 'g@g.us', fromMe: false }, message: { conversation: 'رد عضو' } },
+      { key: { id: 'm3', remoteJid: 'g@g.us', fromMe: true }, message: { conversation: 'رد البوت' } }
+    ]
+  };
+  setOwnerReactions(true);
+  const out = await reactToOwnerMessages(sock, upsert, { isOwn: (id) => id === 'm3', delayMs: 0, rng: () => 0.5 });
+  assert.equal(out.length, 1);
+  assert.equal(sent.length, 1);
+  assert.ok(OWNER_REACTION_EMOJIS.includes(sent[0]));
+
+  setOwnerReactions(false);
+  const out2 = await reactToOwnerMessages(sock, upsert, { delayMs: 0 });
+  assert.equal(out2.length, 0);
+  setOwnerReactions(true);
+  assert.equal(pickOwnerEmoji(() => 0), OWNER_REACTION_EMOJIS[0]);
 });
 
 test('1.10.26: التفاعل يغطي أوامر القوائم أيضًا', () => {
