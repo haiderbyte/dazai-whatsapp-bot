@@ -30,9 +30,27 @@ import {
   downloadTypeOf,
   mediaCaption,
   mediaTypeOf,
+  describeMessageShape,
   ViewOnceCache
 } from './viewonce.js';
 import { downloadTargetMedia, downloadInnerContent, shortStack } from './media-download.js';
+
+/**
+ * 1.11.5: يوحّد شكل عنصر messages.upsert: بعض المسارات تعطي الرسالة بمفتاحها
+ * وcontentها (`message`)، وبعضها يكون المحتوى داخلها تحت `msg` أو `msg.message`.
+ */
+function normalizeUpsertMessage(entry) {
+  if (!entry || typeof entry !== 'object') return null;
+  const inner = entry.msg && typeof entry.msg === 'object' ? entry.msg : null;
+  const key = entry.key || inner?.key || null;
+  let message = null;
+  if (entry.message && typeof entry.message === 'object') message = entry.message;
+  else if (inner?.message && typeof inner.message === 'object') message = inner.message;
+  else if (inner && !inner.key && typeof inner === 'object') message = inner;
+  if (!key?.id || !message) return null;
+  const type = entry.type ?? inner?.type ?? null;
+  return { key, message, type, raw: entry };
+}
 
 // 1.11.1: أنواع الوسائط التي نلتقطها لحظة وصول الرسالة (أي وسائط، من رقم المالك أيضًا)
 export const CAPTURE_KINDS = Object.freeze(['image', 'video', 'audio', 'sticker', 'document']);
@@ -93,7 +111,9 @@ export class ViewOnceVault {
     for (const raw of ids || []) {
       const id = typeof raw === 'string' ? raw.trim() : '';
       if (!id) continue;
-      const prev = this.seen.get(id) || { id, firstAt: now, kind: null, fromMe: false, status: 'seen', reason: null };
+      const prev = this.seen.get(id) || { id, firstAt: now, kind: null, fromMe: false, status: 'seen', reason: null, shape: null, type: null };
+      // 1.11.5: لا نطمس التقاطًا ناجحًا/جاريًا بحالة no_media لرسالة أخرى تشير لنفس المعرّف
+      if (patch.status === 'no_media' && (prev.status === 'captured' || prev.status === 'pending')) continue;
       this.seen.set(id, { ...prev, ...patch, updatedAt: now });
     }
     while (this.seen.size > 1000) this.seen.delete(this.seen.keys().next().value);
@@ -153,29 +173,35 @@ export class ViewOnceVault {
     }
   }
 
-  /** يُجمِّع معرّفات الرسالة: key.id وأي stanzaId داخلها (بلا quotedMessage) */
+  /** يُجمِّع معرّفات الرسالة: key.id وأي stanzaId يخصّها في contextInfo أو messageContextInfo (بلا quotedMessage) */
   _messageIds(msg) {
     const ids = new Set();
     const add = (v) => {
       if (typeof v === 'string' && v.trim()) ids.add(v.trim());
     };
-    add(msg?.key?.id);
+    const key = msg?.key || msg?.msg?.key || null;
+    const content = msg?.message || msg?.msg?.message || null;
+    add(key?.id);
     const seen = new Set();
     const walk = (node, depth) => {
-      if (!node || typeof node !== 'object' || depth > 5 || seen.has(node)) return;
+      if (!node || typeof node !== 'object' || depth > 6 || seen.has(node)) return;
       seen.add(node);
-      if (typeof node.stanzaId === 'string') add(node.stanzaId);
-      if (node.contextInfo && typeof node.contextInfo === 'object') {
-        if (typeof node.contextInfo.stanzaId === 'string') add(node.contextInfo.stanzaId);
-        return;
-      }
-      for (const key of Object.keys(node)) {
-        if (key === 'quotedMessage' || key === 'mentionedJid') continue;
-        const val = node[key];
-        if (val && typeof val === 'object') walk(val, depth + 1);
+      const ctx = node.contextInfo && typeof node.contextInfo === 'object' ? node.contextInfo : null;
+      // 1.11.5: stanzaId في contextInfo يعرّف هذه الرسالة فقط لو ما كان سياق اقتباس
+      // لرسالة أخرى (quotedMessage) — رسالة الرد نفسه (مثل .شوف) لا يجوز أن تمسح
+      // حالة الصورة المردود عليها.
+      if (ctx && !ctx.quotedMessage && typeof ctx.stanzaId === 'string') add(ctx.stanzaId);
+      const mctx = node.messageContextInfo && typeof node.messageContextInfo === 'object' ? node.messageContextInfo : null;
+      if (mctx && !mctx.quotedMessage && typeof mctx.stanzaId === 'string') add(mctx.stanzaId);
+      if (!node.quotedMessage && typeof node.stanzaId === 'string') add(node.stanzaId);
+      for (const k of Object.keys(node)) {
+        if (k === 'quotedMessage' || k === 'mentionedJid' || k === 'contextInfo' || k === 'messageContextInfo') continue;
+        const val = node[k];
+        if (!val || typeof val !== 'object' || Array.isArray(val) || Buffer.isBuffer(val) || val instanceof Uint8Array) continue;
+        walk(val, depth + 1);
       }
     };
-    walk(msg?.message, 0);
+    walk(content, 0);
     return [...ids];
   }
 
@@ -214,42 +240,49 @@ export class ViewOnceVault {
     return null;
   }
 
-  /** مستمع messages.upsert: يلتقط فورًا كل رسالة فيها وسائط مهما كان نوع الحدث أو fromMe */
-  async onUpsert({ messages = [] } = {}) {
+  /** مستمع messages.upsert: يلتقط فورًا كل رسالة فيها وسائط مهما كان نوع الحدث أو fromMe أو شكل الغلاف */
+  async onUpsert({ messages = [], type: upsertType = null } = {}) {
     const jobs = [];
-    for (const msg of messages || []) {
-      if (!msg?.message || !msg?.key?.id) continue;
-      const jid = msg.key.remoteJid;
+    for (const entry of messages || []) {
+      const normalized = normalizeUpsertMessage(entry);
+      if (!normalized) continue;
+      const { key, message } = normalized;
+      const type = normalized.type ?? upsertType ?? null;
+      const jid = key.remoteJid;
       if (!jid || jid === 'status@broadcast' || jid.endsWith('@broadcast')) continue;
-      const ids = this._messageIds(msg);
-      const fromMe = Boolean(msg.key.fromMe);
+      const ids = this._messageIds(normalized);
+      const fromMe = Boolean(key.fromMe);
+      // 1.11.5: نسجّل شكل الرسالة الخام (المفاتيح بعمق مستويين) ونوع الـ upsert
+      // في التشخيص، حتى نعرف بالضبط أي غلاف جاءت به الوسائط لو فشل الالتقاط.
+      const shape = describeMessageShape(message);
       // 1.11.3: نسجّل كل رسالة مرّت على الالتقاط حتى نقدر نقول في التشخيص:
       // هل onUpsert شاف الـ stanzaId المردود عليه ولا لا؟
-      this._rememberSeen(ids, { fromMe, status: 'seen', reason: null, kind: null });
-      if (isViewOnceWrapper(msg.message)) {
-        const info = extractViewOnceMedia(msg.message);
+      this._rememberSeen(ids, { fromMe, status: 'seen', reason: null, kind: null, shape, type });
+      if (isViewOnceWrapper(message)) {
+        const info = extractViewOnceMedia(message);
         if (!info) {
-          this._rememberSeen(ids, { kind: null, status: 'no_media', reason: 'viewonce_without_media' });
+          this._rememberSeen(ids, { kind: null, status: 'no_media', reason: 'viewonce_without_media', shape, type });
           continue;
         }
         this.mediaSeen += 1;
-        this._rememberSeen(ids, { kind: info.kind, status: 'pending', reason: null });
-        this.rememberOriginal(jid, ids, msg.message);
-        this._linkAliases(ids, msg.key.id);
-        jobs.push(this._captureSafely(msg, 'viewonce'));
+        this._rememberSeen(ids, { kind: info.kind, status: 'pending', reason: null, shape, type });
+        this.rememberOriginal(jid, ids, message);
+        this._linkAliases(ids, key.id);
+        jobs.push(this._captureSafely(normalized, 'viewonce'));
         continue;
       }
       // 1.11.3: أي وسائط — صورة/فيديو/صوت/ملصق/مستند/ptv — تُلتقط لحظة وصولها
       // من أي مرسل ومن fromMe، وبلا اعتماد على نوع messages.upsert.
-      const info = resolveInnerMedia(msg.message);
+      // 1.11.5: resolveInnerMedia يبحث الآن في أي عمق داخل الرسالة.
+      const info = resolveInnerMedia(message);
       if (info && CAPTURE_KINDS.includes(info.kind)) {
         this.mediaSeen += 1;
-        this._rememberSeen(ids, { kind: info.kind, status: 'pending', reason: null });
-        this.rememberOriginal(jid, ids, msg.message);
-        this._linkAliases(ids, msg.key.id);
-        jobs.push(this._captureSafely(msg, 'ordinary'));
+        this._rememberSeen(ids, { kind: info.kind, status: 'pending', reason: null, shape, type });
+        this.rememberOriginal(jid, ids, message);
+        this._linkAliases(ids, key.id);
+        jobs.push(this._captureSafely(normalized, 'ordinary'));
       } else {
-        this._rememberSeen(ids, { status: 'no_media', reason: info ? `kind_${info.kind}` : null });
+        this._rememberSeen(ids, { status: 'no_media', reason: info ? `kind_${info.kind}` : 'no_media_in_shape', shape, type });
       }
     }
     if (jobs.length) await Promise.allSettled(jobs);

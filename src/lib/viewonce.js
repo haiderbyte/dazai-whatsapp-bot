@@ -21,6 +21,97 @@ export const VIEW_ONCE_TYPES = Object.freeze([
 /** أغلفة إضافية قد تحيط بالوسائط (تُفك كما يفعل Baileys في normalizeMessageContent) */
 const EXTRA_WRAPPER_TYPES = Object.freeze(['ephemeralMessage', 'documentWithCaptionMessage', 'deviceSentMessage']);
 
+/** 1.11.5: مفاتيح لا ننزل داخلها في البحث العميق — سياق الرد (اقتباس رسالة أخرى) والإشارات */
+const DEEP_SKIP_KEYS = Object.freeze(['contextInfo', 'quotedMessage', 'mentionedJid', 'messageContextInfo']);
+
+/** مفاتيح الوسائط التي نبحث عنها في أي عمق داخل الرسالة */
+const MEDIA_FIELDS = Object.freeze(['imageMessage', 'videoMessage', 'audioMessage', 'stickerMessage', 'documentMessage', 'ptvMessage']);
+
+/** 1.11.5: يبحث عن أي غلاف (viewOnce/ephemeral/…) في أي عمق ويتجاهل سياق الاقتباس */
+function findWrapperDeep(node, wrapperKeys, maxDepth = 8) {
+  const seen = new Set();
+  const walk = (cur, depth) => {
+    if (!cur || typeof cur !== 'object' || depth > maxDepth || seen.has(cur)) return null;
+    seen.add(cur);
+    for (const key of wrapperKeys) {
+      const val = cur[key];
+      if (val && typeof val === 'object' && val.message && typeof val.message === 'object') {
+        return { key, wrapper: val };
+      }
+    }
+    for (const key of Object.keys(cur)) {
+      if (DEEP_SKIP_KEYS.includes(key) || wrapperKeys.includes(key)) continue;
+      const val = cur[key];
+      if (!val || typeof val !== 'object' || Array.isArray(val) || Buffer.isBuffer(val) || val instanceof Uint8Array) continue;
+      const hit = walk(val, depth + 1);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  return walk(node, 0);
+}
+
+/**
+ * 1.11.5: يبحث عن أول وسائط (صورة/فيديو/صوت/ملصق/مستند) في أي عمق داخل الرسالة
+ * مهما كان شكل الغلاف (ephemeral/viewOnce/deviceSent/أي غلاف آخر)، ويتجاهل
+ * contextInfo.quotedMessage حتى لا نلتقط صورة مقتبسة داخل رد.
+ * @returns {{ mediaKey: string, media: object, container: object, path: string[] } | null}
+ */
+export function findMediaDeep(message, { maxDepth = 8 } = {}) {
+  if (!message || typeof message !== 'object') return null;
+  const seen = new Set();
+  const walk = (node, depth, path) => {
+    if (!node || typeof node !== 'object' || depth > maxDepth || seen.has(node)) return null;
+    seen.add(node);
+    for (const mediaKey of MEDIA_FIELDS) {
+      const media = node[mediaKey];
+      if (media && typeof media === 'object') {
+        return { mediaKey, media, container: node, path };
+      }
+    }
+    for (const key of Object.keys(node)) {
+      if (DEEP_SKIP_KEYS.includes(key) || MEDIA_FIELDS.includes(key)) continue;
+      const val = node[key];
+      if (!val || typeof val !== 'object' || Array.isArray(val) || Buffer.isBuffer(val) || val instanceof Uint8Array) continue;
+      const hit = walk(val, depth + 1, [...path, key]);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  return walk(message, 0, []);
+}
+
+/**
+ * 1.11.5: وصف مختصر لشكل الرسالة الخام للتشخيص: مفاتيح msg.message ومفاتيح
+ * الأغلفة الداخلية (ephemeralMessage/viewOnceMessageV2/documentWithCaptionMessage…) بعمق مستويين.
+ */
+export function describeMessageShape(content, { maxDepth = 2 } = {}) {
+  if (!content || typeof content !== 'object') return 'none';
+  const paths = [];
+  const isLeafValue = (val) =>
+    !val || typeof val !== 'object' || Buffer.isBuffer(val) || val instanceof Uint8Array || Array.isArray(val);
+  const walk = (node, depth, prefix) => {
+    if (!node || typeof node !== 'object' || depth > maxDepth || paths.length >= 40) return;
+    let keys = [];
+    try {
+      keys = Object.keys(node);
+    } catch {
+      return;
+    }
+    for (const key of keys.slice(0, 12)) {
+      if (paths.length >= 40) return;
+      const path = prefix ? `${prefix}.${key}` : key;
+      paths.push(path);
+      if (DEEP_SKIP_KEYS.includes(key) || MEDIA_FIELDS.includes(key)) continue;
+      const val = node[key];
+      if (isLeafValue(val) || depth >= maxDepth) continue;
+      walk(val, depth + 1, path);
+    }
+  };
+  walk(content, 0, '');
+  return paths.length ? paths.join(', ') : 'none';
+}
+
 /** مفاتيح الوسائط المدعومة ونوعها المبسّط */
 export const MEDIA_KINDS = Object.freeze({
   imageMessage: 'image',
@@ -36,26 +127,11 @@ export function isViewOnceWrapper(message) {
   return Boolean(viewOnceWrapperType(message));
 }
 
-/** اسم غلاف «العرض مرة واحدة» إن وُجد (يتجاوز ephemeralMessage/documentWithCaptionMessage) */
+/** اسم غلاف «العرض مرة واحدة» إن وُجد (يتجاوز ephemeralMessage/documentWithCaptionMessage وحتى أي غلاف آخر — 1.11.5) */
 export function viewOnceWrapperType(message) {
   if (!message || typeof message !== 'object') return null;
-  let current = message;
-  for (let depth = 0; depth < 4; depth += 1) {
-    if (!current || typeof current !== 'object') return null;
-    for (const key of VIEW_ONCE_TYPES) {
-      if (current[key] && typeof current[key] === 'object' && current[key].message) return key;
-    }
-    let next = null;
-    for (const wrap of EXTRA_WRAPPER_TYPES) {
-      if (current[wrap]?.message && typeof current[wrap].message === 'object') {
-        next = current[wrap].message;
-        break;
-      }
-    }
-    if (!next || typeof next !== 'object') return null;
-    current = next;
-  }
-  return null;
+  const hit = findWrapperDeep(message, VIEW_ONCE_TYPES);
+  return hit ? hit.key : null;
 }
 
 /**
@@ -63,15 +139,21 @@ export function viewOnceWrapperType(message) {
  * والتداخل بينها) ويرجع الرسالة الداخلية. لو لم تكن مغلّفة يرجع الرسالة نفسها.
  */
 export function unwrapViewOnce(message) {
+  const allWrappers = [...VIEW_ONCE_TYPES, ...EXTRA_WRAPPER_TYPES];
   let current = message;
   for (let depth = 0; depth < 6; depth += 1) {
     if (!current || typeof current !== 'object') break;
     let next = null;
-    for (const key of [...VIEW_ONCE_TYPES, ...EXTRA_WRAPPER_TYPES]) {
+    for (const key of allWrappers) {
       if (current[key]?.message && typeof current[key].message === 'object') {
         next = current[key].message;
         break;
       }
+    }
+    if (!next) {
+      // 1.11.5: غلاف غير معروف (أو أعمق من المستوى الأول) — نبحث عنه ونفكّه
+      const hit = findWrapperDeep(current, allWrappers);
+      if (hit?.wrapper?.message && typeof hit.wrapper.message === 'object') next = hit.wrapper.message;
     }
     if (!next) break;
     current = next;
@@ -104,8 +186,15 @@ export function extractViewOnceMedia(message) {
   if (!isViewOnceWrapper(message)) return null;
   const inner = unwrapViewOnce(message);
   const mediaKey = mediaKeyOf(inner);
-  if (!mediaKey) return null;
-  return { kind: MEDIA_KINDS[mediaKey], mediaKey, media: inner[mediaKey], message: inner };
+  if (mediaKey && inner?.[mediaKey]) {
+    return { kind: MEDIA_KINDS[mediaKey], mediaKey, media: inner[mediaKey], message: inner };
+  }
+  // 1.11.5: لو الغلاف معروف لكن الوسائط مغلّفة بمستوى إضافي — بحث عميق
+  const deep = findMediaDeep(inner || message);
+  if (deep) {
+    return { kind: MEDIA_KINDS[deep.mediaKey], mediaKey: deep.mediaKey, media: deep.media, message: deep.container };
+  }
+  return null;
 }
 
 /** لقطة نصية قصيرة من تعليق الوسائط (caption) إن وجد */
@@ -226,8 +315,15 @@ export function buildQuotedMediaTarget({
   const id = quotedId ? String(quotedId) : '';
   if (!remoteJid || !id) return null;
   const inner = unwrapViewOnce(quotedMessage);
-  const mediaKey = mediaKeyOf(inner);
-  const media = mediaKey ? inner?.[mediaKey] : null;
+  let mediaKey = mediaKeyOf(inner);
+  let media = mediaKey ? inner?.[mediaKey] : null;
+  if (!mediaKey || !media) {
+    const deep = findMediaDeep(quotedMessage);
+    if (deep) {
+      mediaKey = deep.mediaKey;
+      media = deep.media;
+    }
+  }
   if (!mediaKey || !media) return null;
   const key = {
     remoteJid,
@@ -254,8 +350,15 @@ export function buildOwnMediaTarget(msg) {
   if (!message || typeof message !== 'object') return null;
   if (!msg?.key?.id) return null;
   const inner = unwrapViewOnce(message);
-  const mediaKey = mediaKeyOf(inner);
-  const media = mediaKey ? inner?.[mediaKey] : null;
+  let mediaKey = mediaKeyOf(inner);
+  let media = mediaKey ? inner?.[mediaKey] : null;
+  if (!mediaKey || !media) {
+    const deep = findMediaDeep(message);
+    if (deep) {
+      mediaKey = deep.mediaKey;
+      media = deep.media;
+    }
+  }
   if (!mediaKey || !media) return null;
   return {
     key: msg.key,
@@ -432,6 +535,12 @@ export function resolveInnerMedia(source) {
       const key = mediaKeyNameFor(cand);
       return make(cand, key, true);
     }
+  }
+  // 1.11.5: احتياطي أخير — أي وسائط في أي عمق داخل الرسالة (أغلفة غير معروفة/متداخلة)
+  const deep = findMediaDeep(source);
+  if (deep) {
+    const nestedViewOnce = (deep.path || []).some((key) => VIEW_ONCE_TYPES.includes(key));
+    return make(deep.media, deep.mediaKey, nestedViewOnce || isViewOnceWrapper(source) || Boolean(source.viewOnce));
   }
   return null;
 }

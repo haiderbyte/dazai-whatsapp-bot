@@ -155,6 +155,10 @@ export function buildViewOnceDiagnostics(ctx, media = {}, extra = {}) {
           ? `quoted ${ctx.quotedId}: onUpsert شافها (status=${seen.status}${seen.reason ? `, reason=${seen.reason}` : ''}${seen.kind ? `, kind=${seen.kind}` : ''})`
           : `quoted ${ctx.quotedId}: onUpsert ما شافها`
       );
+      // 1.11.5: شكل الرسالة الخام ونوع الـ upsert للتشخيص
+      if (seen && (seen.shape || seen.type)) {
+        lines.push(`raw: type=${seen.type || 'غير معروف'} · shape=${seen.shape || 'none'}`);
+      }
     }
   }
   return lines.join('\n');
