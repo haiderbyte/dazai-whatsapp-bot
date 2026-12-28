@@ -98,6 +98,18 @@ export const seeCommand = {
         if (!quotedSource && !captured) {
           return ctx.reply('ردّ على صورة أو فيديو «العرض مرة واحدة» واكتب: .شوف');
         }
+        // 1.11.1: لو الوسائط ملتقطة لحظة وصولها أرسلها فورًا بلا أي محاولة تنزيل
+        // (الاقتباس من واتساب قد يأتي بلا mediaKey/url/مفاتيح أصلًا).
+        if (captured?.buffer && captured.kind && captured.kind !== 'sticker' && captured.kind !== 'document') {
+          const capKind = captured.kind;
+          const capMime = String(captured.mimetype || '').toLowerCase() || defaultMime(capKind);
+          const capText = String(captured.caption || '').trim() || mediaCaption(ctx.quoted) || revealCaption(capKind);
+          const capOpts = { quoted: null };
+          if (capKind === 'video') await ctx.sendVideo(captured.buffer, capText, capMime, capOpts);
+          else if (capKind === 'audio') await ctx.sendAudio(captured.buffer, capMime, capOpts);
+          else await ctx.sendImage(captured.buffer, capText, capMime, capOpts);
+          return null;
+        }
         // 1.10.26: الأساس — نسخة YukiBot-MD (cmds/utils/read.js)
         try {
           if (await yukiReadViewOnce(ctx, quotedSource)) return null;

@@ -34,6 +34,16 @@ import {
 } from './viewonce.js';
 import { downloadTargetMedia, downloadInnerContent, shortStack } from './media-download.js';
 
+// 1.11.1: أنواع الوسائط التي نلتقطها لحظة وصول الرسالة (أي وسائط، من رقم المالك أيضًا)
+export const CAPTURE_KINDS = Object.freeze(['image', 'video', 'audio', 'sticker']);
+
+const DEFAULT_MIME = Object.freeze({
+  image: 'image/jpeg',
+  video: 'video/mp4',
+  audio: 'audio/ogg',
+  sticker: 'image/webp'
+});
+
 function sameJidUser(a, b) {
   const ua = jidUser(a);
   const ub = jidUser(b);
@@ -58,12 +68,13 @@ export class ViewOnceVault {
       maxTotalBytes: 30 * 1024 * 1024,
       ttlMs: 12 * 60 * 60 * 1000
     });
-    // 1.10.9: مخزن قصير للصور العادية (10 دقائق، 50 نسخة) حتى يعمل `.شوف`
-    // والرد على صورة عادية مقتبسة بعد وصولها.
+    // 1.10.9: مخزن قصير لوسائط الرسائل العادية (صور/فيديو/صوت/ملصقات) حتى يعمل
+    // الرد عليها بـ `.شوف`/`.احفظ` ولو جاء الاقتباس بلا مفتاح وسائط.
+    // 1.11.1: صار 15 دقيقة و100 نسخة (بطلب المالك) بدل 10 دقائق و50.
     this.mediaCache = new ViewOnceCache({
-      maxEntries: 50,
-      maxTotalBytes: 30 * 1024 * 1024,
-      ttlMs: 10 * 60 * 1000
+      maxEntries: 100,
+      maxTotalBytes: 60 * 1024 * 1024,
+      ttlMs: 15 * 60 * 1000
     });
     this.aliases = new Map();
     this.originals = new Map();
@@ -162,18 +173,25 @@ export class ViewOnceVault {
       if (!msg?.message || !msg?.key?.id) continue;
       const jid = msg.key.remoteJid;
       if (!jid || jid === 'status@broadcast' || jid.endsWith('@broadcast')) continue;
+      const ids = this._messageIds(msg);
       // 1.10.9: نلتقط «العرض مرة واحدة» للرسائل الواردة والمرسلة من رقم المالك نفسه
       // (fromMe=true — البوت يعمل على رقمه، والرد قد يكون على عرض أرسله هو).
       if (isViewOnceWrapper(msg.message)) {
         if (!extractViewOnceMedia(msg.message)) continue;
-        this.rememberOriginal(jid, this._messageIds(msg), msg.message);
+        this.rememberOriginal(jid, ids, msg.message);
+        // 1.11.1: نربط الـ stanzaId بالمعرّف الأساسي فورًا (قبل انتهاء التنزيل)
+        // حتى يلقاه `.شوف`/`.احفظ` بالمعرّفين.
+        this._linkAliases(ids, msg.key.id);
         jobs.push(this._captureSafely(msg, 'viewonce'));
         continue;
       }
-      // صورة عادية: التقاط قصير حتى يعمل الرد عليها بـ `.شوف`/`.احفظ`.
+      // 1.11.1: أي رسالة فيها وسائط (صورة/فيديو/صوت/ملصق) تُلتقط لحظة وصولها
+      // وتُحفظ بالمعرّف وstanzaId في المخزن القصير، حتى يعمل الرد عليها بـ
+      // `.شوف`/`.احفظ` ولو جاء الاقتباس بلا مفتاح وسائط (fromMe=true مشمولة).
       const info = resolveInnerMedia(msg.message);
-      if (info && info.kind === 'image') {
-        this.rememberOriginal(jid, this._messageIds(msg), msg.message);
+      if (info && CAPTURE_KINDS.includes(info.kind)) {
+        this.rememberOriginal(jid, ids, msg.message);
+        this._linkAliases(ids, msg.key.id);
         jobs.push(this._captureSafely(msg, 'ordinary'));
       }
     }
@@ -239,6 +257,7 @@ export class ViewOnceVault {
     if (!info) return null;
     const ids = this._messageIds(msg);
     this.rememberOriginal(jid, ids, msg.message);
+    this._linkAliases(ids, msg.key.id);
     const existing = this.getCaptured(msg.key.id);
     if (existing?.buffer) return existing;
 
@@ -273,16 +292,21 @@ export class ViewOnceVault {
     return entry;
   }
 
-  /** 1.10.9: التقاط صورة عادية (بلا غلاف عرض مرة واحدة) بمخزن قصير 10 دقائق */
+  /**
+   * 1.10.9: التقاط وسائط الرسائل العادية (بلا غلاف عرض مرة واحدة) في المخزن القصير.
+   * 1.11.1: يلتقط أي وسائط — صورة/فيديو/صوت/ملصق — لا الصور فقط، ويحفظها
+   * بالمعرّف وstanzaId (عبر aliases) مع مهلة 15 دقيقة وحد 100 نسخة.
+   */
   async captureOrdinary(msg) {
     const jid = msg?.key?.remoteJid;
     if (!msg?.message || !msg?.key?.id || !jid) return null;
     if (jid === 'status@broadcast' || jid.endsWith('@broadcast')) return null;
     if (isViewOnceWrapper(msg.message)) return null;
     const info = resolveInnerMedia(msg.message);
-    if (!info || info.kind !== 'image') return null;
+    if (!info || !CAPTURE_KINDS.includes(info.kind)) return null;
     const ids = this._messageIds(msg);
     this.rememberOriginal(jid, ids, msg.message);
+    this._linkAliases(ids, msg.key.id);
     const existing = this.getCaptured(msg.key.id);
     if (existing?.buffer) return existing;
     let dl = await this._downloadInner(msg.message, { timeoutMs: 15000 });
@@ -290,19 +314,23 @@ export class ViewOnceVault {
       dl = await this._downloadTarget(buildOwnMediaTarget(msg), { timeoutMs: 15000, contentTimeoutMs: 15000 });
     }
     if (!dl?.buffer) {
-      this.logger?.debug?.({ msgId: msg.key.id, reason: dl?.reason }, 'تعذّر التقاط الصورة العادية');
+      this.logger?.debug?.({ msgId: msg.key.id, kind: info.kind, reason: dl?.reason }, 'تعذّر التقاط وسائط الرسالة');
       return null;
     }
     const entry = {
       buffer: dl.buffer,
       kind: info.kind,
-      mimetype: String(info.media?.mimetype || 'image/jpeg').toLowerCase(),
+      mimetype: String(info.mimetype || info.media?.mimetype || DEFAULT_MIME[info.kind] || 'image/jpeg').toLowerCase(),
       caption: info.caption || '',
       msgId: msg.key.id,
       at: Date.now()
     };
     this.mediaCache.set(msg.key.id, entry);
     this._linkAliases(ids, msg.key.id);
+    this.logger?.debug?.(
+      { msgId: msg.key.id, fromMe: Boolean(msg.key.fromMe), kind: info.kind, size: dl.buffer.length },
+      'التُقطت وسائط الرسالة'
+    );
     return entry;
   }
 

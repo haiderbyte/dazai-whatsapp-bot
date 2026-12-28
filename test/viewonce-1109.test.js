@@ -134,8 +134,8 @@ test('1.10.9: الأصل الكامل يُحفظ بمفتاح message id وstanz
 test('1.10.9: الصور العادية تُلتقط في مخزن قصير 10 دقائق و50 نسخة ويعمل الرد عليها', async () => {
   const cmd = imageCommands.find((c) => c.id === 'see');
   const vault = makeVault({ bytes: Buffer.from([1, 1, 1]) });
-  assert.equal(vault.mediaCache.ttlMs, 10 * 60 * 1000);
-  assert.equal(vault.mediaCache.maxEntries, 50);
+  assert.equal(vault.mediaCache.ttlMs, 15 * 60 * 1000);
+  assert.equal(vault.mediaCache.maxEntries, 100);
   await vault.onUpsert({ messages: [ordinaryMsg({ id: 'NORMAL_1', fromMe: true })], type: 'notify' });
   const captured = vault.getCaptured('NORMAL_1');
   assert.ok(captured?.buffer);

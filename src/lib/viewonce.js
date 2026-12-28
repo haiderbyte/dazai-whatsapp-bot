@@ -19,7 +19,7 @@ export const VIEW_ONCE_TYPES = Object.freeze([
 ]);
 
 /** أغلفة إضافية قد تحيط بالوسائط (تُفك كما يفعل Baileys في normalizeMessageContent) */
-const EXTRA_WRAPPER_TYPES = Object.freeze(['ephemeralMessage', 'documentWithCaptionMessage']);
+const EXTRA_WRAPPER_TYPES = Object.freeze(['ephemeralMessage', 'documentWithCaptionMessage', 'deviceSentMessage']);
 
 /** مفاتيح الوسائط المدعومة ونوعها المبسّط */
 export const MEDIA_KINDS = Object.freeze({
@@ -45,7 +45,13 @@ export function viewOnceWrapperType(message) {
     for (const key of VIEW_ONCE_TYPES) {
       if (current[key] && typeof current[key] === 'object' && current[key].message) return key;
     }
-    const next = current.ephemeralMessage?.message || current.documentWithCaptionMessage?.message;
+    let next = null;
+    for (const wrap of EXTRA_WRAPPER_TYPES) {
+      if (current[wrap]?.message && typeof current[wrap].message === 'object') {
+        next = current[wrap].message;
+        break;
+      }
+    }
     if (!next || typeof next !== 'object') return null;
     current = next;
   }
@@ -397,7 +403,9 @@ export function resolveInnerMedia(source) {
 
   const make = (inner, mediaKey, isViewOnce) => {
     const mimetype = String(inner?.mimetype || '').toLowerCase();
-    const kind = kindFromMimetype(mimetype) || MEDIA_KINDS[mediaKey] || 'image';
+    const declared = MEDIA_KINDS[mediaKey] || 'image';
+    // 1.11.1: الملصق يبقى «sticker» رغم أن mimetype الخاص به image/webp
+    const kind = mediaKey === 'stickerMessage' ? 'sticker' : (kindFromMimetype(mimetype) || declared);
     const type = mimetype ? mimetype.split('/')[0] : downloadTypeOf(mediaKey);
     return {
       inner,
@@ -412,7 +420,7 @@ export function resolveInnerMedia(source) {
   };
 
   for (const cand of candidates) {
-    for (const key of ['imageMessage', 'videoMessage', 'audioMessage']) {
+    for (const key of ['imageMessage', 'videoMessage', 'audioMessage', 'stickerMessage']) {
       const media = cand?.[key];
       if (media && typeof media === 'object') {
         return make(media, key, isViewOnceWrapper(source) || Boolean(source.viewOnce));
