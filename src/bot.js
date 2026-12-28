@@ -3,6 +3,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import pino from 'pino';
 import NodeCache from '@cacheable/node-cache';
+import { reactToOwnerMessages } from './lib/owner-reactions.js';
 import qrcode from 'qrcode-terminal';
 import {
   makeWASocket,
@@ -278,6 +279,13 @@ export function createBot({ cfg, root, logger, services }) {
     });
 
     sock.ev.on('messages.upsert', (u) => handler.onUpsert(u));
+    // 1.10.26: تفاعل البوت على رسائل المالك بإيموجي متنوّعة (يُشغّل/يُوقف بأمر «.تفاعل»)
+    sock.ev.on('messages.upsert', (u) => {
+      reactToOwnerMessages(sock, u, {
+        isOwn: (id) => Boolean(services?.outbound?.isOwnMessage?.(id)),
+        logger
+      }).catch((err) => logger?.debug?.({ err: err?.message }, 'فشل تفاعل رسائل المالك'));
+    });
     sock.ev.on('messages.update', (u) => handler.onUpdate(u));
     sock.ev.on('messages.delete', (e) => handler.onDelete(e));
     sock.ev.on('group-participants.update', (e) => {
