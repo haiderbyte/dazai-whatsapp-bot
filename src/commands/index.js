@@ -4,26 +4,9 @@
  *         فهرسين: بالاسم العربي المُطبَّع وبالمعرّف الإنجليزي.
  * إضافة أمر جديد = إضافته في ملف plugin وتسجيله هنا.
  *
- * ملاحظة 1.5.0: «.المطور» و«.شخصيه» انتقلا إلى src/plugins/about.js
- * (ليكون «.المطور» متاحًا للجميع)، و«.قول» في src/plugins/quotes.js.
- * ملاحظة 1.7.0: أوامر Stellar في src/plugins/downloads.js.
- * ملاحظة 1.8.0: الإضافات في src/plugins/extras.js.
- * ملاحظة 1.9.0: الصور و«العرض مرة واحدة» في src/plugins/images.js،
- *               والإضافات المستوحاة من مستودعين عربيين في src/plugins/plus.js.
- * ملاحظة 1.10.1: حُذف أمر «المطور» القديم من owner.js، فبقي الوحيد في
- *               about.js متاحًا للجميع ويرسل بطاقة جهة الاتصال.
- * ملاحظة 1.10.7: أوامر Dazai API الجديدة في src/plugins/dazai-api.js.
- * ملاحظة 1.10.10: بحث الصور «.صور» في src/plugins/image-search.js.
- * ملاحظة 1.10.11: أوامر Stellar القصيرة (برات، دمج، سكرين، كلم، غنا، ستكر،
- *               كيو) في src/plugins/stellar-media.js.
- * ملاحظة 1.10.23: أوامر الأعضاء الجديدة (حب، توافق، نسبة، رقم، حروف، برج،
- *               جدول، عداد، اذكار، نصيحه، لو_خيروك، كذبه، صحيح، تكرار،
- *               مثل، معلومه، عضو، نشاطي، توب، ستريك، شارات، دعاء، قرار)
- *               في src/plugins/member.js.
- * ملاحظة 1.10.25: عضويات إضافية — .دقه (تحدي السرعة) و.هات (اقتباس عشوائي)
- *               في src/plugins/member-plus.js.
  * ملاحظة 1.10.26: أوامر YukiBot-MD في src/plugins/yuki-11026.js، وتفاعل تلقائي
- *               على رسالة كل أمر (⏳ ثم إيموجي الأمر) مع أمر مالك «.تفاعل» للإيقاف.
+ *               على رسالة كل أمر (⏳ ثم إيموجي الأمر) لكل الناس، وأمر مالك
+ *               «.تفاعل» للتحكم بتفاعل رسائل المالك و«.تفاعل الاوامر» للتفعيل العام.
  */
 
 import { normalizeArabic } from '../lib/text.js';
@@ -84,10 +67,10 @@ function canReact(ctx) {
 }
 
 /**
- * 1.10.26: تفاعل تلقائي على رسالة كل أمر — للقوائم والأوامر كلها بلا استثناء:
+ * 1.10.26: تفاعل تلقائي على رسالة كل أمر — للقوائم والأوامر كلها بلا استثناء ولكل الناس:
  *   ⏳ أثناء التنفيذ، ثم إيموجي الأمر من command-meta عند النجاح (📥 لتحميل، 🔍 للبحث...) و❌ عند الخطأ.
  * - التخصيص: reactions: { running, success, error } أو reactions: false لإيقافه لأمر واحد.
- * - لا يتفاعل مع رسائل المالك/المطور، ويتوقف كليًا عند إيقافه بأمر «.تفاعل».
+ * - يتوقف كليًا عند إيقافه بأمر المالك «.تفاعل الاوامر ايقاف».
  * - يعدّل الأمر في مكانه (بلا نسخة جديدة) حتى لا تتأثر مقارنات الهوية بالسجل.
  */
 export function withCommandReactions(cmd) {
@@ -99,7 +82,7 @@ export function withCommandReactions(cmd) {
   const error = custom.error ?? DEFAULT_REACTIONS.error;
   const original = cmd.run.bind(cmd);
   cmd.run = async (ctx) => {
-    if (!canReact(ctx) || ctx.isOwner || !reactionsEnabled()) return original(ctx);
+    if (!canReact(ctx) || !reactionsEnabled()) return original(ctx);
     const react = async (emoji) => {
       if (!emoji) return;
       try {
@@ -217,7 +200,7 @@ export function buildRegistry(extraCommands = []) {
     reactionToggleCommand,
     ...extraCommands
   ];
-  // 1.10.26: تفاعل تلقائي على كل أمر (⏳ ثم إيموجي الأمر) — إيقافه بـ reactions: false أو بأمر «.تفاعل»
+  // 1.10.26: تفاعل تلقائي على كل أمر (⏳ ثم إيموجي الأمر) — إيقافه بـ reactions: false أو بأمر «.تفاعل الاوامر»
   const list = registeredCommands.map(withCommandReactions);
   const byName = new Map();
   const byId = new Map();
