@@ -49,6 +49,11 @@ export const COMMAND_EMOJIS = {
   gems: '💎',
   shop: '🛒',
   buy: '🛍️',
+  // 1.11.0: المهام ومتجر النقاط
+  missions: '📋',
+  myItems: '🎒',
+  setTitle: '🏷️',
+  goldshop: '🏪',
   sell: '🏷️',
   useItem: '☕',
   inventory: '🎒',
