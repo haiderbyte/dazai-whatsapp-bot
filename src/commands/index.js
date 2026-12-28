@@ -48,6 +48,7 @@ import { cleanupCommand } from '../plugins/cleanup.js';
 import { yuki11026Commands } from '../plugins/yuki-11026.js';
 import { reactionToggleCommand } from '../plugins/reaction-toggle.js';
 import { whatsnewCommand } from '../plugins/whatsnew.js';
+import { levelupCommands } from '../plugins/levelup.js';
 import { emojiForCommand } from '../data/command-meta.js';
 import { reactionsEnabled } from '../data/reactions.js';
 
@@ -202,6 +203,7 @@ export function buildRegistry(extraCommands = []) {
     ...yuki11026Commands,
     reactionToggleCommand,
     whatsnewCommand,
+    ...levelupCommands,
     ...extraCommands
   ];
   // 1.10.26: تفاعل تلقائي على كل أمر (⏳ ثم إيموجي الأمر) — إيقافه بـ reactions: false أو بأمر «.تفاعل الاوامر»
