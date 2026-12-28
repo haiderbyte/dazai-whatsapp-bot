@@ -1,0 +1,32 @@
+name: pally-fix-test
+on:
+  push:
+    paths:
+      - .github/workflows/pally-fix-test.yml
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fix flaky test
+        run: |
+          python3 - <<'PY'
+          p='test/missions-1110.test.js'
+          s=open(p,encoding='utf-8').read()
+          old="economy.setUser(GROUP, SENDER, { pointsMultiplierUntil: now + 3600 * 1000 });"
+          new="economy.setUser(GROUP, SENDER, { pointsMultiplierUntil: Date.now() + 3600 * 1000 });"
+          assert old in s, 'line not found'
+          s=s.replace(old,new,1)
+          open(p,'w',encoding='utf-8').write(s)
+          PY
+          rm -f .github/workflows/pally-fix-test.yml
+      - name: Commit and push
+        run: |
+          git config user.name "haiderbyte"
+          git config user.email "knw986305@gmail.com"
+          git add -A
+          git commit -m "test: مضاعف النقاط في missions-1110 يعتمد على الوقت الحالي بدل وقت ثابت صار في الماضي" || echo "no changes"
+          git pull --rebase origin main || true
+          git push
