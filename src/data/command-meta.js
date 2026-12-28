@@ -215,7 +215,9 @@ export const COMMAND_EMOJIS = {
       animeReaction: '💞',
       ownerEval: '🧑‍💻',
       ownerShell: '⌨️',
-      reactionToggle: '💠'
+      reactionToggle: '💠',
+      // 1.10.29: بطاقة المستوى (Stellar levelup)
+      levelup: '📈'
     };
 
 /** إيموجي افتراضي لكل قسم (يُستخدم إن غاب إيموجي الأمر) */
