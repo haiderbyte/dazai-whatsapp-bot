@@ -14,7 +14,7 @@ import { truncate } from '../lib/text.js';
 import { dazaiErrorText, dazaiGetFor } from '../lib/dazai-api.js';
 
 /** المنصّات التي يتولاها هذا الملف محليًا بلا مفاتيح (للتوافق مع tools.js) */
-export const STELLAR_CMD_PLATFORMS = ['tiktok', 'instagram', 'pinterest', 'youtube'];
+export const STELLAR_CMD_PLATFORMS = ['tiktok', 'instagram', 'pinterest', 'youtube', 'facebook'];
 
 /** أسماء المنصّات بالعربية */
 export const PLATFORM_LABELS = {
@@ -323,6 +323,86 @@ export async function fetchInstagram(link, { fetchImpl = fetch, timeoutMs = TIME
 }
 
 /**
+ * يجمّع روابط الوسائط من رد مصدر فيسبوك بأي شكل شائع
+ * (data/result/urls/links وغيرها). يرجع { video, images, title } أو null.
+ */
+export function extractFacebookMedia(payload) {
+  const videos = [];
+  const images = [];
+  let title = '';
+  const seen = new Set();
+  const add = (arr, url) => {
+    if (typeof url !== 'string') return;
+    const s = url.trim();
+    if (!/^https?:\/\//i.test(s) || seen.has(s)) return;
+    if (/(?:facebook\.com|fb\.watch|fb\.com)\/(?:[^/]+\/)?(?:posts|videos|watch|photo|permalink|share|reel)?\/?$/.test(s)) return;
+    seen.add(s);
+    arr.push(s);
+  };
+  const walk = (node, key = '', depth = 0) => {
+    if (node == null || depth > 6) return;
+    if (typeof node === 'string') {
+      const k = key.toLowerCase();
+      if (!title && /^(title|caption|message|desc|description)$/.test(k)) title = node.slice(0, 200);
+      if (/\.(?:jpe?g|png|webp|gif)(?:[?#]|$)/i.test(node) || /image|photo|thumb|pic|img/.test(k)) add(images, node);
+      else if (/\.(?:mp4|mov|webm|mkv)(?:[?#]|$)/i.test(node) || /video|mp4|hd|sd|play|url|link/.test(k)) add(videos, node);
+      return;
+    }
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item, key, depth + 1);
+      return;
+    }
+    if (typeof node === 'object') {
+      if (!title) {
+        for (const tk of ['title', 'caption', 'message', 'desc', 'description']) {
+          if (typeof node[tk] === 'string' && node[tk].trim()) {
+            title = node[tk].trim().slice(0, 200);
+            break;
+          }
+        }
+      }
+      for (const [k, v] of Object.entries(node)) walk(v, k, depth + 1);
+    }
+  };
+  walk(payload);
+  if (!videos.length && !images.length) return null;
+  const video = videos[0] || null;
+  return { video, images: images.slice(0, 10), title };
+}
+
+/**
+ * تحميل فيسبوك من مصادر عامة مجانية بلا مفتاح (قد تفشل حسب الرابط أو حجب المصدر).
+ * يجرّب أكثر من مصدر بالتسلسل ويرمي خطأ برمز عربي عند فشلها كلها.
+ */
+export async function fetchFacebook(link, { fetchImpl = fetch, timeoutMs = TIMEOUT_MS } = {}) {
+  if (!/(?:facebook\.com|fb\.watch|fb\.com)/i.test(String(link || ''))) {
+    const e = new Error('bad_input');
+    e.code = 'bad_input';
+    throw e;
+  }
+  const encoded = encodeURIComponent(link);
+  const sources = [
+    `https://api.siputzx.my.id/api/d/facebook?url=${encoded}`,
+    `https://api.akuari.my.id/downloader/fbvideo?link=${encoded}`,
+    `https://api.siputzx.my.id/api/d/fbdl?url=${encoded}`
+  ];
+  let lastErr = null;
+  for (const url of sources) {
+    try {
+      const payload = await fetchJson(url, { fetchImpl, timeoutMs });
+      const out = extractFacebookMedia(payload);
+      if (out && (out.video || out.images.length)) return out;
+      lastErr = Object.assign(new Error('empty'), { code: 'empty' });
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  const e = new Error(lastErr?.message || 'empty');
+  e.code = lastErr?.code || 'empty';
+  throw e;
+}
+
+/**
  * يشغّل التحميل لمنصّة معيّنة بلا أي مفتاح.
  */
 export async function runPlatformDownload(ctx, rawInput, { platformHint = null } = {}) {
@@ -337,7 +417,7 @@ export async function runPlatformDownload(ctx, rawInput, { platformHint = null }
 
   const platform = platformHint || detectPlatform(link);
   if (!platform || !STELLAR_CMD_PLATFORMS.includes(platform)) {
-    return ctx.reply('الروابط المدعومة هنا: تيك توك، إنستغرام، بينترست، يوتيوب.');
+    return ctx.reply('الروابط المدعومة هنا: تيك توك، إنستغرام، بينترست، يوتيوب، فيسبوك.');
   }
 
   await ctx.outbound?.typing?.(ctx.jid);
@@ -365,6 +445,9 @@ export async function runPlatformDownload(ctx, rawInput, { platformHint = null }
     } else if (platform === 'instagram') {
       const out = await fetchInstagram(link, { fetchImpl: ctx.fetchImpl || fetch });
       return sendMedia(ctx, out, 'instagram');
+    } else if (platform === 'facebook') {
+      const out = await fetchFacebook(link, { fetchImpl: ctx.fetchImpl || fetch });
+      return sendMedia(ctx, out, 'facebook');
     }
   } catch (err) {
     error = err;
@@ -391,5 +474,6 @@ export const downloadCommands = [
   platformCommand('tiktok', 'تيك', ['تيكتوك', 'تيك_توك', 'tiktok', 'tk'], '.تيك <رابط>'),
   platformCommand('instagram', 'انستا', ['انستقرام', 'انستغرام', 'instagram', 'ig'], '.انستا <رابط>'),
   platformCommand('pinterest', 'بينترست', ['بنترست', 'بينتر', 'pinterest', 'pin'], '.بينترست <رابط>'),
-  platformCommand('youtube', 'يوتيوب', ['يتيوب', 'yt', 'youtube'], '.يوتيوب <رابط>')
+  platformCommand('youtube', 'يوتيوب', ['يتيوب', 'yt', 'youtube'], '.يوتيوب <رابط>'),
+  platformCommand('facebook', 'فيس', ['فيسبوك', 'فيس_بوك', 'facebook', 'fb'], '.فيس <رابط>')
 ];
