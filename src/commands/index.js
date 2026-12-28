@@ -23,8 +23,8 @@
  * ملاحظة 1.10.25: عضويات إضافية — .دقه (تحدي السرعة) و.هات (اقتباس عشوائي)
  *               في src/plugins/member-plus.js.
  * ملاحظة 1.10.26: أوامر YukiBot-MD في src/plugins/yuki-11026.js،
- *               وتفاعل تلقائي على رسالة الأمر (⏳ ثم ✅ أو ❌) مع إمكانية
- *               تخصيص الإيموجي لكل أمر عبر خاصية reactions.
+ *               وتفاعل تلقائي على رسالة الأمر (⏳ ثم ✅ أو ❌) قابل للتخصيص
+ *               لكل أمر عبر خاصية reactions.
  */
 
 import { normalizeArabic } from '../lib/text.js';
@@ -68,9 +68,20 @@ import { yuki11026Commands } from '../plugins/yuki-11026.js';
 export const DEFAULT_REACTIONS = Object.freeze({ running: '⏳', success: '✅', error: '❌' });
 
 /**
+ * هل يمكن التفاعل الآن؟ يحتاج جلسة واتساب حقيقية (سوكت فيه مستخدم) ورسالة لها مفتاح،
+ * حتى لا يُرسل تفاعل في اختبارات أو في سياقات بلا اتصال.
+ */
+function canReact(ctx) {
+  const sock = ctx?.sock;
+  const key = ctx?.key || ctx?.msg?.key;
+  if (!key?.id || !sock || typeof sock.sendMessage !== 'function') return false;
+  return Boolean(sock.user?.id) && typeof sock.sendPresenceUpdate === 'function';
+}
+
+/**
  * 1.10.26: يضيف تفاعلًا تلقائيًا على رسالة الأمر:
  *   reactions: { running, success, error } لتخصيص أي منها، أو reactions: false لإيقافه لأمر واحد.
- * التفاعل يظهر تحت الرسالة نفسها (react على مفتاح رسالة الأمر).
+ * التفاعل يظهر تحت رسالة الأمر نفسها (react على مفتاح الرسالة).
  */
 export function withCommandReactions(cmd) {
   if (!cmd || typeof cmd.run !== 'function' || cmd.reactions === false) return cmd;
@@ -81,26 +92,24 @@ export function withCommandReactions(cmd) {
   return {
     ...cmd,
     async run(ctx) {
+      if (!canReact(ctx)) return cmd.run(ctx);
       const react = async (emoji) => {
         if (!emoji) return;
         try {
-          const key = ctx?.key || ctx?.msg?.key;
-          if (!key || typeof ctx?.sock?.sendMessage !== 'function') return;
+          const key = ctx.key || ctx.msg?.key;
           await ctx.sock.sendMessage(ctx.jid, { react: { text: emoji, key } });
         } catch {
-          // التفاعل تجميلي — أي فشل يُتجاهل
+          // التفاعل تجميلي — أي فشل يُتجاهل ولا يوقف الأمر
         }
       };
       await react(running);
-      let failed = false;
       try {
-        return await cmd.run(ctx);
+        const out = await cmd.run(ctx);
+        await react(success);
+        return out;
       } catch (err) {
-        failed = true;
         await react(error);
         throw err;
-      } finally {
-        if (!failed) await react(success);
       }
     }
   };
