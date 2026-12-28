@@ -4,6 +4,7 @@
  * في .معلومات_المجموعه، مع ذاكرة مؤقتة وعدم كسر الفشل،
  * وتشغيل npm install تلقائيًا في .تحديث، ورسالة .ملصق التي تذكر npm install.
  * 1.10.23: .منشن و.مخفي يستخدمان p.id (LID) بلا تحويل كما في GataBot/LoliBot.
+ * 1.11.4: .تحديث يسحب الكود فعليًا (git pull) قبل npm install وإعادة التشغيل.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +12,10 @@ import { buildRegistry } from '../src/commands/index.js';
 import { tagAllCommand, groupMentionTargets } from '../src/plugins/tagall.js';
 import { groupInfoCommand } from '../src/plugins/groupinfo.js';
 import { hideTagCommand } from '../src/plugins/hidetag.js';
-import { updateCommand, runNpmInstall } from '../src/plugins/update.js';
+import { updateCommand, runGitPull, describePull, runNpmInstall } from '../src/plugins/update.js';
+import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { stickerCommands } from '../src/plugins/stickers.js';
 import {
   normalizePnJid,
@@ -292,8 +296,8 @@ test('groupMentionTargets يمنع التكرار ويرجع مشاركًا وا
   assert.equal(list[0].jid, '555@lid');
 });
 
-test('.تحديث يشغّل npm install تلقائيًا قبل جدولة إعادة التشغيل', async () => {
-  let installCalled = 0;
+test('.تحديث يسحب الكود ثم يشغّل npm install قبل جدولة إعادة التشغيل', async () => {
+  const events = [];
   let scheduled = false;
   const { ctx, panels } = makeCtx({
     metadata: null,
@@ -308,20 +312,26 @@ test('.تحديث يشغّل npm install تلقائيًا قبل جدولة إع
           }
         ]
       }),
+      gitPull: async () => {
+        events.push('git');
+        return { ok: true, changed: true, upToDate: false, summary: '1 file changed, 1 insertion(+)' };
+      },
       installDeps: async () => {
-        installCalled += 1;
+        events.push('npm');
         return { ok: true, status: 0, error: '' };
       },
       scheduleRestart: () => {
+        events.push('restart');
         scheduled = true;
       }
     }
   });
   await updateCommand.run(ctx);
-  assert.equal(installCalled, 1, 'npm install اتشغّل قبل إعادة التشغيل');
+  assert.deepEqual(events, ['git', 'npm', 'restart'], 'git pull ثم npm install ثم إعادة التشغيل');
   assert.equal(scheduled, true);
   assert.equal(panels.length, 1);
   const text = panels[0].lines.join('\n');
+  assert.ok(text.includes('git pull') || text.includes('تم سحب آخر كود من GitHub'));
   assert.ok(text.includes('npm install'));
   assert.ok(text.includes('1.10.16'));
 });
@@ -335,6 +345,7 @@ test('.تحديث يخبر بتعذّر تثبيت الحزم ويستمر بإ�
         ok: true,
         json: async () => [{ sha: 'abc1234', commit: { message: 'x' } }]
       }),
+      gitPull: async () => ({ ok: true, changed: false, upToDate: true }),
       installDeps: async () => ({ ok: false, status: 1, error: 'network' }),
       scheduleRestart: () => {
         scheduled = true;
@@ -344,6 +355,85 @@ test('.تحديث يخبر بتعذّر تثبيت الحزم ويستمر بإ�
   await updateCommand.run(ctx);
   assert.ok(panels[0].lines.join('\n').includes('npm install يدويًا'));
   assert.equal(scheduled, true);
+});
+
+test('.تحديث يقول إن المجلد مو مستودع Git وما يرمي خطأ', async () => {
+  const { ctx, panels } = makeCtx({
+    metadata: null,
+    extra: {
+      fetch: async () => ({ ok: true, json: async () => [{ sha: 'abc1234', commit: { message: 'x' } }] }),
+      gitPull: async () => ({ ok: false, reason: 'not_git', error: 'مجلد البوت ليس مستودع Git' }),
+      installDeps: async () => ({ ok: true, status: 0, error: '' }),
+      scheduleRestart: () => {}
+    }
+  });
+  await updateCommand.run(ctx);
+  const text = panels[0].lines.join('\n');
+  assert.ok(text.includes('مو نسخة Git'));
+  assert.ok(text.includes('npm install'));
+});
+
+test('runGitPull يسحب من origin main ويرجع changed/upToDate حسب المخرجات', async () => {
+  const calls = [];
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'dazai-git-'));
+  mkdirSync(path.join(dir, '.git'));
+  try {
+    const exec = async (cmd, args, opts) => {
+      calls.push({ cmd, args, opts });
+      return { stdout: 'Updating abc..def\nFast-forward\n src/a.js | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)', stderr: '' };
+    };
+    const pulled = await runGitPull(dir, { exec });
+    assert.equal(pulled.ok, true);
+    assert.equal(pulled.changed, true);
+    assert.equal(calls[0].cmd, 'git');
+    assert.deepEqual(calls[0].args, ['pull', '--ff-only', 'origin', 'main']);
+    assert.equal(calls[0].opts.cwd, dir);
+    assert.ok(pulled.summary.includes('1 file changed'));
+
+    const up = await runGitPull(dir, { exec: async () => ({ stdout: 'Already up to date.', stderr: '' }) });
+    assert.equal(up.ok, true);
+    assert.equal(up.changed, false);
+    assert.equal(up.upToDate, true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('runGitPull يتعامل مع غير مستودع Git وغياب git وفشل السحب', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'dazai-nogit-'));
+  try {
+    const notGit = await runGitPull(dir, { exec: async () => { throw new Error('should not be called'); } });
+    assert.equal(notGit.ok, false);
+    assert.equal(notGit.reason, 'not_git');
+    assert.ok(describePull(notGit).includes('مو نسخة Git'));
+
+    const withGit = { checkGitDir: () => true };
+    const noGit = await runGitPull('/tmp/x', {
+      ...withGit,
+      exec: async () => {
+        const err = new Error('spawn git ENOENT');
+        err.code = 'ENOENT';
+        throw err;
+      }
+    });
+    assert.equal(noGit.ok, false);
+    assert.equal(noGit.reason, 'no_git');
+    assert.ok(describePull(noGit).includes('git مو مثبّت'));
+
+    const failed = await runGitPull('/tmp/x', {
+      ...withGit,
+      exec: async () => {
+        const err = new Error('pull failed');
+        err.stderr = 'error: Your local changes would be overwritten by merge';
+        throw err;
+      }
+    });
+    assert.equal(failed.ok, false);
+    assert.equal(failed.reason, 'pull_failed');
+    assert.ok(describePull(failed).includes('تعذّر سحب الكود'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('runNpmInstall يشغّل npm install ويرجع ok حسب رمز الخروج', () => {
