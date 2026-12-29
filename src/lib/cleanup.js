@@ -22,7 +22,7 @@ export const AUTO_CLEAN_INTERVAL_MS = 6 * 60 * 60 * 1000;
 /** مجلدات مؤقتة داخل الجلسة تُحذف محتوياتها (كلها يدويًا، والأقدم من المدة في التلقائي) */
 export const TEMP_DIRS = Object.freeze(['session/tmp']);
 
-/** مجلدات ذاكرة مؤقتة داخل الجلسة تُحذف منها الملفات اللأقدم من المدة فقط */
+/** مجلدات ذاكرة مؤقتة داخل الجلسة تُحذف منها الملفات الأقدم من المدة فقط */
 export const CACHE_DIRS = Object.freeze([
   'session/menu-image',
   'session/cache',
@@ -32,7 +32,7 @@ export const CACHE_DIRS = Object.freeze([
   'session/viewonce'
 ]);
 
-/** أسماا محمية لا تُحذف أبدًا */
+/** أسماء محمية لا تُحذف أبدًا */
 const PROTECTED_BASENAMES = Object.freeze([
   'baileys.db',
   'baileys.db-wal',
@@ -41,7 +41,7 @@ const PROTECTED_BASENAMES = Object.freeze([
   'creds.json'
 ]);
 
-/** مؤفات متناثرة في جذر session (وليست داخل مجلداتها المعروفة) */
+/** ملفات مؤقتة متناثرة في جذر session (وليست داخل مجلداتها المعروفة) */
 const STRAY_SESSION_TEMP = /(\.tmp$|\.tmp-|\.part$|\.crdownload$|^tmp[-_.])/i;
 
 /** يحوّل مسارًا إلى مسار نسبي بفواصل / بالنسبة لجذر المشروع */
