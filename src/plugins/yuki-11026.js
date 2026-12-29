@@ -1235,6 +1235,113 @@ async function playYtMusicQuality(ctx, videoId, index) {
 }
 
 // ---------- كتب: nezuko book-search + book-download (PDF/EPUB/TXT) ----------
+// 1.12.3: بديل Open Library ثم Internet Archive عند فشل/فراغ بحث nezuko (1)
+const OPENLIBRARY_SEARCH = 'https://openlibrary.org/search.json';
+const ARCHIVE_SEARCH = 'https://archive.org/advancedsearch.php';
+const ARCHIVE_FILES_API = 'https://archive.org/metadata';
+
+/** معرّف كتاب Internet Archive داخل أزرار البوت: ia-<base64url> (آمن ضمن [\w-]) */
+export function encodeArchiveId(identifier) {
+  const id = String(identifier || '').trim();
+  if (!id) return '';
+  return `ia-${Buffer.from(id, 'utf8').toString('base64url')}`;
+}
+
+export function decodeArchiveId(id) {
+  const s = String(id || '');
+  if (!s.startsWith('ia-')) return '';
+  try {
+    const out = Buffer.from(s.slice(3), 'base64url').toString('utf8');
+    return /^[\w.-]+$/.test(out) ? out : '';
+  } catch {
+    return '';
+  }
+}
+
+/** يحوّل رد Open Library search.json إلى كتب البوت — فقط ما له نسخة على archive.org */
+export function parseOpenLibraryBooks(payload) {
+  const docs = Array.isArray(payload?.docs) ? payload.docs : [];
+  const out = [];
+  for (const d of docs) {
+    if (!d || !d.title) continue;
+    const ia = Array.isArray(d.ia) ? d.ia.find((x) => typeof x === 'string' && x) : '';
+    if (!ia) continue;
+    if (d.public_scan_b === false && d.ebook_access && d.ebook_access !== 'public') continue;
+    const authors = Array.isArray(d.author_name) ? d.author_name.slice(0, 2).join('، ') : '';
+    out.push({
+      id: encodeArchiveId(ia),
+      title: String(d.title),
+      author: authors,
+      first_publish_year: d.first_publish_year || '',
+      source: 'openlibrary'
+    });
+  }
+  return out.slice(0, 8);
+}
+
+export async function searchOpenLibrary(query, fetchImpl = fetch) {
+  const qs = new URLSearchParams({
+    q: String(query || '').trim(),
+    limit: '10',
+    fields: 'key,title,author_name,first_publish_year,ia,ebook_access,public_scan_b'
+  });
+  const res = await getJson(`${OPENLIBRARY_SEARCH}?${qs.toString()}`, fetchImpl, 20000);
+  if (!res.ok) return [];
+  return parseOpenLibraryBooks(res.data);
+}
+
+/** يحوّل رد Internet Archive advancedsearch إلى كتب البوت (يتجاهل الكتب المقيّدة) */
+export function parseArchiveBooks(payload) {
+  const docs = Array.isArray(payload?.response?.docs) ? payload.response.docs : [];
+  const out = [];
+  for (const d of docs) {
+    const identifier = String(d?.identifier || '').trim();
+    if (!identifier) continue;
+    const restricted = d['access-restricted-item'];
+    if (restricted === true || String(restricted).toLowerCase() === 'true') continue;
+    const creator = Array.isArray(d.creator) ? d.creator.find(Boolean) : d.creator;
+    out.push({
+      id: encodeArchiveId(identifier),
+      title: String(d.title || identifier),
+      author: creator ? String(creator) : '',
+      first_publish_year: d.year || '',
+      downloads: Number(d.downloads) || 0,
+      source: 'archive'
+    });
+  }
+  return out.slice(0, 8);
+}
+
+export async function searchArchiveBooks(query, fetchImpl = fetch) {
+  const qs = new URLSearchParams();
+  qs.set('q', `${String(query || '').trim()} AND mediatype:texts`);
+  for (const f of ['identifier', 'title', 'creator', 'year', 'downloads', 'access-restricted-item']) qs.append('fl[]', f);
+  qs.append('sort[]', 'downloads desc');
+  qs.set('rows', '10');
+  qs.set('page', '1');
+  qs.set('output', 'json');
+  const res = await getJson(`${ARCHIVE_SEARCH}?${qs.toString()}`, fetchImpl, 20000);
+  if (!res.ok) return [];
+  return parseArchiveBooks(res.data);
+}
+
+/** رابط ملف الكتاب من archive.org لأحد المعرّفات (epub/pdf/txt) أو '' إن لم تتوفر الصيغة */
+export async function archiveBookFileUrl(identifier, format, fetchImpl = fetch) {
+  const id = String(identifier || '').trim();
+  if (!id) return '';
+  const res = await getJson(`${ARCHIVE_FILES_API}/${encodeURIComponent(id)}/files`, fetchImpl, 20000);
+  const files = Array.isArray(res.data?.result) ? res.data.result : [];
+  if (!files.length) return '';
+  const byFormat = (name) => files.find((f) => String(f.format || '').toLowerCase() === name && f.name);
+  let file = null;
+  if (format === 'epub') file = byFormat('epub');
+  else if (format === 'pdf') file = byFormat('text pdf') || files.find((f) => /\.pdf$/i.test(f.name || ''));
+  else if (format === 'txt') file = byFormat('djvu txt') || files.find((f) => /_djvu\.txt$/i.test(f.name || ''));
+  else if (format === 'html') file = byFormat('text html');
+  else if (format === 'cover') file = files.find((f) => f.name === '__ia_thumb.jpg') || byFormat('item tile');
+  if (!file?.name) return '';
+  return `https://archive.org/download/${encodeURIComponent(id)}/${encodeURIComponent(file.name)}`;
+}
 const BOOK_CACHE = new Map();
 const BOOK_CACHE_TTL = 30 * 60 * 1000;
 function rememberBook(book) {
@@ -1289,10 +1396,15 @@ async function showBookCard(ctx, bookOrId) {
   return ctx.reply(frame(title, [...lines, ...buttons.map((b) => `⬇️ ${b.text}`)]));
 }
 
-async function searchBooks(ctx, query) {
-  const res = await getJson(`${NEZUKO_BOOK_SEARCH}?q=${encodeURIComponent(query)}&limit=8`, ctx.fetchImpl || fetch, 30000);
-  const results = res.ok && Array.isArray(res.data?.results) ? res.data.results.filter((r) => r?.id) : [];
+export async function searchBooks(ctx, query) {
+  const fetchImpl = ctx.fetchImpl || fetch;
+  const res = await getJson(`${NEZUKO_BOOK_SEARCH}?q=${encodeURIComponent(query)}&limit=8`, fetchImpl, 30000);
+  let results = res.ok && Array.isArray(res.data?.results) ? res.data.results.filter((r) => r?.id) : [];
+  // 1.12.3: بحث nezuko يفشل مع الاستعلامات العربية → Open Library ثم Internet Archive
+  if (!results.length) results = await searchOpenLibrary(query, fetchImpl).catch(() => []);
+  if (!results.length) results = await searchArchiveBooks(query, fetchImpl).catch(() => []);
   if (!results.length) return ctx.reply(errFrame('ما لقيت كتابًا بهذا الاسم. جرّب اسمًا أو مؤلفًا آخر.', 'كتاب'));
+  results.forEach((r) => rememberBook(r));
   if (results.length === 1) return showBookCard(ctx, results[0]);
   const rows = results.slice(0, 10).map((r) => ({
     id: `book:pick:${r.id}`,
@@ -1324,11 +1436,20 @@ const BOOK_FORMATS = {
   cover: { mimetype: 'image/jpeg', ext: 'jpg', label: 'غلاف' }
 };
 
-async function downloadBookFormat(ctx, id, format) {
+export async function downloadBookFormat(ctx, id, format) {
   const spec = BOOK_FORMATS[format];
   if (!spec) return ctx.reply('الصيغة غير مدعومة. الصيغ: epub، pdf، txt.');
+  const fetchImpl = ctx.fetchImpl || fetch;
   const book = recallBook(id);
-  const url = `${NEZUKO_BOOK_API}?id=${encodeURIComponent(id)}&format=${format}`;
+  const archiveId = decodeArchiveId(id);
+  let url = '';
+  if (archiveId) {
+    // 1.12.3: كتب Open Library / Internet Archive — الرابط يُبنى من قائمة ملفات الكتاب
+    url = await archiveBookFileUrl(archiveId, format, fetchImpl).catch(() => '');
+    if (!url) return ctx.reply(errFrame(`صيغة ${spec.label} غير متاحة لهذا الكتاب — جرّب صيغة ثانية.`, 'كتاب'));
+  } else {
+    url = `${NEZUKO_BOOK_API}?id=${encodeURIComponent(id)}&format=${format}`;
+  }
   const caption = `📚 ${book?.title ? `${truncate(book.title, 60)} — ` : ''}${spec.label}`;
   let ok = false;
   if (format === 'cover') {

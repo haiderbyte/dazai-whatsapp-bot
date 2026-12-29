@@ -378,6 +378,20 @@ export const dazaiApiCommands = [
     description: 'صورة قطة عشوائية',
     usage: '.قطه',
     async run(ctx) {
+      // 1.12.1: مصدر nezuko /api/fun/cat-image أولًا (بطلب المالك 29 ديسمبر) — يرجّع الصورة نفسها لا JSON
+      const NEZUKO_CAT_API = 'https://api.nezuko-wa.web.id/api/fun/cat-image';
+      try {
+        if (ctx.outbound?.send) {
+          await ctx.outbound.send(
+            ctx.jid,
+            { image: { url: NEZUKO_CAT_API }, caption: '🐱 قطة' },
+            ctx.msg ? { quoted: ctx.msg } : {}
+          );
+          return null;
+        }
+      } catch {
+        /* نجرب مصدر Dazai API */
+      }
       return runImageEndpoint(
         ctx,
         '/api/cat',

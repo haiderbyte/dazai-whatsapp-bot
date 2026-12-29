@@ -189,3 +189,12 @@ npm run lint  # فحص الصياغة
 - .ذكاء: أزرار الرد صارت بأيقونات: 🚀 اختصار، 🌐 ترجم، 🔊 اسمعها، ✨ سؤال جديد.
 - .اسمعها (TTS): صار النص يتحول عبر txt-to-voice من nezuko أولًا ثم Google TTS احتياطيًا.
 - توحيد أزرار البوت: إيموجي وصيغة موحّدة على كل الأزرار الثانوية والقوائم.
+
+---
+
+## تحديث 1.12.3 — `.كتاب` و`.قطه`
+
+- `.كتاب`: لو فشل بحث nezuko (`book-search`) أو ما رجّع نتائج — وهذا يصير مع الاستعلامات العربية — يبحث الأمر تلقائيًا في **Open Library** (`openlibrary.org/search.json`)، وإن ما لقى يبحث في **Internet Archive** (`archive.org/advancedsearch.php` مع `mediatype:texts` واستبعاد الكتب المقيّدة).
+- تحميل الكتب من أرشيف الإنترنت يُبنى من قائمة ملفات الكتاب (`archive.org/metadata/<id>/files`): EPUB / PDF / TXT، ولو الصيغة غير متوفرة يرد البوت بذلك. الأزرار كما هي: اختيار الكتاب ثم صيغة التحميل.
+- `.قطه`: الصورة تُجلب أولًا من مصدر nezuko `/api/fun/cat-image` (يرجّع الصورة نفسها لا JSON)، ومع أي فشل يرجع الأمر إلى Dazai API `/api/cat`.
+- المصادر: Open Library Search API (openlibrary.org/dev/docs/api/search) و Internet Archive Advanced Search (archive.org/developers).
