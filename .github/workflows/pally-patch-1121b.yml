@@ -1,0 +1,119 @@
+name: pally-patch-1121b
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/pally-patch-1121b.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply buttons emoji and docs
+        run: |
+          python3 - <<'PY'
+          import os, re
+
+          BTN = re.compile(r"\{ id: '([^']+)', text: '([^']+)' \}")
+          AR = re.compile(r"^[A-Za-z0-9\u0600-\u06FF\s]")
+
+          def emoji_for(bid):
+              if bid == 'ai:summarize': return '🚀'
+              if bid == 'ai:translate': return '🌐'
+              if bid == 'ai:voice': return '🔊'
+              if bid == 'ai:again': return '✨'
+              if bid.startswith('film'): return '🎬'
+              if bid.startswith('pin'): return '📌'
+              if bid.startswith('app'): return '📲'
+              if bid.startswith('music'): return '🎵'
+              if bid.startswith('book'): return '📚'
+              if bid.startswith('cmd:'): return '📋'
+              if bid.startswith('ai:'): return '🤖'
+              if 'menu' in bid: return '🏠'
+              return '⚡'
+
+          changed = []
+          for root, dirs, files in os.walk('src'):
+              for fn in files:
+                  if not fn.endswith('.js'):
+                      continue
+                  p = os.path.join(root, fn)
+                  s = open(p, encoding='utf-8').read()
+                  orig = s
+
+                  def sub(m):
+                      bid, label = m.group(1), m.group(2)
+                      if label == 'اختصر':
+                          label = 'اختصار'
+                      if not label.startswith('🚀') and AR.match(label):
+                          label = emoji_for(bid) + ' ' + label
+                      return "{ id: '%s', text: '%s' }" % (bid, label)
+
+                  s = BTN.sub(sub, s)
+                  if s != orig:
+                      open(p, 'w', encoding='utf-8').write(s)
+                      changed.append(p)
+          print('buttons updated in', len(changed), 'files:', changed)
+
+          DOC = """
+
+          ## تحديث 1.12.1 — أوامر ومصادر جديدة
+
+          - .فيس: أضيف مصدر Facebook API جديد (nezuko) يُستخدم أولًا قبل المصادر القديمة.
+          - .انستا: أضيف مصدر instagram-dl (nezuko) للصور والفيديو والريلز.
+          - .بين (الاسم الجديد لـ .بينترست): مصدر pinterest-downloader مع قائمة اختيار للنتائج.
+          - .سناب: أمر جديد لتحميل فيديوهات سناب شات (snapchat).
+          - .فيلم: بحث وتحميل الأفلام بجودات 1080p/720p/480p وأزرار جودة وبطاقة عربية.
+          - .حمل: أمر مستقل لتحميل كل الوسائط من أي رابط (all-download-media-v3)، وصار احتياطيًا داخل .تحميل.
+          - .تطبيق (أو .apk): بحث وتحميل التطبيقات (app-search + app-download).
+          - .اغنيه (أو .يوتيوب_اغاني): تحميل أغاني يوتيوب بصيغة MP3 بأزرار جودة (youtube-music-download).
+          - .كتاب: بحث بالاسم ثم اختيار الكتاب وصيغته epub/pdf/txt (book-search + book-download).
+          - .تيك: أضيف مصدر tiktok-api (HD/SD).
+          - .كلب: صار يستخدم dog-image من nezuko أولًا.
+          - .تحسين: أمر جديد لرفع جودة الصورة ×2 أو ×4 (image-upscale).
+          - .ذكاء: أزرار الرد صارت بأيقونات: 🚀 اختصار، 🌐 ترجم، 🔊 اسمعها، ✨ سؤال جديد.
+          - .اسمعها (TTS): صار النص يتحول عبر txt-to-voice من nezuko أولًا ثم Google TTS احتياطيًا.
+          - توحيد أزرار البوت: إيموجي وصيغة موحّدة على كل الأزرار الثانوية والقوائم.
+          """
+          for doc in ['README.md', 'COMMANDS.ar.md', 'كل-الأوامر.md']:
+              if not os.path.exists(doc):
+                  print('missing', doc)
+                  continue
+              s = open(doc, encoding='utf-8').read()
+              if '1.12.1' in s:
+                  print('doc already has 1.12.1:', doc)
+                  continue
+              open(doc, 'a', encoding='utf-8').write(DOC)
+              print('appended', doc)
+
+          wn = 'src/plugins/whatsnew.js'
+          s = open(wn, encoding='utf-8').read()
+          if '1.12.1' not in s:
+              anchor = '    const lines = [\n'
+              if anchor not in s:
+                  print('whatsnew anchor missing')
+              else:
+                  lines = [
+                      '1.12.1: .فيس .انستا .تيك .كلب — مصادر nezuko الجديدة أولًا',
+                      '1.12.1: .بين بدل .بينترست مع قائمة اختيار، و.سناب جديد لسناب شات',
+                      '1.12.1: .فيلم بحث وتحميل بجودات وأزرار، و.حمل لكل الوسائط',
+                      '1.12.1: .تطبيق (.apk) و.اغنيه MP3 بأزرار جودة و.كتاب epub/pdf/txt',
+                      '1.12.1: .تحسين لرفع جودة الصورة ×2/×4، و.اسمعها عبر txt-to-voice أولًا',
+                      '1.12.1: أزرار .ذكاء صارت 🚀 اختصار 🌐 ترجم 🔊 اسمعها ✨ سؤال جديد، وتوحيد إيموجي كل الأزرار'
+                  ]
+                  block = ''.join("      `${ORN.star} %s`,\n" % l for l in lines)
+                  s = s.replace(anchor, anchor + block, 1)
+                  open(wn, 'w', encoding='utf-8').write(s)
+                  print('whatsnew updated')
+          PY
+          git config user.name 'haiderbyte'
+          git config user.email 'knw986305@gmail.com'
+          git add -A
+          git commit -m '1.12.1: buttons emoji + docs for new commands' || echo 'nothing to commit'
+          git push origin HEAD:main
