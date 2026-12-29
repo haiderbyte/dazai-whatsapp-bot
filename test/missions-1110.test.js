@@ -125,7 +125,7 @@ test('1.11.0: تقدّم المهام اليومية والأسبوعية وإع
     const weekly = economy.getMissionBoard(GROUP, SENDER, 'weekly', day1);
     assert.equal(weekly.missions.find((m) => m.id === 'w_msgs300').progress, 5);
 
-    // Ø§ÙÙÙÙØªØ§ÙÙ: Ø§ÙÙÙÙ ÙÙØµÙÙØ± ÙØ§ÙØ£Ø³Ø¨ÙØ¹Ù ÙÙÙ
+    // اليوم التالي: اليومي يُصفَر والأسبوعي يكمل
     const day2 = day1 + 24 * 3600 * 1000;
     economy.addMissionProgress(GROUP, SENDER, 'messages', 2, day2);
     board = economy.getMissionBoard(GROUP, SENDER, 'daily', day2);
@@ -133,7 +133,7 @@ test('1.11.0: تقدّم المهام اليومية والأسبوعية وإع
     const weekly2 = economy.getMissionBoard(GROUP, SENDER, 'weekly', day2);
     assert.equal(weekly2.missions.find((m) => m.id === 'w_msgs300').progress, 7);
 
-    // Ø¨Ø¯Ø§ÙØ© Ø£Ø³Ø¨ÙØ¹ Ø¬Ø¯ÙØ¯ (Ø§ÙØ§Ø«ÙÙÙ Ø§ÙØªØ§ÙÙ): Ø§ÙØ£Ø³Ø¨ÙØ¹Ù ÙÙØµÙÙØ±
+    // بداية أسبوع جديد (الاثنين التالي): الأسبوعي يُصفَر
     const nextWeek = day2 + 7 * 24 * 3600 * 1000;
     const weekly3 = economy.getMissionBoard(GROUP, SENDER, 'weekly', nextWeek);
     assert.equal(weekly3.missions.find((m) => m.id === 'w_msgs300').progress, 0);
@@ -144,7 +144,8 @@ test('1.11.0: تقدّم المهام اليومية والأسبوعية وإع
   }
 });
 
-test('1.11.0: Ø§Ø³ØªÙØ§ÙÙÙÙØ§Ù ÙØ§ÙÙÙØ§ÙØ¢Øª ÙÙØ§ÙØ£Ø© Ø¥ÙÙ Ø§ÙÙÙÙ  const { dir, economy } = tmpStore();
+test('1.11.0: استلام المهام والمكافآت ومكافأة إكمال اليوم', () => {
+  const { dir, economy } = tmpStore();
   try {
     const now = Date.UTC(2026, 11, 28, 9, 0, 0);
     const early = economy.claimMission(GROUP, SENDER, 'd_msgs20', now);
@@ -155,7 +156,7 @@ test('1.11.0: Ø§Ø³ØªÙØ§ÙÙÙÙØ§Ù ÙØ§ÙÙÙØ§Ù�
     const claim = economy.claimMission(GROUP, SENDER, 'd_msgs20', now);
     assert.equal(claim.ok, true);
     assert.equal(claim.baseReward, 30);
-    assert.ok(claim.streakBonus > 0, 'ÙÙØ§ÙØ£Ø© Ø§ÙØ³ØªØ±ÙÙ ØªÙØ¶Ø§Ù ÙÙÙÙØ§ÙÙÙÙÙØ©');
+    assert.ok(claim.streakBonus > 0, 'مكافأة الستريك تُضاف للمهام اليومية');
     assert.equal(claim.points, claim.gained);
     assert.equal(economy.claimMission(GROUP, SENDER, 'd_msgs20', now).reason, 'already');
 
@@ -168,7 +169,7 @@ test('1.11.0: Ø§Ø³ØªÙØ§ÙÙÙÙØ§Ù ÙØ§ÙÙÙØ§Ù�
     const all = economy.claimAllMissions(GROUP, SENDER, 'daily', now);
     assert.equal(all.ok, true);
     assert.equal(all.count, DAILY_MISSIONS.length - 1);
-    assert.ok(all.completionBonus > 0, 'ÙÙØ§ÙØ£Ø© Ø¥ÙÙ Ø§ÙÙÙØ§Ù§ÙÙÙÙÙØ© ÙØ¬ÙØ¯Ø©');
+    assert.ok(all.completionBonus > 0, 'مكافأة إكمال المهام اليومية موجودة');
     const board = economy.getMissionBoard(GROUP, SENDER, 'daily', now);
     assert.equal(board.allClaimed, true);
   } finally {
@@ -285,34 +286,35 @@ test('1.11.0: أوامر المهام والمتجر مسجلة وتعمل', asy
     const buyCmd = reg.findById('buy');
     await buyCmd.run({ ...ctx, rest: 'p_title_vip' });
     let u = economy.getUser(GROUP, SENDER);
-    assert.equal(u.title, 'VIP ðŸ‘');
+    assert.equal(u.title, 'VIP 👑');
     assert.ok(u.points < 1000);
     assert.equal(u.owned.p_title_vip, 1);
     assert.equal(economy.getMissionBoard(GROUP, SENDER, 'daily', now).missions.find((m) => m.id === 'd_buy1').claimed, false);
 
-    // ÙÙØ§Ø· ØºÙØ± ÙØ§ÙÙØ©: ÙØ§ Ø®ØµÙ before = economy.getUser(GROUP, SENDER).points;
-    await buyCmd.run({ ...ctx, rest: 'ÙÙØ¨ Ø§ÙÙÙ' });
+    // نقاط غير كافية: لا خصم
+    const before = economy.getUser(GROUP, SENDER).points;
+    await buyCmd.run({ ...ctx, rest: 'لقب الملك' });
     assert.equal(economy.getUser(GROUP, SENDER).points, before);
-    assert.equal(economy.getUser(GROUP, SENDER).title, 'VIP ðŸ‘');
+    assert.equal(economy.getUser(GROUP, SENDER).title, 'VIP 👑');
 
-    // ÙÙØ¨ØµØµ: ØªØ°ÙØ±Ø© Ø«ÙÙÙØ¨ ÙØ¶Ø¨Ø· Ø§ÙÙØµ
+    // لقب مخصص: تذكرة ثم .لقب يضبط النص
     economy.setUser(GROUP, SENDER, { points: 5000 });
-    await buyCmd.run({ ...ctx, rest: 'ÙÙØ¨ ÙØµØµ' });
+    await buyCmd.run({ ...ctx, rest: 'لقب مخصص' });
     assert.equal(economy.getUser(GROUP, SENDER).titleTokens, 1);
     const titleCmd = reg.findById('setTitle');
-    await titleCmd.run({ ...ctx, rest: 'Ø£Ø³Ø·ÙØ±Ø© Ø§ÙØ­ÙØ´' });
-    assert.equal(economy.getUser(GROUP, SENDER).title, 'Ø£Ø³Ø·ÙØ±Ø© Ø§ÙØ­ÙØ´');
+    await titleCmd.run({ ...ctx, rest: 'أسطورة الحوش' });
+    assert.equal(economy.getUser(GROUP, SENDER).title, 'أسطورة الحوش');
     assert.equal(economy.getUser(GROUP, SENDER).titleTokens, 0);
 
-    // .ÙØªÙÙØ§ØªÙ ÙØ¹Ø±Ø¶ Ø§ÙÙÙØ¨ ÙØ§ÙØ£ØµÙØ§Ù
+    // .مقتنياتي يعرض اللقب والأصناف
     const itemsCmd = reg.findById('myItems');
     await itemsCmd.run(ctx);
     const itemsPanel = sent[sent.length - 1];
-    assert.ok(itemsPanel.lines.join('\n').includes('Ø£Ø³Ø·ÙØ±Ø© Ø§ÙØ­ÙØ´'));
+    assert.ok(itemsPanel.lines.join('\n').includes('أسطورة الحوش'));
 
-    // .Ø´Ø±Ø§Ø¡ ØµÙÙ Ù ÙØ± Ø§ÙØ¬ÙÙØ¯ Ø§ÙÙØ¯ÙÙÙÙ ÙÙØ£Ù§ÙÙØ¯ÙÙÙÙØ© â Ø°ÙØ¨)
+    // .شراء صنف من متجر الجولد القديم يمرّ للأمر القديم (قهوة → ذهب)
     economy.setUser(GROUP, SENDER, { gold: 500 });
-    await buyCmd.run({ ...ctx, rest: 'ÙÙÙØ©' });
+    await buyCmd.run({ ...ctx, rest: 'قهوة' });
     assert.equal(economy.countItem(GROUP, SENDER, 'coffee'), 1);
     assert.ok(economy.getUser(GROUP, SENDER).gold < 500);
   } finally {
@@ -320,7 +322,7 @@ test('1.11.0: أوامر المهام والمتجر مسجلة وتعمل', asy
   }
 });
 
-test('1.11.0: Ø´Ø±Ø§Ø¡ Ø§ÙØ£Ø¯ÙØ§Øª ÙØ·Ø¨ÙÙ Ø¢Ø«Ø§Ø±ÙØ§ Ø¹ÙÙ Ø¨ÙØ§ÙØ§Øª Ø§ÙØ¹Ø¶Ù', async () => {
+test('1.11.0: شراء الأدوات يطبّق آثارها على بيانات العضو', async () => {
   const { dir, economy } = tmpStore();
   try {
     const now = Date.UTC(2026, 11, 28, 9, 0, 0);
