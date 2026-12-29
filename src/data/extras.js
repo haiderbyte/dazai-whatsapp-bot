@@ -46,7 +46,7 @@ export class ExtraStore {
     return this.store.data.absent[key] || null;
   }
 
-  /** يبء�刭 أول غائب مطابق ضمن قائمة معرّفات (إشارات/اقتباس) */
+  /** يبحث عن أول غائب مطابق ضمن قائمة معرّفات (إشارات/اقتباس) */
   findAbsent(ids = []) {
     for (const id of ids || []) {
       const key = extraUserKey(id);
