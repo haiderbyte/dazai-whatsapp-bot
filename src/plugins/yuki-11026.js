@@ -15,7 +15,7 @@
  *  - أوامر المالك: .تنفيذ_كود (owner/exec.js) و.امر_نظام (owner/exec2.js)
  */
 import { errFrame, frame, DIVIDER, ORN } from '../lib/frames.js';
-import { parseNezukoPinterest } from './downloads.js';
+import { parseNezukoPinterest, fetchInstagram, resolveInstagramLink } from './downloads.js';
 import { normalizeArabic, truncate } from '../lib/text.js';
 import { reactToCommand } from './stickers.js';
 import { promises as fsp } from 'node:fs';
@@ -75,7 +75,7 @@ function timeoutSignal(ms = 20000) {
   return undefined;
 }
 
-async function getJson(url, fetchImpl = fetch, ms = 30000, headers = {}) {
+async function getJson(url, fetchImpl = fetch, ms = 15000, headers = {}) {
   try {
     const res = await fetchImpl(url, { headers: { accept: 'application/json', 'user-agent': UA, ...headers }, signal: timeoutSignal(ms) });
     if (!res?.ok) return { ok: false, data: null };
@@ -85,9 +85,10 @@ async function getJson(url, fetchImpl = fetch, ms = 30000, headers = {}) {
   }
 }
 
-async function typing(ctx) {
+function typing(ctx) {
   try {
-    if (ctx.outbound?.typing) await ctx.outbound.typing(ctx.jid);
+    const p = ctx.outbound?.typing?.(ctx.jid);
+    if (p && typeof p.catch === 'function') p.catch(() => {});
   } catch {}
 }
 
@@ -110,6 +111,20 @@ async function react(ctx, emoji) {
 function pickLink(text) {
   const m = String(text || '').match(/https?:\/\/\S+/i);
   return m ? m[0].replace(/[.,;:!?)]+$/g, '') : '';
+}
+
+/** نص الرسالة المردود عليها (لاستخراج الرابط عند الرد بـ .تحميل على رسالة فيها رابط) */
+function quotedText(ctx) {
+  const q = ctx?.quoted;
+  if (!q || typeof q !== 'object') return '';
+  return String(
+    q.conversation ||
+      q.extendedTextMessage?.text ||
+      q.imageMessage?.caption ||
+      q.videoMessage?.caption ||
+      q.documentMessage?.caption ||
+      ''
+  );
 }
 
 // ---------- تويتر/ميديا فاير/درايف (منقولة من yuki.js: twitter.js / mediafire.js / gdrive.js) ----------
@@ -723,26 +738,27 @@ async function downloadTiktok(ctx, link) {
 
 async function downloadInstagram(ctx, link) {
   const fetchImpl = ctx.fetchImpl || fetch;
-  const apis = [
-    { url: `${YUKI_API}/dl/instagram?url=${encodeURIComponent(link)}&key=${encodeURIComponent(YUKI_KEY)}`, pick: (r) => (r?.status && r?.data?.[0]?.url ? { url: r.data[0].url, type: 'video' } : null) },
-    { url: `https://api.ootaizumi.web.id/downloader/instagram/v1?url=${encodeURIComponent(link)}`, pick: (r) => (r?.status && r?.result?.media?.[0]?.url ? { url: r.result.media[0].url, type: r.result.media[0].isVideo ? 'video' : 'image', author: r.result.metadata?.author || null } : null) },
-    { url: `https://api.delirius.online/download/instagram?url=${encodeURIComponent(link)}`, pick: (r) => (r?.status && r?.data?.[0]?.url ? { url: r.data[0].url, type: r.data[0].type || (/\.mp4/i.test(r.data[0].url) ? 'video' : 'image') } : null) },
-    { url: `https://api.zenzxz.my.id/download/instagram?url=${encodeURIComponent(link)}`, pick: (r) => (r?.status && r?.result?.url ? { url: r.result.url, type: r.result.is_video ? 'video' : 'image', author: r.result.username || null } : null) }
-  ];
-  let found = null;
-  for (const api of apis) {
-    const r = await getJson(api.url, fetchImpl, 30000);
-    if (!r.ok) continue;
-    found = api.pick(r.data);
-    if (found?.url) break;
+  // 1.12.2: fetchInstagram يحوّل روابط /share/ المختصرة ويسأل المصادر بالتوازي مع كاش
+  let out = null;
+  try {
+    out = await fetchInstagram(link, { fetchImpl, timeoutMs: 12000 });
+  } catch {
+    out = null;
   }
-  if (!found?.url) return ctx.reply(errFrame('ما قدرت أطلع محتوى إنستغرام من هذا الرابط.', 'انستا'));
-  const caption = `📸 إنستغرام${found.author ? ` — ${truncate(found.author, 40)}` : ''}`;
-  const ok = found.type === 'video'
-    ? await send(ctx, { video: { url: found.url }, caption, mimetype: 'video/mp4' })
-    : await send(ctx, { image: { url: found.url }, caption });
-  if (!ok) return ctx.reply(frame('📸 إنستغرام', ['ما قدرت أرسل الوسائط مباشرة، هذا الرابط:', found.url]));
-  return null;
+  const images = Array.isArray(out?.images) ? out.images.filter(Boolean).slice(0, 10) : [];
+  if (!out || (!out.video && !images.length)) {
+    return ctx.reply(errFrame('ما قدرت أطلع محتوى إنستغرام من هذا الرابط. جرّب رابطًا آخر أو بعد شوي.', 'انستا'));
+  }
+  const caption = `📸 إنستغرام${out.title ? ` — ${truncate(out.title, 40)}` : ''}`;
+  if (out.video) {
+    if (await send(ctx, { video: { url: out.video }, caption, mimetype: 'video/mp4' })) return null;
+  }
+  for (const url of images) {
+    if (await send(ctx, { image: { url }, caption })) return null;
+  }
+  const fallbackUrl = out.video || images[0] || '';
+  if (fallbackUrl) return ctx.reply(frame('📸 إنستغرام', ['ما قدرت أرسل الوسائط مباشرة، هذا الرابط:', fallbackUrl]));
+  return ctx.reply(errFrame('ما قدرت أرسل وسائط إنستغرام. جرّب رابطًا آخر أو بعد شوي.', 'انستا'));
 }
 
 async function downloadMediafire(ctx, link) {
@@ -964,10 +980,27 @@ export function parseAllMediaV3(payload) {
   };
 }
 
+const ALL_MEDIA_CACHE = new Map();
+const ALL_MEDIA_CACHE_TTL = 5 * 60 * 1000;
+export function clearAllMediaCache() {
+  ALL_MEDIA_CACHE.clear();
+}
+
 export async function fetchAllMediaV3(link, fetchImpl = fetch) {
-  const res = await getJson(`${NEZUKO_ALL_API}?url=${encodeURIComponent(link)}`, fetchImpl, 45000);
+  const key = String(link || '');
+  const hit = ALL_MEDIA_CACHE.get(key);
+  if (hit && Date.now() - hit.at < ALL_MEDIA_CACHE_TTL) return hit.value;
+  const target = detectPlatform(key) === 'instagram'
+    ? await resolveInstagramLink(key, { fetchImpl, timeoutMs: 8000 }).catch(() => key)
+    : key;
+  const res = await getJson(`${NEZUKO_ALL_API}?url=${encodeURIComponent(target)}`, fetchImpl, 20000);
   if (!res.ok) return null;
-  return parseAllMediaV3(res.data);
+  const value = parseAllMediaV3(res.data);
+  if (value) {
+    ALL_MEDIA_CACHE.set(key, { at: Date.now(), value });
+    while (ALL_MEDIA_CACHE.size > 100) ALL_MEDIA_CACHE.delete(ALL_MEDIA_CACHE.keys().next().value);
+  }
+  return value;
 }
 
 /**
@@ -1637,13 +1670,16 @@ export const yuki11026Commands = [
     usage: '.تحميل <رابط> | .تحميل صوت <رابط يوتيوب>',
     async run(ctx) {
       const raw = String(ctx.rest || '').trim();
-      if (!raw) return ctx.reply('اكتب رابطًا بعد الأمر. مثال: .تحميل https://fb.watch/xxxx');
-      const link = pickLink(raw);
-      if (!link) return ctx.reply('اكتب رابطًا صحيحًا بعد الأمر. مثال: .تحميل https://vt.tiktok.com/xxxx');
+      // 1.12.2: يقبل الرابط في نص الأمر أو في رسالة مردود عليها
+      const link = pickLink(raw) || pickLink(quotedText(ctx));
+      if (!link) {
+        if (!raw) return ctx.reply('اكتب رابطًا بعد الأمر. مثال: .تحميل https://fb.watch/xxxx');
+        return ctx.reply('اكتب رابطًا صحيحًا بعد الأمر. مثال: .تحميل https://vt.tiktok.com/xxxx');
+      }
       const platform = detectPlatform(link);
       const first = normalizeArabic((raw.split(/\s+/).filter(Boolean)[0]) || '');
       const mode = ['صوت', 'اغنيه', 'اغنية', 'audio', 'mp3'].includes(first) ? 'audio' : 'video';
-      await typing(ctx);
+      typing(ctx);
       // منصّة غير مدرجة → مصدر nezuko العام (all-download-media-v3 يكتشف المنصة تلقائيًا)
       if (!platform) {
         if (await downloadAllMedia(ctx, link)) return null;

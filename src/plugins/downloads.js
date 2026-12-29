@@ -44,7 +44,7 @@ function isSocialPageLink(url) {
 }
 
 /** مهلة كل طلب خارجي */
-const TIMEOUT_MS = 15000;
+const TIMEOUT_MS = 12000;
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 
 /** يكتشف المنصّة من الرابط */
@@ -56,6 +56,142 @@ export function detectPlatform(url) {
   if (/(?:youtube\.com|youtu\.be)/.test(u)) return 'youtube';
   if (/(?:facebook\.com|fb\.watch|fb\.com)/.test(u)) return 'facebook';
   return null;
+}
+
+/** كاش قصير (5 دقائق) لروابط التحميل المتكررة — إعادة الرابط نفسه تكون فورية */
+const DOWNLOAD_CACHE_TTL = 5 * 60 * 1000;
+const downloadCache = new Map();
+function cacheGetDownload(key) {
+  const hit = downloadCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at > DOWNLOAD_CACHE_TTL) {
+    downloadCache.delete(key);
+    return null;
+  }
+  return hit.value;
+}
+function cacheSetDownload(key, value) {
+  downloadCache.set(key, { at: Date.now(), value });
+  while (downloadCache.size > 200) downloadCache.delete(downloadCache.keys().next().value);
+}
+export function clearDownloadCache() {
+  downloadCache.clear();
+}
+
+/** شورت كود منشور إنستغرام من الرابط (p/reel/reels/tv) أو null */
+export function instagramShortcode(link) {
+  const m = String(link || '').match(/instagram\.com\/(?:[^/?#]+\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]{5,})/i);
+  if (!m) return null;
+  const type = m[1].toLowerCase();
+  return { type: type === 'reels' ? 'reel' : type, code: m[2] };
+}
+
+/**
+ * روابط إنستغرام المختصرة (/share/XXXX) ترفضها واجهات التحميل بخطأ 400 لأنها بلا شورت كود،
+ * فنقرأ الصفحة/نتبع إعادة التوجيه ونحوّلها للرابط الرسمي /reel/<code>/ أو /p/<code>/.
+ * النتيجة تُحفظ في الكاش؛ وأي فشل يرجع الرابط الأصلي كما هو.
+ */
+export async function resolveInstagramLink(link, { fetchImpl = fetch, timeoutMs = 8000 } = {}) {
+  const raw = String(link || '').trim();
+  if (!raw) return raw;
+  if (!/(?:instagram\.com|instagr\.am)\//i.test(raw)) return raw;
+  const known = instagramShortcode(raw);
+  if (known && !/\/share\//i.test(raw)) return raw;
+  const cacheKey = `igresolve:${raw}`;
+  const cached = cacheGetDownload(cacheKey);
+  if (cached) return cached;
+  let resolved = raw;
+  try {
+    const res = await fetchImpl(raw, {
+      redirect: 'follow',
+      headers: {
+        'user-agent': UA,
+        accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'accept-language': 'ar,en;q=0.8'
+      },
+      signal: typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(timeoutMs) : undefined
+    });
+    const finalUrl = String(res?.url || raw);
+    let html = '';
+    try {
+      html = await res.text();
+    } catch {
+      html = '';
+    }
+    let found = instagramShortcode(finalUrl);
+    let type = found?.type;
+    let code = found?.code;
+    if (!code && html) {
+      const meta =
+        html.match(/<meta[^>]+(?:property|name)=["']og:url["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
+        html.match(/<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["']/i)?.[1] ||
+        '';
+      const fromMeta = instagramShortcode(meta);
+      if (fromMeta) {
+        type = fromMeta.type;
+        code = fromMeta.code;
+      } else {
+        const j = html.match(/"shortcode"\s*:\s*"([A-Za-z0-9_-]{5,})"/);
+        if (j) {
+          code = j[1];
+          type = /\/reel\//i.test(html) ? 'reel' : 'p';
+        } else {
+          const m = html.match(/instagram\.com\/(?:[^/\s"']+\/)?(reel|reels|p|tv)\/([A-Za-z0-9_-]{5,})/i);
+          if (m) {
+            type = m[1].toLowerCase() === 'reels' ? 'reel' : m[1].toLowerCase();
+            code = m[2];
+          }
+        }
+      }
+    }
+    if (code) resolved = `https://www.instagram.com/${type || 'reel'}/${code}/`;
+  } catch {
+    resolved = raw;
+  }
+  cacheSetDownload(cacheKey, resolved);
+  return resolved;
+}
+
+/** يرجّع أفضل خطأ للتقرير: نفضّل خطأ خدمة (http/empty) على خطأ شبكة خام */
+function preferError(errors) {
+  const list = (errors || []).filter(Boolean);
+  const pick = list.find((e) => e.code && e.code !== 'network') || list[0] || Object.assign(new Error('empty'), { code: 'empty' });
+  const e = new Error(pick.message || 'empty');
+  e.code = pick.code || 'empty';
+  if (pick.status) e.status = pick.status;
+  return e;
+}
+
+/** أول نتيجة ناجحة من عدة وعود متوازية؛ عند فشلها كلها يرمي بأفضل خطأ */
+function firstSuccess(tasks) {
+  return new Promise((resolve, reject) => {
+    if (!tasks.length) {
+      reject(Object.assign(new Error('empty'), { code: 'empty' }));
+      return;
+    }
+    let pending = tasks.length;
+    const errors = [];
+    for (const task of tasks) {
+      Promise.resolve()
+        .then(task)
+        .then(
+          (value) => {
+            if (value) {
+              resolve(value);
+            } else {
+              errors.push(Object.assign(new Error('empty'), { code: 'empty' }));
+              pending -= 1;
+              if (!pending) reject(preferError(errors));
+            }
+          },
+          (err) => {
+            errors.push(err);
+            pending -= 1;
+            if (!pending) reject(preferError(errors));
+          }
+        );
+    }
+  });
 }
 
 /** رسالة عربية واضحة حسب رمز الخطأ */
@@ -516,9 +652,13 @@ export function parseNezukoPinterest(payload) {
   return items.map((it) => ({ ...it, title: it.title || title })).slice(0, 10);
 }
 
-/** يجلب وسائط إنستغرام: مصدر nezuko أولًا (بطلب المالك 29 ديسمبر) ثم مصادر cmds/downloads/instagram.js في YukiBot-MD */
+/** يجلب وسائط إنستغرام: يحوّل الرابط المختصر أولًا ثم يسأل كل المصادر بالتوازي (أول نجاح يفوز) */
 export async function fetchInstagram(link, { fetchImpl = fetch, timeoutMs = TIMEOUT_MS } = {}) {
-  const enc = encodeURIComponent(link);
+  const cacheKey = `ig:${link}`;
+  const cached = cacheGetDownload(cacheKey);
+  if (cached) return cached;
+  const resolved = await resolveInstagramLink(link, { fetchImpl, timeoutMs: Math.min(timeoutMs, 8000) }).catch(() => link);
+  const enc = encodeURIComponent(resolved);
   const sources = [
     {
       url: `${NEZUKO_INSTAGRAM_API}?url=${enc}`,
@@ -562,9 +702,8 @@ export async function fetchInstagram(link, { fetchImpl = fetch, timeoutMs = TIME
       }
     }
   ];
-  let lastErr = null;
-  for (const source of sources) {
-    try {
+  const result = await firstSuccess(
+    sources.map((source) => async () => {
       const payload = await fetchJson(source.url, { fetchImpl, timeoutMs });
       const found = source.pick(payload);
       if (found?.url) {
@@ -577,14 +716,11 @@ export async function fetchInstagram(link, { fetchImpl = fetch, timeoutMs = TIME
       if (found && (found.video || (Array.isArray(found.images) && found.images.length))) {
         return { video: found.video || null, images: found.images || [], title: found.title || '' };
       }
-      lastErr = Object.assign(new Error('empty'), { code: 'empty' });
-    } catch (err) {
-      lastErr = err;
-    }
-  }
-  const e = new Error(lastErr?.message || 'empty');
-  e.code = lastErr?.code || 'empty';
-  throw e;
+      throw Object.assign(new Error('empty'), { code: 'empty' });
+    })
+  );
+  cacheSetDownload(cacheKey, result);
+  return result;
 }
 
 /**

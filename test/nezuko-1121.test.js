@@ -26,6 +26,7 @@ import {
   parseNezukoTiktok,
   fetchInstagram,
   fetchPinterest,
+  clearDownloadCache,
   NEZUKO_INSTAGRAM_API,
   NEZUKO_PINTEREST_API
 } from '../src/plugins/downloads.js';

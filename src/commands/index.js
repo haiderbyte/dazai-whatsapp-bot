@@ -102,10 +102,11 @@ export function withCommandReactions(cmd) {
         // التفاعل تجميلي — أي فشل يُتجاهل ولا يوقف الأمر
       }
     };
-    await react(running);
+    // 1.12.2: التفاعل بلا انتظار — لا نضيف رحلة شبكة قبل تنفيذ كل أمر
+    react(running);
     try {
       const out = await original(ctx);
-      await react(success);
+      react(success);
       return out;
     } catch (err) {
       await react(error);
