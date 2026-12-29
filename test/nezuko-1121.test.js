@@ -296,24 +296,26 @@ test('1.12.1: parseNezukoInstagram — ريل وفيديو وكاروسيل صو
   assert.equal(parseNezukoInstagram({ success: false }), null);
 });
 
-test('1.12.1: fetchInstagram يجرّب nezuko أولًا ثم يعود للمصادر القديمة', async () => {
+test('1.12.2: fetchInstagram يسأل المصادر بالتوازي وأول نجاح يفوز (nezuko ضمنها)', async () => {
+  clearDownloadCache();
   const urls = [];
   const fetchImpl = async (url) => {
     urls.push(String(url));
     return jsonRes(IG_SAMPLE);
   };
-  const out = await fetchInstagram('https://www.instagram.com/reel/abc/', { fetchImpl });
-  assert.equal(urls.length, 1);
-  assert.ok(urls[0].startsWith(NEZUKO_INSTAGRAM_API + '?url='));
+  const out = await fetchInstagram('https://www.instagram.com/reel/DgYFb1mtnCr/', { fetchImpl });
+  assert.ok(urls.length >= 1);
+  assert.ok(urls.some((u) => u.startsWith(NEZUKO_INSTAGRAM_API + '?url=')));
   assert.equal(out.video, IG_SAMPLE.items[0].download_url);
 
+  clearDownloadCache();
   const urls2 = [];
   const fetchImpl2 = async (url) => {
     urls2.push(String(url));
     if (String(url).startsWith(NEZUKO_INSTAGRAM_API)) return jsonRes({ success: false, message: 'fail' });
     return jsonRes({ status: true, data: [{ url: 'https://cdn.other/ig2.mp4' }] });
   };
-  const out2 = await fetchInstagram('https://www.instagram.com/reel/xyz/', { fetchImpl: fetchImpl2 });
+  const out2 = await fetchInstagram('https://www.instagram.com/reel/Dhh0ji9hWme/', { fetchImpl: fetchImpl2 });
   assert.ok(urls2.length >= 2);
   assert.equal(out2.video, 'https://cdn.other/ig2.mp4');
 });
