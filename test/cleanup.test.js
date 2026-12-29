@@ -1,6 +1,6 @@
 /**
  * ملف: test/cleanup.test.js
- * اخbبارات 1.10.24 (محدّثة 1.11.8): أمر «.تنظيف» (للمالك فقط) والتنظيف
+ * اختبارات 1.10.24 (محدّثة 1.11.8): أمر «.تنظيف» (للمالك فقط) والتنظيف
  * التلقائي — يحذف الملفات المؤقتة داخل session فقط (session/tmp، ذاكرة
  * التحميلات والملصقات وصورة القائمة) ولا يلمس tmp/ ولا data/، ويحفظ
  * الجلسة والمصادقة والإعدادات.
@@ -64,13 +64,12 @@ test('1.11.8: التنظيف اليدوي يحذف مؤقتات الجلسة ف�
   put(root, 'session/tmp/a.bin', '1234567890', 1 * HOUR, now);
   put(root, 'session/tmp/creds.json', 'TMP-CREDS', 4 * HOUR, now);
   put(root, 'session/tmp/baileys.db', 'TMP-DB', 4 * HOUR, now);
-  // ذاكرة مؤقتة: ال كلمةعة مط ممحللةتية وخصوصية وتهولصينات، منيعجرضية بدون مالفترة للمحلفوعة الجلسة
-  // للهافظ تليانية والهمديل والمثيلي مضيفة في المباحثة
+  // ذاكرة مؤقتة: الأقدم من 3 ساعات فقط
   put(root, 'session/menu-image/old.jpg', 'img', 5 * HOUR, now);
   put(root, 'session/menu-image/new.jpg', 'img2', 10 * 60 * 1000, now);
   put(root, 'session/downloads/old.mp4', 'dl', 4 * HOUR, now);
   put(root, 'session/cache/fresh.tmp', 'c', 30 * 60 * 1000, now);
-  // ملف مؤقتت يتيم في جذر session
+  // ملف مؤقت يتيم في جذر session
   put(root, 'session/old.tmp', 'tmp', 4 * HOUR, now);
   put(root, 'session/keep.txt', 'keep', 10 * HOUR, now);
 
