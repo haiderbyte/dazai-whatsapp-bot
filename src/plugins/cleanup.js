@@ -1,10 +1,9 @@
 /**
  * ملف: src/plugins/cleanup.js
- * الوظيفة: أمر «.تنظيف» (1.10.24، للمالك فقط) — يحذف الملفات المؤقتة
- *         (session/tmp، tmp/، ذاكرة التحميلات والملصقات وصورة القائمة،
- *         وصور «العرض مرة واحدة» التلقائية الأقدم من 3 ساعات) ويحافظ على
- *         الجلسة والإعدادات والمخازن الدائمة، ويرد بعدد الملفات والمساحة
- *         المحررة برسالة عربية قصيرة.
+ * الوظيفة: أمر «.تنظيف» (1.10.24، عُدّل 1.11.8، للمالك فقط) — يحذف الملفات
+ *         المؤقتة داخل الجلسة فقط (session/tmp وذاكرة التحميلات والملصقات
+ *         وصورة القائمة داخل session ال ؎منف ملج أعل الفلالماتا بنصية جذر الهابة
+ *         وحافظ على النزام والمخازن الهابة والمساحة المحررة برسالة عربية قصيرة.
  */
 import { ROOT } from '../config.js';
 import { frame } from '../lib/frames.js';
@@ -15,7 +14,7 @@ export const cleanupCommand = {
   name: 'تنظيف',
   aliases: ['نظف', 'مسح', 'clean', 'cleanup'],
   category: 'owner',
-  description: 'حذف الملفات المؤقتة وتحرير المساحة (للمالك فقط)',
+  description: 'حذف الملفات المؤقتة في الجلسة وتحرير المساحة (للمالك فقط)',
   usage: '.تنظيف',
   ownerOnly: true,
   async run(ctx) {
@@ -26,7 +25,6 @@ export const cleanupCommand = {
       now,
       maxAgeMs: 0,
       cacheAgeMs: MANUAL_CACHE_AGE_MS,
-      images: ctx.images,
       logger: ctx.logger
     });
     if (!res.files) {

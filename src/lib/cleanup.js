@@ -1,11 +1,13 @@
 /**
  * ملف: src/lib/cleanup.js
- * الوظيفة: تنظيف الملفات المؤقتة للبوت (1.10.24) — يحذف مؤقتات
- *         session/tmp وtmp/ والذاكرة المؤقتة (تحميلات وملصقات وصورة
- *         القائمة وصور «العرض مرة واحدة» التلقائية) الأقدم من مدة معينة،
- *         مع الحفاظ على بيانات الجلسة (baileys.db ومجلد المصادقة)
- *         والإعدادات والمخازن الدائمة. يُستخدم في أمر «.تنظيف»
- *         وللتنظيف التلقائي عند التشغيل وكل فترة.
+ * الوظيفة: تنظيف الملفات المؤقتة للبوت (1.10.24، عُدّل 1.11.8) — يحذف
+ *         مؤقتات مجلد الجلسة فقط: session/tmp والذاكرة المؤقتة داخل
+ *         session (تحميلات وملصقات وصورة القائمة وviewonce) الأقدم من
+ *         مدة معينة، والملفات المؤقتة اليتيمة في جذر session/.
+ *         لا يلمس tmp/ في جذر المشروع ولا مجلد data/ ولا أي ملف خارج
+ *         session/، ويحافظ على بيانات الجلسة (baileys.db ومجلد المصادقة
+ *         session/baileys وcreds.json) والإعدادات والمخازن الدائمة.
+ *         يُستخدم في أمر «.تنظيف» وللتنظيف التلقائي عند التشغيل وكل فترة.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,10 +19,10 @@ export const MANUAL_CACHE_AGE_MS = 3 * 60 * 60 * 1000;
 /** الفاصل الافتراضي للتنظيف التلقائي: 6 ساعات */
 export const AUTO_CLEAN_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
-/** مجلدات مؤقتة تُحذف محتوياتها (كلها يدويًا، والأقدم من المدة في التلقائي) */
-export const TEMP_DIRS = Object.freeze(['tmp', 'session/tmp']);
+/** مجلدات مؤقتة داخل الجلسة تُحذف محتوياتها (كلها يدويًا، والأقدم من المدة في التلقائي) */
+export const TEMP_DIRS = Object.freeze(['session/tmp']);
 
-/** مجلدات ذاكرة مؤقتة (تحميلات/ملصقات/صور) تُحذف منها الملفات الأقدم من المدة فقط */
+/** مجلدات ذاكرة مؤقتة داخل الجلسة تُحذف منها الملفات اللأقدم من المدة فقط */
 export const CACHE_DIRS = Object.freeze([
   'session/menu-image',
   'session/cache',
@@ -30,7 +32,7 @@ export const CACHE_DIRS = Object.freeze([
   'session/viewonce'
 ]);
 
-/** أسماء محمية لا تُحذف أبدًا */
+/** أسماا محمية لا تُحذف أبدًا */
 const PROTECTED_BASENAMES = Object.freeze([
   'baileys.db',
   'baileys.db-wal',
@@ -39,7 +41,7 @@ const PROTECTED_BASENAMES = Object.freeze([
   'creds.json'
 ]);
 
-/** ملفات مؤقتة متناثرة في جذر session (وليست داخل مجلداتها المعروفة) */
+/** مؤفات متناثرة في جذر session (وليست داخل مجلداتها المعروفة) */
 const STRAY_SESSION_TEMP = /(\.tmp$|\.tmp-|\.part$|\.crdownload$|^tmp[-_.])/i;
 
 /** يحوّل مسارًا إلى مسار نسبي بفواصل / بالنسبة لجذر المشروع */
@@ -47,14 +49,14 @@ export function relativePath(root, target) {
   return path.relative(path.resolve(root), path.resolve(target)).split(path.sep).join('/');
 }
 
-/** هل الملف/المجلد ضمن مجلدات التنظيف المسموحة فقط؟ */
+/** هل الملف/المجلد ضمن مجلدات التنظيف المسموحة فقط (كلها داخل session)؟ */
 export function isCleanupTarget(root, target) {
   const rel = relativePath(root, target);
   if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return false;
   return [...TEMP_DIRS, ...CACHE_DIRS].some((dir) => rel === dir || rel.startsWith(`${dir}/`));
 }
 
-/** هل الاسم/المسار محمي (جلسة/إعدادات) رغم وقوعه ضمن نطاق التنظيف؟ */
+/** هل الاسم/المسار محمي (جلسة/مصادقة) رغم وقوعه ضمن نطاق التنظيف؟ */
 export function isProtectedPath(root, target) {
   const rel = relativePath(root, target);
   const base = path.basename(rel);
@@ -155,13 +157,12 @@ function cleanStraySessionFiles(root, sessionDir, { now, minAgeMs, result, logge
 }
 
 /**
- * ينظّف الملفات المؤقتة للبوت.
+ * ينظّف الملفات المؤقتة داخل مجلد الجلسة session فقط.
  * @param {{
  *   root: string,
  *   now?: number,
- *   maxAgeMs?: number,   // لمجلدات tmp: 0 يعني حذف كل شيء (وضع الأمر اليدوي)
- *   cacheAgeMs?: number, // لذاكرة التحميلات/الملصقات/الصور المؤقتة
- *   images?: object,      // ImageStore لحذف صور «العرض مرة واحدة» التلقائية القديمة
+ *   maxAgeMs?: number,   // لمجلدات session/tmp: 0 يعني حذف كل شيء (وضع الأمر اليدوي)
+ *   cacheAgeMs?: number, // لذاكرة التحميلات/الملصقات/الصور المؤقتة داخل session
  *   logger?: object
  * }} opts
  * @returns {{ files: number, bytes: number, errors: number, areas: Record<string, { files: number, bytes: number }> }}
@@ -171,7 +172,6 @@ export function cleanupBotTemp({
   now = Date.now(),
   maxAgeMs = 0,
   cacheAgeMs = MANUAL_CACHE_AGE_MS,
-  images = null,
   logger = null
 } = {}) {
   const result = { files: 0, bytes: 0, errors: 0, areas: {} };
@@ -209,32 +209,15 @@ export function cleanupBotTemp({
     bytes: result.bytes - bytesBeforeStray
   };
 
-  // صور «العرض مرة واحدة» المحفوظة تلقائيًا (auto) الأقدم من المدة
-  if (images && typeof images.removeAutoOlderThan === 'function') {
-    try {
-      const imgs = images.removeAutoOlderThan(cacheAge, now);
-      result.files += Number(imgs?.files) || 0;
-      result.bytes += Number(imgs?.bytes) || 0;
-      result.areas.viewOnceAuto = {
-        files: Number(imgs?.files) || 0,
-        bytes: Number(imgs?.bytes) || 0
-      };
-    } catch (err) {
-      result.errors += 1;
-      logger?.warn?.({ err: err?.message }, 'تعذّر تنظيف صور العرض مرة واحدة التلقائية');
-    }
-  }
-
   return result;
 }
 
 /**
  * يبدأ التنظيف التلقائي: مرة بعد التشغيل بلحظات ثم كل فترة (افتراضيًا 6 ساعات)
- * للملفات المؤقتة الأقدم من 24 ساعة. يُعيد دالة إيقاف.
+ * للملفات المؤقتة في session/ الأقدم من 24 ساعة. يُعيد دالة إيقاف.
  */
 export function startAutoCleanup({
   root,
-  images = null,
   cfg = {},
   logger = null,
   timers = { setTimeout, clearTimeout, setInterval, clearInterval }
@@ -251,7 +234,6 @@ export function startAutoCleanup({
     try {
       const res = cleanupBotTemp({
         root,
-        images,
         maxAgeMs,
         cacheAgeMs: maxAgeMs,
         logger
