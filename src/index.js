@@ -31,7 +31,7 @@ async function main() {
   const access = new AccessStore({ dataDir });
   const stickers = new StickerStore({ dataDir });
   const images = new ImageStore({ dataDir });
-  // المزوّدات الاإتياطية تُمرَّر للعميل (ترجمة Google العامة وصوت Google TTS)
+  // المزوّدات الاحتياطية تُمرَّر للعميل (ترجمة Google العامة وصوت Google TTS)
   const ai = new AIClient({ ...cfg.ai, image: cfg.image, providers: cfg.providers });
 
   const runtime = {
@@ -75,7 +75,7 @@ async function main() {
   const dashboard = startDashboard({ cfg, configPath, services, logger });
 
   // 1.10.24: تنظيف تلقائي للملفات المؤقتة الأقدم من 24 ساعة عند التشغيل
-  // وكل 6 ساعات (قابل للتعطيل من config.cleanup) حتى لا تثقل الجلسة والسيرصر.
+  // وكل 6 ساعات (قابل للتعطيل من config.cleanup) حتى لا تثقل الجلسة والسيرفر.
   const stopCleanup = startAutoCleanup({ root, cfg: cfg.cleanup, logger });
 
   logger.info(
@@ -85,7 +85,7 @@ async function main() {
 
   // صورة القائمة من رابط خارجي (MENU_IMAGE_URL / menuImageUrl): ننزّلها
   // للذاكرة المحلية أول ما يشتغل البوت ونجدّدها كل 6 ساعات؛ وإذا فشلت
-  // نرج�9 تلقائيًا للملف المحلي assets/menu.jpg.
+  // نرجع تلقائيًا للملف المحلي assets/menu.jpg.
   if (resolveMenuImageUrl(cfg)) {
     prefetchMenuImage(cfg, root).catch(() => null);
     const menuImgTimer = setInterval(
