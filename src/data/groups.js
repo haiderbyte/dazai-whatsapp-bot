@@ -1,12 +1,45 @@
 import path from 'node:path';
 import { AtomicJsonStore } from '../lib/store.js';
 
-const FIELDS = ['welcome', 'welcomeText', 'goodbye', 'goodbyeText', 'antilink', 'antilinkAction', 'warnsToKick', 'revealDeleted', 'muted'];
+const FIELDS = [
+  'welcome',
+  'welcomeText',
+  'goodbye',
+  'goodbyeText',
+  'antilink',
+  'antilinkAction',
+  'warnsToKick',
+  'revealDeleted',
+  'muted',
+  // 1.12.0: إعدادات المجموعة الجديدة (قواعد، تحقق، مضاد غزو، بطيء، كبير، توجيه، ردود، ملاحظات، ملخص)
+  'rules',
+  'captcha',
+  'antiRaid',
+  'slowmode',
+  'antiCaps',
+  'antiForward',
+  'autoReplies',
+  'notes',
+  'dailyDigest'
+];
 
-/** إعدادات كل مجموعة (ترحيب، مكافحة روابط، كشف المحذوف) */
+/** افتراضيات الحقول الجديدة حتى لو لم تكن في ملف الإعدادات */
+const EXTRA_DEFAULTS = {
+  rules: '',
+  captcha: false,
+  antiRaid: false,
+  slowmode: 0,
+  antiCaps: false,
+  antiForward: false,
+  autoReplies: {},
+  notes: {},
+  dailyDigest: false
+};
+
+/** إعدادات كل مجموعة (ترحيب، مكافحة روابط، كشف المحذوف، وإضافات 1.12.0) */
 export class GroupSettingsStore {
   constructor({ dataDir, config }) {
-    this.defaults = config.groups.defaults;
+    this.defaults = { ...EXTRA_DEFAULTS, ...(config.groups.defaults || {}) };
     this.store = new AtomicJsonStore(path.join(dataDir, 'groups.json'), { groups: {} });
   }
 
