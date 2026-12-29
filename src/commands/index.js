@@ -51,6 +51,11 @@ import { whatsnewCommand } from '../plugins/whatsnew.js';
 import { levelupCommands } from '../plugins/levelup.js';
 // 1.11.0: نظام المهام ومتجر النقاط (.مهام .متجر .مقتنياتي .لقب)
 import { missionCommands } from '../plugins/missions.js';
+// 1.12.0: أوامر المزايا الجديدة (ألعاب، أدوات، إدارة مجموعات، ذكاء)
+import { extraGameCommands } from '../plugins/extra-games.js';
+import { extraToolCommands } from '../plugins/extra-tools.js';
+import { extraAdminCommands } from '../plugins/extra-admin.js';
+import { extraAiCommands } from '../plugins/extra-ai.js';
 import { emojiForCommand } from '../data/command-meta.js';
 import { reactionsEnabled } from '../data/reactions.js';
 
@@ -216,6 +221,13 @@ export function buildRegistry(extraCommands = []) {
     reactionToggleCommand,
     whatsnewCommand,
     ...levelupCommands,
+    // 1.12.0: المزايا الجديدة (كره_الحظ/مناجم/تاروت، غائب/بومودورو/وحدات/مرادف/كلمات،
+    // قواعد/تحقق/مضاد/بطيء/امسح/كبير/توجيه/رد/ملاحظه/بلاغ/ملخص_يومي/تصويت/تابع_قناه،
+    // لخص_رابط/اقرا_صوره/لخص_ملف/برومبت/هاشتاق/صياغه/تصحيح)
+    ...extraGameCommands,
+    ...extraToolCommands,
+    ...extraAdminCommands,
+    ...extraAiCommands,
     ...extraCommands
   ];
   // 1.10.26: تفاعل تلقائي على كل أمر (⏳ ثم إيموجي الأمر) — إيقافه بـ reactions: false أو بأمر «.تفاعل الاوامر»

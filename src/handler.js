@@ -17,7 +17,53 @@ import { buildWelcomeImage } from './lib/stellar-media.js';
 // 1.11.0: معرّفات أوامر الألعاب التي تُحتسب في مهام «العب ألعابًا»
 import { GAME_COMMAND_IDS } from './data/missions.js';
 
+// 1.12.0: مساعدات كابتشا والملخص اليومي والتحقق من إجابة الكابتشا
+import { buildCaptchaQuestion, isCaptchaAnswer, formatDailyDigest } from './plugins/extra-admin.js';
+
 const { getContentType, downloadMediaMessage } = baileys;
+
+/** 1.12.0: هل النص حروف إنجليزية كبيرة في معظمه؟ (لمنع الكابس) */
+export function isMostlyCaps(text) {
+  const s = String(text || '').trim();
+  if (s.length < 12) return false;
+  const letters = s.match(/[A-Za-z]/g) || [];
+  if (letters.length < 8) return false;
+  const upper = letters.filter((ch) => ch === ch.toUpperCase()).length;
+  return upper / letters.length >= 0.7;
+}
+
+/** 1.12.0: هل الرسالة معاد توجيهها (forward)؟ */
+export function isForwardedMessage(message, contentInfo = null) {
+  if (contentInfo?.isForwarded || Number(contentInfo?.forwardingScore || 0) > 0) return true;
+  const m = message || {};
+  if (m.forwardedNewsletterMessageInfo) return true;
+  if (Number(m.messageContextInfo?.forwardingScore || 0) > 0) return true;
+  for (const val of Object.values(m)) {
+    if (!val || typeof val !== 'object') continue;
+    const ci = val.contextInfo;
+    if (ci?.isForwarded || Number(ci?.forwardingScore || 0) > 0 || ci?.forwardedNewsletterMessageInfo) return true;
+  }
+  return false;
+}
+
+/** 1.12.0: تاريخ وساعة المنطقة الزمنية (لملخص المجموعة اليومي) */
+export function adenDateTimeParts(ms = Date.now(), tz = 'Asia/Aden') {
+  const d = new Date(ms);
+  try {
+    const dateKey = new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).format(d);
+    const hour = Number(
+      new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hour12: false }).format(d)
+    );
+    return { dateKey, hour };
+  } catch {
+    return { dateKey: d.toISOString().slice(0, 10), hour: d.getUTCHours() };
+  }
+}
 
 export function readInteractiveResponse(msg) {
   if (typeof baileys.getInteractiveResponse === 'function') {
@@ -58,9 +104,18 @@ export function readInteractiveResponse(msg) {
   return null;
 }
 
+function localContentType(message) {
+  if (!message || typeof message !== 'object') return null;
+  for (const k of Object.keys(message)) {
+    if (k === 'messageContextInfo' || k === 'senderKeyDistributionMessage') continue;
+    if (message[k] && typeof message[k] === 'object') return k;
+  }
+  return null;
+}
+
 function getContextInfo(message) {
   try {
-    const type = getContentType(message);
+    const type = (typeof getContentType === 'function' ? getContentType(message) : null) || localContentType(message);
     if (!type) return null;
     const content = message[type];
     return content?.contextInfo || null;
@@ -81,6 +136,12 @@ export class MessageHandler {
     this.rawCache = new LruCache(400);
     // آخر أسماء عرض معروفة لكل مرسل (لصورة الترحيب ومنشن العضو الجديد)
     this.pushNames = new LruCache(400);
+    // 1.12.0: حالات المزايا الجديدة في الذاكرة (كابتشا، بطيء، ملخص يومي)
+    this.captcha = new Map();
+    this.slowTimes = new Map();
+    this.absenceNotified = new Map();
+    this.digest = new Map();
+    this.digestTimer = null;
   }
 
   /** يُستخدم من Baileys لإعادة إرسال الرسائل وفك تشفير الردود */
@@ -150,6 +211,17 @@ export class MessageHandler {
     const isGroup = jid.endsWith('@g.us');
     const sender = isGroup ? key.participant || msg.participant : jid;
     if (!sender) return;
+    // 1.12.0: تسجيل آخر رسائل المجموعة في الذاكرة (لأمر .امسح)
+    if (isGroup && key.id) {
+      const rt = this.services.runtime;
+      if (rt) {
+        if (!(rt.recentMessages instanceof Map)) rt.recentMessages = new Map();
+        const arr = rt.recentMessages.get(jid) || [];
+        arr.push({ remoteJid: jid, id: key.id, fromMe: false, participant: sender });
+        while (arr.length > 60) arr.shift();
+        rt.recentMessages.set(jid, arr);
+      }
+    }
     if (msg.pushName) this.pushNames.set(sender, String(msg.pushName).slice(0, 60));
     const contentInfo = getContextInfo(msg.message);
     // الرسالة المردود عليها: نفكّ غلاف «العرض مرة واحدة» إن كانت مغلّفة
@@ -232,6 +304,94 @@ export class MessageHandler {
         if (isGroup && this.services.access.get().muteGroups) return;
       }
     }
+
+    const groupSettings = isGroup ? this.services.groups?.get?.(jid) : null;
+
+    // 1.12.0: كابتشا العضو الجديد — أول رسالة منه بعد الدخول لازم تكون إجابة صحيحة
+    if (isGroup && text) {
+      const ckey = jid + ':' + senderKey;
+      const pending = this.captcha.get(ckey);
+      if (pending) {
+        if (isCaptchaAnswer(text, pending.answer)) {
+          if (pending.timer) clearTimeout(pending.timer);
+          this.captcha.delete(ckey);
+          await this.services.outbound
+            .sendText(jid, '✅ تم التحقق من ' + pending.mention + '، أهلاً بك.', { mentions: [pending.jid] })
+            .catch(() => {});
+          return;
+        }
+        pending.tries -= 1;
+        if (pending.tries <= 0) {
+          if (pending.timer) clearTimeout(pending.timer);
+          this.captcha.delete(ckey);
+          await this._kickForCaptcha(jid, pending);
+          return;
+        }
+        await this._safeSend(
+          jid,
+          '❌ إجابة غلط. باقي عندك ' + pending.tries + ' محاولة — الجواب على: ' + pending.q + ' = ؟',
+          msg
+        );
+        return;
+      }
+    }
+
+    // 1.12.0: الوضع البطيء + منع الكابس + منع التوجيه (لغير المشرفين)
+    if (isGroup && !senderAdmin && !owner && groupSettings) {
+      if (Number(groupSettings.slowmode) > 0) {
+        const skey = jid + ':' + senderKey;
+        const last = this.slowTimes.get(skey) || 0;
+        const now = Date.now();
+        const gap = Number(groupSettings.slowmode) * 1000;
+        if (last && now - last < gap) {
+          if (botAdmin) await this._deleteMessageSafe(jid, msg.key);
+          return;
+        }
+        this.slowTimes.set(skey, now);
+        if (this.slowTimes.size > 2000) {
+          const old = this.slowTimes.keys().next().value;
+          this.slowTimes.delete(old);
+        }
+      }
+      if (groupSettings.antiCaps && isMostlyCaps(text)) {
+        if (botAdmin) await this._deleteMessageSafe(jid, msg.key);
+        await this._safeSend(jid, '🔠 يبدو أنك كتبت بحروف كبيرة (كابس) — حاول تكتب بحروف عادية.', msg);
+        return;
+      }
+      if (groupSettings.antiForward && isForwardedMessage(msg.message, contentInfo)) {
+        if (botAdmin) await this._deleteMessageSafe(jid, msg.key);
+        await this._safeSend(jid, '↪️ الرسائل المعاد توجيهها ممنوعة في هذه المجموعة.', msg);
+        return;
+      }
+    }
+
+    // 1.12.0: رد تلقائي على من يذكر عضوًا غائبًا (.غائب)
+    if (isGroup && this.services.extra?.findAbsent) {
+      const targets = [...new Set([...(mentions || []), ...(quotedParticipant ? [quotedParticipant] : [])])];
+      const absent = this.services.extra.findAbsent(targets);
+      if (absent) {
+        const ids = [sender, senderKey, ...(senderRecord.ids || [])].map(jidUser).filter(Boolean);
+        if (!ids.includes(absent.key)) {
+          const nkey = jid + ':' + senderKey + ':' + absent.key;
+          const last = this.absenceNotified.get(nkey) || 0;
+          if (!last || Date.now() - last > 10 * 60 * 1000) {
+            this.absenceNotified.set(nkey, Date.now());
+            const mm = members.mentionOf
+              ? members.mentionOf(absent.key)
+              : { text: '@' + absent.key, jids: [absent.key] };
+            await this.services.outbound
+              .sendText(jid, '🌙 ' + mm.text + ' غائب حاليًا: ' + (absent.reason || 'مشغول'), {
+                quoted: msg,
+                mentions: mm.jids
+              })
+              .catch(() => {});
+          }
+        }
+      }
+    }
+
+    // 1.12.0: عدّ رسائل المجموعة للملخص اليومي
+    if (isGroup && groupSettings?.dailyDigest) this._recordDigest(jid, senderKey);
 
     // 1.11.0: تقدّم مهمة «أرسل رسائل» — كل رسالة من عضو مسموح له تُحسب في مجموعته
     try {
@@ -425,6 +585,22 @@ export class MessageHandler {
         }
       } else {
         command = this.services.registry.findByName(parsed.name);
+      }
+    }
+
+    // 1.12.0: الردود التلقائية بكلمات مفتاحية (قبل فهم الجمل العادية)
+    if (!command && isGroup && text && groupSettings?.autoReplies) {
+      const incoming = normalizeArabic(text);
+      for (const [trigger, reply] of Object.entries(groupSettings.autoReplies)) {
+        const t = normalizeArabic(trigger);
+        if (t && t.length >= 2 && incoming.includes(t)) {
+          try {
+            await this.services.outbound.sendText(jid, String(reply), { quoted: msg });
+          } catch {
+            // الرد التلقائي تحسيني
+          }
+          return;
+        }
       }
     }
 
@@ -640,6 +816,8 @@ export class MessageHandler {
       registry: this.services.registry,
       logger: this.logger,
       access: this.services.access,
+      // 1.12.0: مخزن الغياب (.غائب/.راجع)
+      extra: this.services.extra,
       stickers: this.services.stickers,
       saveConfig: this.services.saveConfig,
       senderIds,
@@ -761,6 +939,181 @@ export class MessageHandler {
     }
   }
 
+  /** 1.12.0: حذف رسالة بصمت (إن كان البوت مشرفًا) */
+  async _deleteMessageSafe(jid, key) {
+    if (!key) return false;
+    try {
+      if (typeof this.services.outbound?.deleteMessage === 'function') {
+        await this.services.outbound.deleteMessage(jid, key);
+        return true;
+      }
+      if (typeof this.sock?.sendMessage === 'function') {
+        await this.sock.sendMessage(jid, { delete: key });
+        return true;
+      }
+    } catch {
+      // الحذف تحسيني
+    }
+    return false;
+  }
+
+  /** 1.12.0: يرسل سؤال كابتشا لعضو جديد ويضبط مؤقت الطرد */
+  async _issueCaptcha(groupId, memberJid, name = '') {
+    const q = buildCaptchaQuestion();
+    const ckey = groupId + ':' + memberJid;
+    const old = this.captcha.get(ckey);
+    if (old?.timer) clearTimeout(old.timer);
+    const mention = name ? name + ' (@' + jidUser(memberJid) + ')' : '@' + jidUser(memberJid);
+    const entry = {
+      jid: memberJid,
+      mention,
+      name,
+      q: q.text,
+      answer: q.answer,
+      tries: 3,
+      timer: null
+    };
+    entry.timer = setTimeout(() => {
+      const cur = this.captcha.get(ckey);
+      if (!cur || cur !== entry) return;
+      this.captcha.delete(ckey);
+      this._kickForCaptcha(groupId, entry).catch(() => {});
+    }, 60000);
+    entry.timer.unref?.();
+    this.captcha.set(ckey, entry);
+    try {
+      await this.services.outbound.sendText(
+        groupId,
+        '🔐 تحقق العضوية\nأجب على السؤال خلال 60 ثانية: ' + q.text + ' = ؟\nعندك 3 محاولات.',
+        { mentions: [memberJid] }
+      );
+    } catch {
+      // إرسال الكابتشا تحسيني
+    }
+  }
+
+  /** 1.12.0: طرد عضو لم يجتز الكابتشا (إن كان البوت مشرفًا) */
+  async _kickForCaptcha(groupId, entry) {
+    const meta = await this._groupMetadata(groupId, { fresh: true });
+    const botJid = this.sock?.user?.id || '';
+    if (!meta || !isBotAdmin(meta, botJid)) return;
+    try {
+      await this.sock.groupParticipantsUpdate(groupId, [entry.jid], 'remove');
+      await this.services.outbound
+        .sendText(groupId, '⌛ ' + entry.mention + ' ما جاوب على التحقق وتم طرده.', { mentions: [entry.jid] })
+        .catch(() => {});
+    } catch (err) {
+      this.logger?.warn?.({ err: err?.message }, 'تعذّر طرد عضو لم يجتز الكابتشا');
+    }
+  }
+
+  /** 1.12.0: يضيف رسالة لعدّاد الملخص اليومي للمجموعة ويشغّل المؤقت */
+  _recordDigest(jid, userKey) {
+    const tz = this.cfg?.timezone || 'Asia/Aden';
+    const { dateKey } = adenDateTimeParts(Date.now(), tz);
+    let state = this.digest.get(jid);
+    if (!state || state.date !== dateKey) {
+      state = { date: dateKey, sentDate: null, total: 0, users: new Map() };
+      this.digest.set(jid, state);
+    }
+    state.total += 1;
+    state.users.set(userKey, (state.users.get(userKey) || 0) + 1);
+    this._ensureDigestTimer();
+  }
+
+  _ensureDigestTimer() {
+    if (this.digestTimer) return;
+    this.digestTimer = setInterval(() => {
+      this.runDailyDigests().catch(() => {});
+    }, 5 * 60 * 1000);
+    this.digestTimer.unref?.();
+  }
+
+  /** 1.12.0: يرسل الملخص اليومي للمجموعات المفعّلة آخر اليوم (بعد 23:00 بتوقيت عدن) */
+  async runDailyDigests(now = Date.now()) {
+    const tz = this.cfg?.timezone || 'Asia/Aden';
+    const { dateKey, hour } = adenDateTimeParts(now, tz);
+    if (hour < 23) return 0;
+    let sent = 0;
+    for (const [jid, state] of this.digest.entries()) {
+      if (state.sentDate === dateKey || !state.total) continue;
+      const settings = this.services.groups?.get?.(jid);
+      if (!settings?.dailyDigest) continue;
+      const top = [...state.users.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 5)
+        .map(([u, count]) => ({
+          name: this.pushNames?.get?.(u) || jidUser(u),
+          count
+        }));
+      const body = formatDailyDigest({ dateKey, total: state.total, top });
+      try {
+        await this.services.outbound.sendText(jid, body);
+        state.sentDate = dateKey;
+        sent += 1;
+      } catch {
+        // نعيد المحاولة في الدورة القادمة
+      }
+    }
+    return sent;
+  }
+
+  /** 1.12.0: مضاد الغزو — يسجل الداخلين ويرجع true إن كان يجب تجاهلهم (غزو نشط) */
+  async _handleRaidOnJoin({ id, participants = [], botAdmin = false }) {
+    const rt = this.services.runtime;
+    if (!rt) return false;
+    if (!(rt.raidState instanceof Map)) rt.raidState = new Map();
+    const now = Date.now();
+    const entry = rt.raidState.get(id) || { times: [], lockedUntil: 0 };
+    if (entry.lockedUntil && now < entry.lockedUntil) {
+      if (botAdmin) {
+        for (const p of participants) {
+          const raw = typeof p === 'string' ? p : p?.id || p?.lid || p?.phoneNumber;
+          if (!raw) continue;
+          try {
+            await this.sock.groupParticipantsUpdate(id, [raw], 'remove');
+          } catch {
+            // نتجاهل فشل الطرد
+          }
+        }
+        await this._safeSend(id, '🚨 غزو نشط — تم طرد الداخلين الجدد مؤقتًا. المشرف يكتب .فك_الغزو لإلغاء القفل.');
+      }
+      return true;
+    }
+    const additions = Array.from({ length: Math.max(1, participants.length || 1) }, () => now);
+    entry.times = [...(entry.times || []).filter((t) => now - t < 10000), ...additions];
+    entry.lockedUntil = 0;
+    if (entry.times.length >= 5) {
+      entry.lockedUntil = now + 120000;
+      rt.raidState.set(id, entry);
+      if (botAdmin && typeof this.sock?.groupSettingUpdate === 'function') {
+        try {
+          await this.sock.groupSettingUpdate(id, 'announcement');
+        } catch {
+          // قفل المجموعة تحسيني
+        }
+      }
+      if (botAdmin) {
+        for (const p of participants) {
+          const raw = typeof p === 'string' ? p : p?.id || p?.lid || p?.phoneNumber;
+          if (!raw) continue;
+          try {
+            await this.sock.groupParticipantsUpdate(id, [raw], 'remove');
+          } catch {
+            // نتجاهل فشل الطرد
+          }
+        }
+      }
+      await this._safeSend(
+        id,
+        '🚨 تم رصد غزو (دخول مجموعة دفعة واحدة) — تم قفل المجموعة مؤقتًا. المشرفون يكتبون .فك_الغزو لإلغاء القفل.'
+      );
+      return true;
+    }
+    rt.raidState.set(id, entry);
+    return false;
+  }
+
   async _enforceAntilink({ msg, jid, sender, settings, botAdmin, members = null }) {
     if (!botAdmin) return; // لا نستطيع الحذف أو الطرد بدون صلاحية مشرف
     const outbound = this.services.outbound;
@@ -878,13 +1231,23 @@ export class MessageHandler {
       }
     }
     const settings = this.services.groups.get(id);
-    if (isAdd ? !settings.welcome : !settings.goodbye) return;
+    // اسم المجموعة وعدد الأعضاء لصورة الترحيب welcome2 (تُقرأ مرة لكل حدث)
+    const meta = await this._groupMetadata(id);
+    const botJid = this.sock?.user?.id || '';
+    const botAdmin = meta ? isBotAdmin(meta, botJid) : false;
+
+    // 1.12.0: مضاد الغزو عند الدخول الجماعي
+    if (isAdd && settings.antiRaid) {
+      const blocked = await this._handleRaidOnJoin({ id, participants, botAdmin });
+      if (blocked) return;
+    }
+
+    const shouldGreet = isAdd ? Boolean(settings.welcome) : Boolean(settings.goodbye);
+    const shouldCaptcha = isAdd && Boolean(settings.captcha);
+    if (!shouldGreet && !shouldCaptcha) return;
     const template = isAdd
       ? settings.welcomeText || 'أهلًا {name}'
       : settings.goodbyeText || 'مع السلامة {name} 👋';
-
-    // اسم المجموعة وعدد الأعضاء لصورة الترحيب welcome2 (تُقرأ مرة لكل حدث)
-    const meta = await this._groupMetadata(id);
     let groupName = meta?.subject || '';
     let memberCount = participants.length;
     if (Array.isArray(meta?.participants) && meta.participants.length) {
@@ -892,7 +1255,7 @@ export class MessageHandler {
     }
     const baseMembers = createMemberDirectory({ metadata: meta, pushNames: this.pushNames });
 
-    for (const p of participants) {
+    if (shouldGreet) for (const p of participants) {
       const rawJid = typeof p === 'string' ? p : (p.id || p.lid || p.phoneNumber);
       if (!rawJid) continue;
       const members = createMemberDirectory({ metadata: meta, pushNames: this.pushNames, extra: [p] });
@@ -937,6 +1300,23 @@ export class MessageHandler {
       } catch (err) {
         this.logger?.warn?.({ err: err?.message }, isAdd ? 'فشل إرسال الترحيب' : 'فشل إرسال الوداع');
       }
+    }
+
+    // 1.12.0: كابتشا الأعضاء الجدد (.تحقق)
+    if (shouldCaptcha) {
+      const botIds = [...botIdentifiers(this.sock?.user || {}), ...getBotIdentity()].filter(Boolean);
+      const added = [];
+      for (const p of participants) {
+        const rawJid = typeof p === 'string' ? p : (p.id || p.lid || p.phoneNumber);
+        if (!rawJid) continue;
+        const members = createMemberDirectory({ metadata: meta, pushNames: this.pushNames, extra: [p] });
+        const rec = members.resolve(rawJid);
+        const jidKey = rec.key || rawJid;
+        if (botIds.some((b) => sameUser(b, jidKey))) continue;
+        const name = this._memberName(jidKey, p, members) || rec.name || '';
+        added.push({ jidKey, name });
+      }
+      for (const m of added) await this._issueCaptcha(id, m.jidKey, m.name);
     }
   }
 

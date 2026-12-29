@@ -421,6 +421,100 @@ export class AIClient {
     }
   }
 
+  /**
+   * قراءة صورة (نص/وصف) عبر نموذج رؤية:
+   *  1) Cloudflare Workers AI (llama vision) إن ضُبط CLOUDFLARE_ACCOUNT_ID وCLOUDFLARE_API_TOKEN.
+   *  2) OpenAI vision إن ضُبط OPENAI_API_KEY.
+   * يرجع النص المستخرج.
+   */
+  async readImage(buffer, mimetype = 'image/jpeg', prompt = '') {
+    if (!buffer || buffer.length === 0) throw new AIError('bad_input', 'لا يوجد صورة');
+    const ask = sanitizeText(
+      prompt || 'اقرأ كل النص الظاهر في الصورة واكتبه كما هو. إن لم تحتوِ الصورة نصًا فصف محتواها باختصار.',
+      500
+    );
+    let lastErr = null;
+
+    const accountId = this.env.CLOUDFLARE_ACCOUNT_ID;
+    const cfToken = this.env.CLOUDFLARE_API_TOKEN;
+    if (accountId && cfToken && /^[a-f0-9]{32}$/i.test(accountId)) {
+      try {
+        const model = this.imageCfg.visionModel || '@cf/meta/llama-3.2-11b-vision-instruct';
+        const url = 'https://api.cloudflare.com/client/v4/accounts/' + accountId + '/ai/run/' + model;
+        const res = await this.fetch(url, {
+          method: 'POST',
+          headers: { authorization: 'Bearer ' + cfToken, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            messages: [
+              {
+                role: 'user',
+                content: [
+                  { type: 'text', text: ask },
+                  { type: 'image', image: [...buffer] }
+                ]
+              }
+            ]
+          }),
+          signal: this._timeout(90000)
+        });
+        if (!res.ok) throw new AIError('upstream', 'خدمة قراءة الصورة ردت بخطأ ' + res.status);
+        const json = await res.json().catch(() => null);
+        const text = sanitizeText(json?.result?.response || AIClient.extractText(json), 4000);
+        if (text) return text;
+        throw new AIError('empty', 'ما طلع نص من الصورة');
+      } catch (err) {
+        lastErr =
+          err instanceof AIError
+            ? err
+            : err?.name === 'TimeoutError' || err?.name === 'AbortError'
+              ? new AIError('timeout', 'قراءة الصورة تأخرت')
+              : new AIError('network', 'تعذّر الاتصال بخدمة قراءة الصورة');
+      }
+    }
+
+    const openaiKey = this.env.OPENAI_API_KEY;
+    if (openaiKey) {
+      try {
+        const base = (this.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
+        const res = await this.fetch(base + '/chat/completions', {
+          method: 'POST',
+          headers: { authorization: 'Bearer ' + openaiKey, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            model: this.imageCfg.visionOpenaiModel || 'gpt-4o-mini',
+            messages: [
+              {
+                role: 'user',
+                content: [
+                  { type: 'text', text: ask },
+                  { type: 'image_url', image_url: { url: 'data:' + mimetype + ';base64,' + buffer.toString('base64') } }
+                ]
+              }
+            ]
+          }),
+          signal: this._timeout(90000)
+        });
+        if (!res.ok) throw new AIError('upstream', 'خدمة قراءة الصورة ردت بخطأ ' + res.status);
+        const json = await res.json().catch(() => null);
+        const text = sanitizeText(AIClient.extractText(json), 4000);
+        if (text) return text;
+        throw new AIError('empty', 'ما طلع نص من الصورة');
+      } catch (err) {
+        lastErr =
+          err instanceof AIError
+            ? err
+            : err?.name === 'TimeoutError' || err?.name === 'AbortError'
+              ? new AIError('timeout', 'قراءة الصورة تأخرت')
+              : new AIError('network', 'تعذّر الاتصال بخدمة قراءة الصورة');
+      }
+    }
+
+    if (lastErr) throw lastErr;
+    throw new AIError(
+      'vision_not_configured',
+      'قراءة الصور تحتاج إعداد CLOUDFLARE_ACCOUNT_ID وCLOUDFLARE_API_TOKEN أو OPENAI_API_KEY في ملف .env'
+    );
+  }
+
   async _readImageResponse(res) {
     const type = res.headers?.get?.('content-type') || '';
     if (type.startsWith('image/')) {

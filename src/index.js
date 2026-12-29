@@ -13,6 +13,7 @@ import { GroupSettingsStore } from './data/groups.js';
 import { AccessStore } from './data/access.js';
 import { StickerStore } from './data/stickers.js';
 import { ImageStore } from './data/images.js';
+import { ExtraStore } from './data/extras.js';
 import { saveConfig, configForDisk } from './config.js';
 import { AIClient } from './lib/ai.js';
 import { SlidingWindowLimiter, Cooldowns } from './lib/ratelimit.js';
@@ -31,6 +32,8 @@ async function main() {
   const access = new AccessStore({ dataDir });
   const stickers = new StickerStore({ dataDir });
   const images = new ImageStore({ dataDir });
+  // 1.12.0: مخزن المزايا الإضافية (وضع الغياب .غائب)
+  const extra = new ExtraStore({ dataDir });
   // المزوّدات الاحتياطية تُمرَّر للعميل (ترجمة Google العامة وصوت Google TTS)
   const ai = new AIClient({ ...cfg.ai, image: cfg.image, providers: cfg.providers });
 
@@ -59,6 +62,7 @@ async function main() {
     access,
     stickers,
     images,
+    extra,
     ai,
     runtime,
     registry,
@@ -110,6 +114,7 @@ async function main() {
       access.close();
       stickers.close();
       images.close();
+      extra.close();
       await dashboard.close();
     } finally {
       process.exit(0);

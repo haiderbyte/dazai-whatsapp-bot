@@ -223,7 +223,38 @@ export const COMMAND_EMOJIS = {
       reactionToggle: '💠',
       // 1.10.29: بطاقة المستوى (Stellar levelup)
       levelup: '📈',
-      deleteMsg: '🗑️'
+      deleteMsg: '🗑️',
+      // 1.12.0: إيموجي الأوامر الجديدة
+      eightBall: '🎱',
+      mines: '💣',
+      tarot: '🔮',
+      absent: '🌙',
+      back: '↩️',
+      pomodoro: '🍅',
+      units: '📐',
+      synonym: '📖',
+      lyrics: '🎤',
+      followChannel: '📡',
+      rules: '📜',
+      captcha: '🔐',
+      antiRaid: '🚨',
+      raidLift: '🛡️',
+      slowmode: '🐢',
+      purge: '🧹',
+      antiCaps: '🔠',
+      antiForward: '↪️',
+      autoReply: '💬',
+      notes: '🗒️',
+      report: '🚩',
+      dailyDigest: '📊',
+      poll: '📊',
+      linkSummary: '🔗',
+      readImage: '🧐',
+      fileSummary: '🗂️',
+      prompt: '📌',
+      hashtags: '#️⃣',
+      rewrite: '✨',
+      correct: '🖊️'
     };
 
 /** إيموجي افتراضي لكل قسم (يُستخدم إن غاب إيموجي الأمر) */
