@@ -27,7 +27,7 @@ export const PROVIDER_DEFAULTS = Object.freeze({
   chat: [],
   translate: ['google-free'],
   image: [],
-  tts: ['google-tts'],
+  tts: ['nezuko-tts', 'google-tts'],
   download: ['stellar-tiktok', 'stellar-instagram', 'stellar-pinterest'],
   search: [],
   stellar: { key: '' }
@@ -250,6 +250,21 @@ export const TRANSLATE_PROVIDERS = {
 export const IMAGE_PROVIDERS = {};
 
 export const TTS_PROVIDERS = {
+  // 1.12.1: مصدر الصوت الجديد من nezuko (بطلب المالك 29 ديسمبر) — أولًا ثم Google احتياطًا
+  'nezuko-tts': {
+    id: 'nezuko-tts',
+    name: 'Nezuko TTS',
+    kind: 'tts',
+    base: 'https://api.nezuko-wa.web.id',
+    source: 'https://api.nezuko-wa.web.id/api/tools/txt-to-voice (بطلب المالك 29 ديسمبر 2026)',
+    reliability: 'مجاني بلا مفتاح؛ يحوّل نصًا عربيًا/إنجليزيًا حتى 5000 حرف ويعيد MP3 مباشرة',
+    responseType: 'buffer',
+    mime: 'audio/mpeg',
+    singleRequest: true,
+    build: ({ text, lang }) => ({
+      url: `https://api.nezuko-wa.web.id/api/tools/txt-to-voice?text=${enc(text)}&lang=${enc(lang || 'ar')}`
+    })
+  },
   'google-tts': {
     id: 'google-tts',
     name: 'Google Translate TTS',
@@ -481,12 +496,32 @@ export class ProviderHub {
   async tts(text, { lang = 'ar', timeoutMs } = {}) {
     const clean = clip(text, 800);
     if (!clean) throw new ProviderError('bad_input', 'لا يوجد نص');
+    const lc = String(lang || 'ar').toLowerCase();
+    // 1.12.1: مزوّدات تقبل النص كاملًا في طلب واحد (nezuko حتى 5000 حرف) تُجرَّب أولًا
+    try {
+      const whole = await this._first(
+        'tts',
+        { text: clean, lang: lc },
+        { timeoutMs, filter: (p) => p.singleRequest === true }
+      );
+      return {
+        buffer: whole.out.buffer,
+        mime: /^audio\//i.test(whole.out.mime || '') ? whole.out.mime : 'audio/mpeg',
+        provider: whole.provider
+      };
+    } catch {
+      /* ما فيه مزوّد نص كامل أو فشل → نجرب المزوّدات المقسّمة (Google TTS) */
+    }
     const chunks = splitText(clean, 180, 4);
     const buffers = [];
     let mime = 'audio/mpeg';
     let providerId = null;
     for (const chunk of chunks) {
-      const found = await this._first('tts', { text: chunk, lang: String(lang || 'ar').toLowerCase() }, { timeoutMs });
+      const found = await this._first(
+        'tts',
+        { text: chunk, lang: lc },
+        { timeoutMs, filter: (p) => p.singleRequest !== true }
+      );
       buffers.push(found.out.buffer);
       if (/^audio\//i.test(found.out.mime)) mime = found.out.mime;
       providerId = found.provider;

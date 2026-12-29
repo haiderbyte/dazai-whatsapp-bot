@@ -558,6 +558,56 @@ export class MessageHandler {
           rest: value,
           args: value ? [value] : []
         };
+      }else if (interactionId.startsWith('film:')) {
+        // 1.12.1: أزرار الفيلم — اختيار نتيجة بحث (film:s:<id>) أو جودة للتحميل (film:q:<id>:<quality>) → أمر «فيلم»
+        const value = interactionId.slice(5).replace(/:/g, ' ').trim();
+        parsed = {
+          isCommand: true,
+          rawName: 'فيلم',
+          name: normalizeArabic('فيلم'),
+          rest: value,
+          args: value ? value.split(/\s+/).filter(Boolean) : []
+        };
+      } else if (interactionId.startsWith('pin:')) {
+        // 1.12.1: قائمة اختيار وسائط بينترست (pin:pick:<index>) → أمر «بين»
+        const value = interactionId.slice(4).replace(/:/g, ' ').trim();
+        parsed = {
+          isCommand: true,
+          rawName: 'بين',
+          name: normalizeArabic('بين'),
+          rest: value,
+          args: value ? value.split(/\s+/).filter(Boolean) : []
+        };
+      } else if (interactionId.startsWith('app:')) {
+        // 1.12.1: زر اختيار تطبيق من نتائج البحث (app:pick:<package>) → أمر «تطبيق»
+        const value = interactionId.slice(4).replace(/:/g, ' ').trim();
+        parsed = {
+          isCommand: true,
+          rawName: 'تطبيق',
+          name: normalizeArabic('تطبيق'),
+          rest: value,
+          args: value ? value.split(/\s+/).filter(Boolean) : []
+        };
+      } else if (interactionId.startsWith('music:')) {
+        // 1.12.1: زر جودة أغنية يوتيوب ميوزك (music:q:<videoId>:<index>) → أمر «اغنيه»
+        const value = interactionId.slice(6).replace(/:/g, ' ').trim();
+        parsed = {
+          isCommand: true,
+          rawName: 'اغنيه',
+          name: normalizeArabic('اغنيه'),
+          rest: value,
+          args: value ? value.split(/\s+/).filter(Boolean) : []
+        };
+      } else if (interactionId.startsWith('book:')) {
+        // 1.12.1: أزرار الكتب (book:pick:<id> أو book:<id>:<format>) → أمر «كتاب»
+        const value = interactionId.slice(5).replace(/:/g, ' ').trim();
+        parsed = {
+          isCommand: true,
+          rawName: 'كتاب',
+          name: normalizeArabic('كتاب'),
+          rest: value,
+          args: value ? value.split(/\s+/).filter(Boolean) : []
+        };
       }
     }
     if (!parsed.isCommand) {

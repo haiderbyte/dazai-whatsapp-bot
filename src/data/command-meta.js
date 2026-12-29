@@ -165,6 +165,14 @@ export const COMMAND_EMOJIS = {
   // تحميل
   youtube: '▶️',
   facebook: '📘',
+  // 1.12.1: أوامر nezuko الجديدة
+  movie: '🎬',
+  snapchat: '👻',
+  allMedia: '📥',
+  appDownload: '📲',
+  ytMusic: '🎵',
+  bookDownload: '📚',
+  imageUpscale: '✨',
   // مالك
   developer: '👑',
   devCommands: '👑',

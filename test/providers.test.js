@@ -40,7 +40,7 @@ function bufRes(buf, mime) {
 
 test('المزوّدات الباقية: ترجمة Google وصوت Google + تحميل Stellar', () => {
   const ids = Object.keys(ALL_PROVIDERS).sort();
-  assert.deepEqual(ids, ['google-free', 'google-tts', 'stellar-instagram', 'stellar-pinterest', 'stellar-tiktok']);
+  assert.deepEqual(ids, ['google-free', 'google-tts', 'nezuko-tts', 'stellar-instagram', 'stellar-pinterest', 'stellar-tiktok']);
   const stellarIds = ['stellar-tiktok', 'stellar-instagram', 'stellar-pinterest'];
   for (const [id, p] of Object.entries(ALL_PROVIDERS)) {
     assert.equal(p.id, id, `معرّف غير مطابق: ${id}`);
@@ -48,6 +48,9 @@ test('المزوّدات الباقية: ترجمة Google وصوت Google + ت�
       assert.equal(p.source, `https://api.stellarwa.xyz/dl/${p.platform}`, `مصدر Stellar غير مطابق: ${id}`);
       assert.equal(p.media, p.platform);
       assert.equal(p.needsKey, true);
+    } else if (id === 'nezuko-tts') {
+      // 1.12.1: مصدر صوت nezuko (بطلب المالك)
+      assert.match(p.source, /^https:\/\/api\.nezuko-wa\.web\.id\//, `مصدر nezuko غير مطابق: ${id}`);
     } else {
       assert.match(p.source, /^https:\/\/github\.com\/GataNina-Li\/GataBot-MD\//, `مصدر ناقص: ${id}`);
     }
@@ -57,7 +60,7 @@ test('المزوّدات الباقية: ترجمة Google وصوت Google + ت�
   }
   const def = defaultProvidersConfig();
   assert.deepEqual(def.translate, ['google-free']);
-  assert.deepEqual(def.tts, ['google-tts']);
+  assert.deepEqual(def.tts, ['nezuko-tts', 'google-tts']);
   assert.deepEqual(def.chat, []);
   assert.deepEqual(def.image, []);
   assert.deepEqual(def.download, ['stellar-tiktok', 'stellar-instagram', 'stellar-pinterest']);

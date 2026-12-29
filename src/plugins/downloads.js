@@ -1,10 +1,11 @@
 /**
  * ملف: src/plugins/downloads.js
  * الوظيفة: أوامر التحميل بلا أي مفتاح API خارجي:
- *   - تيك توك: Dazai API (/api/dl/tiktok) ثم TikWM العامة ثم Yuki API (/dl/tiktok) كبديل أخير.
+ *   - تيك توك: مصدر nezuko (api.nezuko-wa.web.id/api/download/tiktok-api، بطلب المالك 29 ديسمبر) ثم Dazai API (/api/dl/tiktok) ثم TikWM العامة ثم Yuki API (/dl/tiktok) كبديل أخير.
  *   - يوتيوب: p.oceansaver.in (طريقة ytdown المنقولة من LoliBot-MD — بلا مفتاح).
  *   - بينترست: Pinterest resource endpoint (طريقة pinterest من LoliBot-MD — بلا مفتاح).
- *   - إنستغرام: سلسلة YukiBot-MD نفسها (api.yuki-wabot.my.id /dl/instagram ثم ootaizumi ثم delirius ثم zenzxz).
+ *   - إنستغرام: مصدر nezuko (api.nezuko-wa.web.id/api/download/instagram-dl، بطلب المالك 29 ديسمبر) ثم سلسلة YukiBot-MD نفسها (api.yuki-wabot.my.id /dl/instagram ثم ootaizumi ثم delirius ثم zenzxz).
+ *   - بينترست: مصدر nezuko (api.nezuko-wa.web.id/api/download/pinterest-downloader، بطلب المالك 29 ديسمبر) ثم مورد Pinterest العام.
  * 1.10.28: .انستا تحوّل لسلسلة YukiBot-MD (لأن siputzx صار 404)، و.تيك يجرّب نقطة Yuki كبديل أخير.
  * كل المصادر مجانية وبلا مفاتيح، مع رسائل عربية واضحة عند الفشل.
  * (المصادر مذكورة في CREDITS.md)
@@ -29,6 +30,18 @@ export const PLATFORM_LABELS = {
 /** نقطة Yuki API ومفتاحها العام كما في YukiBot-MD (settings.js) */
 export const YUKI_API = 'https://api.yuki-wabot.my.id';
 export const YUKI_KEY = 'YukiBot-MD';
+
+/** نقاط API nezuko التي أرسلها المالك (29 ديسمبر) */
+export const NEZUKO_API_BASE = 'https://api.nezuko-wa.web.id';
+export const NEZUKO_INSTAGRAM_API = `${NEZUKO_API_BASE}/api/download/instagram-dl`;
+export const NEZUKO_PINTEREST_API = `${NEZUKO_API_BASE}/api/download/pinterest-downloader`;
+export const NEZUKO_TIKTOK_API = `${NEZUKO_API_BASE}/api/download/tiktok-api`;
+
+/** روابط صفحات التواصل (ليست ملف وسائط) — تُتجاهل عند استخراج الوسائط */
+const SOCIAL_PAGE_RE = /^https?:\/\/(?:[^/]+\.)?(?:facebook\.com|fb\.watch|fb\.com|instagram\.com|instagr\.am|pinterest\.[a-z.]+|pin\.it)\//i;
+function isSocialPageLink(url) {
+  return SOCIAL_PAGE_RE.test(String(url || ''));
+}
 
 /** مهلة كل طلب خارجي */
 const TIMEOUT_MS = 15000;
@@ -192,6 +205,50 @@ export async function runYukiTiktok(ctx, link) {
 }
 
 // ---------------------------------------------------------------------------
+// تيك توك: مصدر nezuko (بطلب المالك 29 ديسمبر) أولًا ثم Dazai API ثم TikWM ثم Yuki
+// ---------------------------------------------------------------------------
+
+/** يستخرج الفيديو (HD ثم SD) من رد nezuko tiktok-api: { success, title, author, quality, qualities:{hd,sd}, download } */
+export function parseNezukoTiktok(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  const flag = payload.success ?? payload.status ?? payload.ok;
+  if (flag === false || flag === 'false' || flag === 0) return null;
+  const q = payload.qualities && typeof payload.qualities === 'object' ? payload.qualities : {};
+  const video = [
+    payload.download,
+    q.hd, q.HD, q.sd, q.SD,
+    payload.video, payload.hd, payload.sd
+  ].find((u) => typeof u === 'string' && /^https?:\/\//i.test(u)) || '';
+  const images = [];
+  for (const key of ['images', 'photos']) {
+    const arr = payload[key];
+    if (!Array.isArray(arr)) continue;
+    for (const it of arr) {
+      const u = typeof it === 'string' ? it : it?.url;
+      if (typeof u === 'string' && /^https?:\/\//i.test(u) && !images.includes(u)) images.push(u);
+    }
+  }
+  if (!video && !images.length) return null;
+  return {
+    video: video || null,
+    images: images.slice(0, 10),
+    title: String(payload.title || payload.caption || payload.desc || '').trim().slice(0, 120)
+  };
+}
+
+/** تحميل تيك توك عبر مصدر nezuko (tiktok-api) — يرجع null إذا أرسل، أو كائن خطأ ليكمل للبديل */
+export async function runNezukoTiktok(ctx, link) {
+  try {
+    const payload = await fetchJson(`${NEZUKO_TIKTOK_API}?url=${encodeURIComponent(link)}`, { fetchImpl: ctx.fetchImpl || fetch });
+    const out = parseNezukoTiktok(payload);
+    if (!out) return Object.assign(new Error('empty'), { code: 'empty' });
+    return sendMedia(ctx, { video: out.video || undefined, images: out.images, title: out.title }, 'tiktok');
+  } catch (err) {
+    return err;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // يوتيوب: p.oceansaver.in (فكرة ytdown من LoliBot-MD)
 // ---------------------------------------------------------------------------
 
@@ -256,8 +313,19 @@ export function pinterestPinId(link) {
   return m ? m[1] : null;
 }
 
-/** يجلب وسائط بينترست من مورد Pinterest العام (بلا مفتاح) */
+/** يجلب وسائط بينترست: مصدر nezuko أولًا (بطلب المالك 29 ديسمبر) ثم مورد Pinterest العام (بلا مفتاح) */
 export async function fetchPinterest(link, { fetchImpl = fetch, timeoutMs = TIMEOUT_MS } = {}) {
+  try {
+    const payload = await fetchJson(`${NEZUKO_PINTEREST_API}?url=${encodeURIComponent(link)}`, { fetchImpl, timeoutMs });
+    const items = parseNezukoPinterest(payload);
+    if (items.length) {
+      const video = items.find((it) => it.type === 'video')?.url || null;
+      const images = items.filter((it) => it.type !== 'video').map((it) => it.url);
+      return { title: items[0].title || '', images, video };
+    }
+  } catch {
+    /* نجرب مصدر Pinterest العام بعدها */
+  }
   let target = link;
   // روابط pin.it المختصرة تتحول لإعادة توجيه؛ نتبعها بهدوء إن أمكن
   if (/pin\.it\//i.test(target)) {
@@ -327,10 +395,135 @@ export async function fetchPinterest(link, { fetchImpl = fetch, timeoutMs = TIME
 // إنستغرام: سلسلة YukiBot-MD (api.yuki-wabot ثم ootaizumi ثم delirius ثم zenzxz)
 // ---------------------------------------------------------------------------
 
-/** يجلب وسائط إنستغرام بنفس مصادر cmds/downloads/instagram.js في YukiBot-MD */
+/**
+ * يستخرج وسائط Instagram من رد مصدر nezuko (شكل التوثيق: { success, type, caption, author, items:[{kind, download_url, cover_url...}] })
+ * أو أي شكل شائع آخر ({ result/data/results ... }) — يرجع { video, images, title } أو null.
+ */
+export function parseNezukoInstagram(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  const flag = payload.success ?? payload.status ?? payload.ok;
+  if (flag === false || flag === 'false' || flag === 0) return null;
+  const videos = [];
+  const images = [];
+  const rest = [];
+  let title = '';
+  const seen = new Set();
+  const add = (list, url) => {
+    const s = String(url || '').trim();
+    if (!/^https?:\/\//i.test(s) || seen.has(s) || isSocialPageLink(s)) return;
+    seen.add(s);
+    list.push(s);
+  };
+  const walk = (node, key = '', depth = 0, hint = '') => {
+    if (node == null || depth > 8) return;
+    if (typeof node === 'string') {
+      const k = key.toLowerCase();
+      const s = node.trim();
+      if (!title && /^(title|caption|text|description|username|full_name)$/.test(k) && s && !/^https?:\/\//i.test(s)) {
+        title = s.replace(/\s+/g, ' ').slice(0, 100);
+        return;
+      }
+      if (!/^https?:\/\//i.test(s)) return;
+      // صور الحساب والأغلفة ليست الوسائط المطلوبة
+      if (/(?:avatar|profile|thumb|cover|thumbnail)/.test(k)) return;
+      if (isSocialPageLink(s)) return;
+      const isVideoExt = /\.(?:mp4|mov|webm|m4v)(?:[?#]|$)/i.test(s);
+      const isImageExt = /\.(?:jpe?g|png|webp|gif)(?:[?#]|$)/i.test(s);
+      if (hint === 'video' || isVideoExt || /(?:video|reel|mp4|play)/.test(k)) add(videos, s);
+      else if (hint === 'image' || isImageExt || /(?:image|photo|img|picture|pic)/.test(k)) add(images, s);
+      else if (/(?:download|url|link|src|media)/.test(k)) add(rest, s);
+      return;
+    }
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item, key, depth + 1, hint);
+      return;
+    }
+    if (typeof node === 'object') {
+      const t = String(node.type || node.kind || node.media_type || node.mimetype || '').toLowerCase();
+      let nextHint = hint;
+      if (node.isVideo === true || node.is_video === true || t === 'video' || t === 'reel' || /^video\//.test(t)) nextHint = 'video';
+      else if (node.isVideo === false || node.is_video === false || t === 'image' || t === 'photo' || /^image\//.test(t)) nextHint = 'image';
+      for (const [ek, ev] of Object.entries(node)) walk(ev, ek, depth + 1, nextHint);
+    }
+  };
+  walk(payload);
+  const video = videos[0] || null;
+  let finalImages = images.filter((u) => u !== video);
+  if (!video && !finalImages.length && rest.length) finalImages = rest.filter((u) => u !== video);
+  if (!video && !finalImages.length) return null;
+  return { video, images: finalImages.slice(0, 10), title };
+}
+
+/** يجلب وسائط إنستغرام من مصدر nezuko (يرجع null عند الفشل ليكمل لباقي المصادر) */
+export async function fetchNezukoInstagram(link, { fetchImpl = fetch, timeoutMs = TIMEOUT_MS } = {}) {
+  try {
+    const payload = await fetchJson(`${NEZUKO_INSTAGRAM_API}?url=${encodeURIComponent(link)}`, { fetchImpl, timeoutMs });
+    return parseNezukoInstagram(payload);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * يستخرج عناصر بينترست من رد مصدر nezuko (شكل التوثيق: { download, success, title, type })
+ * أو أي شكل شائع آخر، ويرجع مصفوفة { url, type: 'image'|'video', title }.
+ */
+export function parseNezukoPinterest(payload) {
+  if (!payload || typeof payload !== 'object') return [];
+  const flag = payload.success ?? payload.status ?? payload.ok;
+  if (flag === false || flag === 'false' || flag === 0) return [];
+  const items = [];
+  const seen = new Set();
+  let title = '';
+  const push = (url, type, name) => {
+    const s = String(url || '').trim();
+    if (!/^https?:\/\//i.test(s) || seen.has(s) || isSocialPageLink(s)) return;
+    seen.add(s);
+    items.push({ url: s, type: type === 'video' ? 'video' : 'image', title: name || '' });
+  };
+  const videoExt = /\.(?:mp4|mov|webm|m4v)(?:[?#]|$)/i;
+  const walk = (node, key = '', depth = 0, hint = '') => {
+    if (node == null || depth > 8) return;
+    if (typeof node === 'string') {
+      const k = key.toLowerCase();
+      const s = node.trim();
+      if (k === 'title' && s && !/^https?:\/\//i.test(s)) {
+        if (!title) title = s.replace(/\s+/g, ' ').slice(0, 100);
+        return;
+      }
+      if (!/^https?:\/\//i.test(s)) return;
+      if (/(?:avatar|profile|thumb|thumbnail|cover)/.test(k)) return;
+      if (isSocialPageLink(s)) return;
+      if (/(?:download|url|link|src|media|image|video|file)/.test(k) || hint) {
+        const type = hint === 'video' || videoExt.test(s) || /(?:video|mp4|play)/.test(k) ? 'video' : 'image';
+        push(s, type, title);
+      }
+      return;
+    }
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item, key, depth + 1, hint);
+      return;
+    }
+    if (typeof node === 'object') {
+      const t = String(node.type || node.kind || node.media_type || node.mimetype || '').toLowerCase();
+      let nextHint = hint;
+      if (node.isVideo === true || node.is_video === true || t === 'video' || t === 'reel' || /^video\//.test(t)) nextHint = 'video';
+      else if (node.isVideo === false || node.is_video === false || t === 'image' || t === 'photo' || /^image\//.test(t)) nextHint = 'image';
+      for (const [ek, ev] of Object.entries(node)) walk(ev, ek, depth + 1, nextHint);
+    }
+  };
+  walk(payload);
+  return items.map((it) => ({ ...it, title: it.title || title })).slice(0, 10);
+}
+
+/** يجلب وسائط إنستغرام: مصدر nezuko أولًا (بطلب المالك 29 ديسمبر) ثم مصادر cmds/downloads/instagram.js في YukiBot-MD */
 export async function fetchInstagram(link, { fetchImpl = fetch, timeoutMs = TIMEOUT_MS } = {}) {
   const enc = encodeURIComponent(link);
   const sources = [
+    {
+      url: `${NEZUKO_INSTAGRAM_API}?url=${enc}`,
+      pick: (r) => parseNezukoInstagram(r)
+    },
     {
       url: `${YUKI_API}/dl/instagram?url=${enc}&key=${encodeURIComponent(YUKI_KEY)}`,
       pick: (r) => {
@@ -380,6 +573,9 @@ export async function fetchInstagram(link, { fetchImpl = fetch, timeoutMs = TIME
           images: found.isVideo ? [] : [found.url],
           title: found.title || ''
         };
+      }
+      if (found && (found.video || (Array.isArray(found.images) && found.images.length))) {
+        return { video: found.video || null, images: found.images || [], title: found.title || '' };
       }
       lastErr = Object.assign(new Error('empty'), { code: 'empty' });
     } catch (err) {
@@ -493,6 +689,9 @@ export async function runPlatformDownload(ctx, rawInput, { platformHint = null }
   let error = null;
   try {
     if (platform === 'tiktok') {
+      // 1.12.1: مصدر nezuko (tiktok-api) أولًا ثم Dazai API ثم TikWM ثم Yuki
+      error = await runNezukoTiktok(ctx, link);
+      if (!error) return null;
       error = await runDazaiTiktok(ctx, link);
       if (!error) return null;
       try {

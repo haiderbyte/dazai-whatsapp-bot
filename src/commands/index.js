@@ -170,7 +170,8 @@ export function buildRegistry(extraCommands = []) {
     }
     return c;
   });
-  const dazaiAliasCommands = dazaiApiCommands.map((c) => {
+  // 1.12.1: «.كتاب» انتقل إلى yuki-11026.js (nezuko book-search + book-download) فنستثني نسخة dazai-api
+  const dazaiAliasCommands = dazaiApiCommands.filter((c) => c.id !== 'books').map((c) => {
     if (c.id === 'currency') return withAliases(c, ['سعر', 'سعر_العملة', 'سعر_العملات']);
     if (c.id === 'dict') return withAliases(c, ['معجم', 'معجم_عربي', 'المعجم']);
     if (c.id === 'shorten') return withAliases(c, ['مختصر', 'مختصر_رابط', 'اختصار_رابط']);

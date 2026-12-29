@@ -395,6 +395,21 @@ export const dazaiApiCommands = [
     description: 'صورة كلب عشوائية',
     usage: '.كلب',
     async run(ctx) {
+      // 1.12.1: مصدر nezuko /api/fun/dog-image أولًا (بطلب المالك 29 ديسمبر) ثم Dazai API
+      const NEZUKO_DOG_API = 'https://api.nezuko-wa.web.id/api/fun/dog-image';
+      try {
+        const fetchImpl = ctx.fetchImpl || fetch;
+        const res = await fetchImpl(NEZUKO_DOG_API, { headers: { accept: 'application/json' } });
+        if (res?.ok) {
+          const data = await res.json();
+          if (data && data.success !== false && typeof data.url === 'string' && /^https?:\/\//i.test(data.url)) {
+            await sendImageUrl(ctx, data.url, '🐶 كلب');
+            return null;
+          }
+        }
+      } catch {
+        /* نجرب مصدر Dazai API */
+      }
       return runImageEndpoint(
         ctx,
         '/api/dog',
