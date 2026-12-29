@@ -15,14 +15,14 @@ import { setGame, getGame, clearGame } from './fun.js';
 /** أجوبة كرة الحظ */
 export const EIGHT_BALL_ANSWERS = [
   'نعم بالتأكيد ✅',
-  'الجواب نعمم 👍',
-  'بلاشك ✨',
+  'الجواب نعم 👍',
+  'بلا شك ✨',
   'غالبًا نعم 🌤️',
   'الأفضل أن تنتظر قليلًا ⏳',
-  'ما أقدر أجزم الآئ 🤔',
-  'لا تمبلل على ذلك ❌',
-  'الجواب لا 🚩',
-  'بعيؘ كل البعدП��',
+  'ما أقدر أجزم الآن 🤔',
+  'لا تعتمد على ذلك ❌',
+  'الجواب لا 🚫',
+  'بعيد كل البعد 🌙',
   'الفرص ضعيفة 😕',
   'اسأل مرة ثانية بعد شوي 🔄',
   'النجوم تقول: نعم 🌟',
@@ -36,7 +36,7 @@ export const EIGHT_BALL_ANSWERS = [
   'الأمر يحتاج نظرة أعمق 🔍'
 ];
 
-/** بطاقات التاروت الكبرآ الـ22 مع معانيها المختصرة */
+/** بطاقات التاروت الكبرى الـ22 مع معانيها المختصرة */
 export const TAROT_CARDS = [
   { name: 'المجنون', emoji: '🃏', meaning: 'بداية جديدة، مغامرة، وثقة بالطريق' },
   { name: 'الساحر', emoji: '🧙', meaning: 'إرادة وقدرة على تحقيق ما تريد' },
@@ -46,7 +46,7 @@ export const TAROT_CARDS = [
   { name: 'الكبير', emoji: '📿', meaning: 'تقاليد وتوجيه من شخص حكيم' },
   { name: 'العاشقان', emoji: '💞', meaning: 'ارتباط، اختيار من القلب، وانسجام' },
   { name: 'العربة', emoji: '🛞', meaning: 'انتصار وتقدّم وسيطرة على المسار' },
-  { name: 'القوة', emoji: '🦁', meaning: 'شجاعة وصبر وقوة داخلية هاد؆ة' },
+  { name: 'القوة', emoji: '🦁', meaning: 'شجاعة وصبر وقوة داخلية هادئة' },
   { name: 'الناسك', emoji: '🕯️', meaning: 'تأمل وبحث عن الحكمة' },
   { name: 'عجلة الحظ', emoji: '🎡', meaning: 'تغيّر وتحوّل، فرصة تدور لك' },
   { name: 'العدالة', emoji: '⚖️', meaning: 'توازن وإنصاف ونتيجة عادلة' },
@@ -122,7 +122,7 @@ export function renderMinesBoard(state) {
 export function revealMinesCell(state, r, c) {
   const size = Number(state?.size) || 5;
   if (!Number.isInteger(r) || !Number.isInteger(c) || r < 0 || c < 0 || r >= size || c >= size) {
-    return { ok: false, error: 'الإصداثيات خارج الشبكة' };
+    return { ok: false, error: 'الإحداثيات خارج الشبكة' };
   }
   const cell = state.cells[r * size + c];
   if (!cell) return { ok: false, error: 'خانة غير صالحة' };
@@ -202,7 +202,7 @@ export const extraGameCommands = [
       const r = Number(rawArgs[0]);
       const c = Number(rawArgs[1]);
       if (r < 1 || r > game.size || c < 1 || c > game.size) {
-        return ctx.reply(`الإصداثيات لازم تكون بين 1 و ${game.size}. مثال: .مناجم 2 3`);
+        return ctx.reply(`الإحداثيات لازم تكون بين 1 و ${game.size}. مثال: .مناجم 2 3`);
       }
       const res = revealMinesCell(game, r - 1, c - 1);
       if (!res.ok) {
