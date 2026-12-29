@@ -21,8 +21,8 @@ jobs:
           python3 - <<'PY'
           import base64, hashlib, io, json, lzma, os, shutil, tarfile
 
-          EXPECTED = 3
-          SHA = '41e412431da5219bf409d7a3894fa7753781f246ceda1019cb82655eed1b4447'
+          EXPECTED = 4
+          SHA = 'd2b9ccc8420ab651c8d326bbae5baef7ce714f1327ccf32417661fb054976153'
           chunk_dir = '.pally-1121'
           names = ['chunk_%02d.txt' % i for i in range(EXPECTED)]
           if not all(os.path.exists(os.path.join(chunk_dir, n)) for n in names):
@@ -60,5 +60,5 @@ jobs:
           git config user.name 'haiderbyte'
           git config user.email 'knw986305@gmail.com'
           git add -A
-          git commit -m '1.12.1: nezuko API sources and new commands (movie, haml, app, music, book, upscale, snap, pinterest)'
+          git commit -m '1.12.1: nezuko API sources and new commands (movie, haml, app, music, book, upscale, snap, pinterest, tts)'
           git push origin HEAD:main
