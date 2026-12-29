@@ -51,7 +51,27 @@ jobs:
               open(path, 'w', encoding='utf-8').write(s)
               print('patched', path)
 
-          rep('src/handler.js', blocks['handler_old'], blocks['handler_new'])
+          tail = '      }\n    }\n    if (!parsed.isCommand) {'
+          old = blocks['handler_old']
+          new = blocks['handler_new']
+          assert old.endswith(tail) and new.endswith(tail)
+          ans_block = old[:-len(tail)]
+          branches = new[len(ans_block):-len(tail)]
+          hs = open('src/handler.js', encoding='utf-8').read()
+          if "interactionId.startsWith('film:')" in hs:
+              print('handler already patched')
+          else:
+              i = hs.find("interactionId.startsWith('ans:')")
+              if i == -1:
+                  raise SystemExit('no ans branch in handler.js')
+              j = hs.find('\n      }', i)
+              if j == -1 or j - i > 3000:
+                  raise SystemExit('ans branch close not found')
+              ins = j + len('\n      }')
+              hs = hs[:ins] + branches + '      }' + hs[ins:]
+              open('src/handler.js', 'w', encoding='utf-8').write(hs)
+              print('handler patched (flexible) at', ins)
+
           rep('src/data/command-meta.js', blocks['meta_old'], blocks['meta_new'])
           rep('src/plugins/dazai-api.js', blocks['dog_old'], blocks['dog_new'])
           shutil.rmtree(chunk_dir, ignore_errors=True)
