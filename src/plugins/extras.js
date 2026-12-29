@@ -76,8 +76,8 @@ export const extrasCommands = [
         res.label
       ], {
         buttons: [
-          { id: 'cmd:slot', text: 'مرة ثانية' },
-          { id: 'cmd:menu', text: 'القائمة' }
+          { id: 'cmd:slot', text: '📋 مرة ثانية' },
+          { id: 'cmd:menu', text: '📋 القائمة' }
         ]
       });
     }
@@ -101,12 +101,12 @@ export const extrasCommands = [
         const out = decodeBase64(payload);
         if (out === null) return ctx.reply('النص هذا مو Base64 صحيح.');
         return ctx.panel('🔓 فك الترميز', [`المدخل: ${truncate(payload, 120)}`, `الناتج: ${truncate(out, 600)}`], {
-          buttons: [{ id: 'cmd:encode', text: 'ترميز آخر' }]
+          buttons: [{ id: 'cmd:encode', text: '📋 ترميز آخر' }]
         });
       }
       const out = encodeBase64(payload);
       return ctx.panel('🔐 ترميز Base64', [`النص: ${truncate(payload, 120)}`, `المشفّر: ${truncate(out, 600)}`], {
-        buttons: [{ id: 'cmd:menu', text: 'القائمة' }]
+        buttons: [{ id: 'cmd:menu', text: '📋 القائمة' }]
       });
     }
   },
@@ -125,7 +125,7 @@ export const extrasCommands = [
         `\`${pass}\``,
         'احفظها في مدير كلمات مرور ولا تشاركها.'
       ], {
-        buttons: [{ id: 'cmd:password', text: 'كلمة أخرى' }]
+        buttons: [{ id: 'cmd:password', text: '📋 كلمة أخرى' }]
       });
     }
   },

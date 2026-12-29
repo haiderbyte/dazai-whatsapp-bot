@@ -14,6 +14,12 @@ export const whatsnewCommand = {
   usage: '.جديد',
   async run(ctx) {
     const lines = [
+      `${ORN.star} 1.12.1: .فيس .انستا .تيك .كلب — مصادر nezuko الجديدة أولًا`,
+      `${ORN.star} 1.12.1: .بين بدل .بينترست مع قائمة اختيار، و.سناب جديد لسناب شات`,
+      `${ORN.star} 1.12.1: .فيلم بحث وتحميل بجودات وأزرار، و.حمل لكل الوسائط`,
+      `${ORN.star} 1.12.1: .تطبيق (.apk) و.اغنيه MP3 بأزرار جودة و.كتاب epub/pdf/txt`,
+      `${ORN.star} 1.12.1: .تحسين لرفع جودة الصورة ×2/×4، و.اسمعها عبر txt-to-voice أولًا`,
+      `${ORN.star} 1.12.1: أزرار .ذكاء صارت 🚀 اختصار 🌐 ترجم 🔊 اسمعها ✨ سؤال جديد، وتوحيد إيموجي كل الأزرار`,
       `${ORN.star} النسخة: ${ctx.cfg.version || '1.11.1'}`,
       DIVIDER,
       `${ORN.star} 1.11.8: .تنظيف صار يحذف الملفات المؤقتة داخل الجلسة فقط (session/tmp والكاش) ولا يلمس tmp/ ولا data/ ولا ملفات الجلسة والمصادقة`,
@@ -40,8 +46,8 @@ export const whatsnewCommand = {
     ];
     return ctx.panel('🆕 ما الجديد', lines, {
       buttons: [
-        { id: 'cmd:menu', text: 'القائمة' },
-        { id: 'cmd:developer', text: 'المطور' }
+        { id: 'cmd:menu', text: '📋 القائمة' },
+        { id: 'cmd:developer', text: '📋 المطور' }
       ]
     });
   }

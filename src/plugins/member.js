@@ -198,7 +198,7 @@ export const memberCommands = [
         `${progressBar(pct)}`,
         DIVIDER,
         `+${pts} نقطة تفاعل`
-      ], { buttons: [{ id: 'cmd:love', text: 'مرة ثانية' }, { id: 'cmd:menu', text: 'الأوامر' }] });
+      ], { buttons: [{ id: 'cmd:love', text: '📋 مرة ثانية' }, { id: 'cmd:menu', text: '📋 الأوامر' }] });
     }
   },
   {
@@ -221,7 +221,7 @@ export const memberCommands = [
         label,
         DIVIDER,
         `+${pts} نقطة تفاعل`
-      ], { buttons: [{ id: 'cmd:compat', text: 'مرة ثانية' }, { id: 'cmd:menu', text: 'الأوامر' }] });
+      ], { buttons: [{ id: 'cmd:compat', text: '📋 مرة ثانية' }, { id: 'cmd:menu', text: '📋 الأوامر' }] });
     }
   },
   {
@@ -242,7 +242,7 @@ export const memberCommands = [
       const value = (p * num) / 100;
       return ctx.panel('🧮 نسبة مئوية', [
         `${formatNumber(p)}% من ${formatNumber(num)} = ${formatNumber(Math.round(value * 100) / 100)}`
-      ], { buttons: [{ id: 'cmd:calc', text: 'حاسبة' }] });
+      ], { buttons: [{ id: 'cmd:calc', text: '📋 حاسبة' }] });
     }
   },
   {
@@ -267,7 +267,7 @@ export const memberCommands = [
       if (max - min > 1_000_000_000) max = min + 1_000_000_000;
       const value = randomInt(min, max);
       return ctx.panel('🔢 رقم عشوائي', [`بين ${formatNumber(min)} و${formatNumber(max)}`, `النتيجة: ${formatNumber(value)}`], {
-        buttons: [{ id: 'cmd:randnum', text: 'رقم آخر' }]
+        buttons: [{ id: 'cmd:randnum', text: '📋 رقم آخر' }]
       });
     }
   },
@@ -284,7 +284,7 @@ export const memberCommands = [
       let out = '';
       for (let i = 0; i < n; i += 1) out += alphabet[randomInt(0, alphabet.length - 1)];
       return ctx.panel('🔤 حروف عشوائية', [`الحروف: ${out}`, `العدد: ${out.length}`], {
-        buttons: [{ id: 'cmd:letters', text: 'مرة ثانية' }]
+        buttons: [{ id: 'cmd:letters', text: '📋 مرة ثانية' }]
       });
     }
   },
@@ -306,7 +306,7 @@ export const memberCommands = [
         `البرج: ${sign.emoji} ${sign.name}`,
         DIVIDER,
         `+${pts} نقطة تفاعل`
-      ], { buttons: [{ id: 'cmd:zodiac', text: 'تاريخ آخر' }] });
+      ], { buttons: [{ id: 'cmd:zodiac', text: '📋 تاريخ آخر' }] });
     }
   },
   {
@@ -323,7 +323,7 @@ export const memberCommands = [
       }
       const lines = [];
       for (let i = 1; i <= 12; i += 1) lines.push(`${n} × ${i} = ${n * i}`);
-      return ctx.panel(`✖️ جدول ${n}`, lines, { buttons: [{ id: 'cmd:times', text: 'جدول آخر' }] });
+      return ctx.panel(`✖️ جدول ${n}`, lines, { buttons: [{ id: 'cmd:times', text: '📋 جدول آخر' }] });
     }
   },
   {
@@ -346,7 +346,7 @@ export const memberCommands = [
       return ctx.panel('⏳ عداد', [
         kv('التاريخ', `${parsed.day}/${parsed.month}/${year}`),
         `المتبقي: ${formatNumber(days)} يوم و${formatNumber(hours)} ساعة`
-      ], { buttons: [{ id: 'cmd:countdown', text: 'تاريخ آخر' }] });
+      ], { buttons: [{ id: 'cmd:countdown', text: '📋 تاريخ آخر' }] });
     }
   },
   {
@@ -359,7 +359,7 @@ export const memberCommands = [
     async run(ctx) {
       const pts = award(ctx, 1, 2);
       return ctx.panel('📿 ذكر', [pickRandom(DUAS), DIVIDER, `+${pts} نقطة تفاعل`], {
-        buttons: [{ id: 'cmd:adhkar', text: 'ذكر آخر' }]
+        buttons: [{ id: 'cmd:adhkar', text: '📋 ذكر آخر' }]
       });
     }
   },
@@ -372,7 +372,7 @@ export const memberCommands = [
     usage: '.نصيحه',
     async run(ctx) {
       return ctx.panel('💡 نصيحة', [pickRandom(ADVICES)], {
-        buttons: [{ id: 'cmd:advice', text: 'نصيحة أخرى' }]
+        buttons: [{ id: 'cmd:advice', text: '📋 نصيحة أخرى' }]
       });
     }
   },
@@ -391,8 +391,8 @@ export const memberCommands = [
         body: frame('🤔 لو خيروك', [`أ) ${q.a}`, `ب) ${q.b}`, DIVIDER, 'اختر من الأزرار أو اكتب .جواب أ / .جواب ب']),
         footer: ctx.cfg?.botName || 'دزاري',
         buttons: [
-          { id: 'ans:a', text: 'أ' },
-          { id: 'ans:b', text: 'ب' }
+          { id: 'ans:a', text: '⚡ أ' },
+          { id: 'ans:b', text: '⚡ ب' }
         ]
       });
     }
@@ -406,7 +406,7 @@ export const memberCommands = [
     usage: '.كذبه',
     async run(ctx) {
       return ctx.panel('😏 كذبة اليوم', [pickRandom(LIES)], {
-        buttons: [{ id: 'cmd:lie', text: 'كذبة ثانية' }]
+        buttons: [{ id: 'cmd:lie', text: '📋 كذبة ثانية' }]
       });
     }
   },
@@ -425,8 +425,8 @@ export const memberCommands = [
         body: frame('✅❌ صح أم خطأ', [q.text, DIVIDER, 'اكتب: .جواب صح أو .جواب خطأ']),
         footer: ctx.cfg?.botName || 'دزاري',
         buttons: [
-          { id: 'ans:صح', text: 'صح ✅' },
-          { id: 'ans:خطأ', text: 'خطأ ❌' }
+          { id: 'ans:صح', text: '⚡ صح ✅' },
+          { id: 'ans:خطأ', text: '⚡ خطأ ❌' }
         ]
       });
     }
@@ -447,7 +447,7 @@ export const memberCommands = [
       }
       const body = Array.from({ length: n }, (_, i) => funRepeatLine(text, i)).join('\n');
       return ctx.panel('🔁 تكرار مرح', [body.slice(0, 900)], {
-        buttons: [{ id: 'cmd:repeat', text: 'مرة ثانية' }]
+        buttons: [{ id: 'cmd:repeat', text: '📋 مرة ثانية' }]
       });
     }
   },
@@ -460,7 +460,7 @@ export const memberCommands = [
     usage: '.مثل',
     async run(ctx) {
       return ctx.panel('📜 مثل', [pickRandom(PROVERBS)], {
-        buttons: [{ id: 'cmd:proverb', text: 'مثل آخر' }]
+        buttons: [{ id: 'cmd:proverb', text: '📋 مثل آخر' }]
       });
     }
   },
@@ -474,7 +474,7 @@ export const memberCommands = [
     async run(ctx) {
       const pts = award(ctx, 1, 3);
       return ctx.panel('📚 معلومة', [pickRandom(FACTS), DIVIDER, `+${pts} نقطة تفاعل`], {
-        buttons: [{ id: 'cmd:fact', text: 'معلومة أخرى' }]
+        buttons: [{ id: 'cmd:fact', text: '📋 معلومة أخرى' }]
       });
     }
   },
@@ -503,7 +503,7 @@ export const memberCommands = [
       const mm = ctx.memberMention ? ctx.memberMention(chosen) : { text: `@${jidUser(chosen)}`, jids: [chosen] };
       return ctx.panel('🎯 عضو عشوائي', [`الاختيار وقع على: ${mm.text}`], {
         mentions: mm.jids,
-        buttons: [{ id: 'cmd:memberpick', text: 'اختيار آخر' }]
+        buttons: [{ id: 'cmd:memberpick', text: '📋 اختيار آخر' }]
       });
     }
   },
@@ -529,8 +529,8 @@ export const memberCommands = [
         'اجمع النقاط من الألعاب والأوامر الترفيهية و«.ستريك» اليومي.'
       ], {
         buttons: [
-          { id: 'cmd:pointstop', text: 'الترتيب' },
-          { id: 'cmd:badges', text: 'شاراتي' }
+          { id: 'cmd:pointstop', text: '📋 الترتيب' },
+          { id: 'cmd:badges', text: '📋 شاراتي' }
         ]
       });
     }
@@ -555,7 +555,7 @@ export const memberCommands = [
       const medals = ['🥇', '🥈', '🥉'];
       const lines = rows.map((r, i) => `${medals[i] || `${i + 1}.`} ${nameOf(ctx, r.jid)} — ${formatNumber(r.points)} نقطة`);
       return ctx.panel('🏆 توب النشاط', lines, {
-        buttons: [{ id: 'cmd:mypoints', text: 'نشاطي' }]
+        buttons: [{ id: 'cmd:mypoints', text: '📋 نشاطي' }]
       });
     }
   },
@@ -576,7 +576,7 @@ export const memberCommands = [
         return ctx.panel('🔥 ستريك', [
           `سجّلت اليوم بالفعل — ستريكك ${formatNumber(u.streak || 1)} يوم`,
           'ارجع بكرا عشان تكمّل السلسلة.'
-        ], { buttons: [{ id: 'cmd:mypoints', text: 'نشاطي' }] });
+        ], { buttons: [{ id: 'cmd:mypoints', text: '📋 نشاطي' }] });
       }
       const lastNum = u.lastStreak ? dayNumber(String(u.lastStreak)) : NaN;
       const streak = Number.isFinite(lastNum) && todayNum - lastNum === 1 ? (u.streak || 0) + 1 : 1;
@@ -589,7 +589,7 @@ export const memberCommands = [
         `أفضل ستريك: ${formatNumber(best)} يوم`,
         DIVIDER,
         `+${bonus} نقطة تفاعل ⭐`
-      ], { buttons: [{ id: 'cmd:mypoints', text: 'نشاطي' }] });
+      ], { buttons: [{ id: 'cmd:mypoints', text: '📋 نشاطي' }] });
     }
   },
   {
@@ -609,7 +609,7 @@ export const memberCommands = [
       );
       const earned = list.filter((b) => b.earned).length;
       return ctx.panel(`🎖️ شاراتي (${earned}/${list.length})`, lines, {
-        buttons: [{ id: 'cmd:mypoints', text: 'نشاطي' }]
+        buttons: [{ id: 'cmd:mypoints', text: '📋 نشاطي' }]
       });
     }
   },
@@ -622,7 +622,7 @@ export const memberCommands = [
     usage: '.دعاء',
     async run(ctx) {
       return ctx.panel('🤲 دعاء', [pickRandom(DUAS)], {
-        buttons: [{ id: 'cmd:dua', text: 'دعاء آخر' }]
+        buttons: [{ id: 'cmd:dua', text: '📋 دعاء آخر' }]
       });
     }
   },
@@ -637,11 +637,11 @@ export const memberCommands = [
       const res = decideResult(ctx.rest);
       if (res.kind === 'pick') {
         return ctx.panel('🎯 قرار', [`الخيارات: ${res.options.join(' • ')}`, `القرار: ${res.value}`], {
-          buttons: [{ id: 'cmd:decide', text: 'قرار آخر' }]
+          buttons: [{ id: 'cmd:decide', text: '📋 قرار آخر' }]
         });
       }
       return ctx.panel('🎯 قرار', [`القرار: ${res.value}`], {
-        buttons: [{ id: 'cmd:decide', text: 'قرار آخر' }]
+        buttons: [{ id: 'cmd:decide', text: '📋 قرار آخر' }]
       });
     }
   }

@@ -323,7 +323,7 @@ export const extraToolCommands = [
         'أي أحد يذكرك أو يرد على رسالتك في المجموعة بيوصله رد تلقائي.',
         `لما ترجع اكتب: ${ctx.cfg.prefixes[0]}راجع`
       ], {
-        buttons: [{ id: 'cmd:back', text: 'رجعت' }]
+        buttons: [{ id: 'cmd:back', text: '📋 رجعت' }]
       });
     }
   },
@@ -409,7 +409,7 @@ export const extraToolCommands = [
         kv('القيمة', `${m[1]} ${res.fromLabel}`),
         kv('النتيجة', `${res.value} ${res.toLabel}`)
       ], {
-        buttons: [{ id: 'cmd:units', text: 'تحويل آخر' }]
+        buttons: [{ id: 'cmd:units', text: '📋 تحويل آخر' }]
       });
     }
   },

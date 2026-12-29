@@ -75,7 +75,7 @@ export const extraAdminCommands = [
         return ctx.panel('📜 قواعد المجموعة', [
           cur.rules ? String(cur.rules) : 'ما فيه قواعد محفوظة لهذه المجموعة.'
         ], {
-          buttons: [{ id: 'cmd:rules', text: 'تحديث' }, { id: 'cmd:menu', text: 'الأوامر' }]
+          buttons: [{ id: 'cmd:rules', text: '📋 تحديث' }, { id: 'cmd:menu', text: '📋 الأوامر' }]
         });
       }
       if (!ctx.isAdmin && !ctx.isOwner) {

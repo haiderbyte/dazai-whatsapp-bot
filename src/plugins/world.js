@@ -126,8 +126,8 @@ export const worldCommands = [
             'أنت X والبوت O. اكتب رقم الخانة: .اكس 5'
           ], {
             buttons: [
-              { id: 'cmd:ttt', text: 'لعبة جديدة' },
-              { id: 'cmd:menu', text: 'الأوامر' }
+              { id: 'cmd:ttt', text: '📋 لعبة جديدة' },
+              { id: 'cmd:menu', text: '📋 الأوامر' }
             ]
           });
         }
@@ -162,19 +162,19 @@ export const worldCommands = [
           }
         }
         return ctx.panel('🎉 فزت!', [...tttBoardLines(board), DIVIDER, 'فزت على البوت 🎉 (+25 جولد و+15 خبرة)'], {
-          buttons: [{ id: 'cmd:ttt', text: 'لعبة جديدة' }, { id: 'cmd:menu', text: 'الأوامر' }]
+          buttons: [{ id: 'cmd:ttt', text: '📋 لعبة جديدة' }, { id: 'cmd:menu', text: '📋 الأوامر' }]
         });
       }
       if (result === 'draw') {
         clearTtt(ctx);
         return ctx.panel('🤝 تعادل', [...tttBoardLines(board), DIVIDER, 'تعادل! جرّب مرة ثانية'], {
-          buttons: [{ id: 'cmd:ttt', text: 'لعبة جديدة' }, { id: 'cmd:menu', text: 'الأوامر' }]
+          buttons: [{ id: 'cmd:ttt', text: '📋 لعبة جديدة' }, { id: 'cmd:menu', text: '📋 الأوامر' }]
         });
       }
       if (result === 'O') {
         clearTtt(ctx);
         return ctx.panel('😅 خسرت', [...tttBoardLines(board), DIVIDER, `البوت لعب الخانة ${botIdx + 1} وفاز`], {
-          buttons: [{ id: 'cmd:ttt', text: 'لعبة جديدة' }, { id: 'cmd:menu', text: 'الأوامر' }]
+          buttons: [{ id: 'cmd:ttt', text: '📋 لعبة جديدة' }, { id: 'cmd:menu', text: '📋 الأوامر' }]
         });
       }
       recordTtt(ctx, board);
@@ -183,7 +183,7 @@ export const worldCommands = [
         DIVIDER,
         `لعبت ${move}، والبوت لعب ${botIdx + 1}. دورك: .اكس <رقم>`
       ], {
-        buttons: [{ id: 'cmd:ttt', text: 'لعبة جديدة' }, { id: 'cmd:menu', text: 'الأوامر' }]
+        buttons: [{ id: 'cmd:ttt', text: '📋 لعبة جديدة' }, { id: 'cmd:menu', text: '📋 الأوامر' }]
       });
     }
   },
@@ -210,8 +210,8 @@ export const worldCommands = [
           `${p}وداع نص مع السلامة {name}`
         ], {
           buttons: [
-            { id: 'cmd:goodbye', text: 'تحديث' },
-            { id: 'cmd:menu', text: 'القائمة' }
+            { id: 'cmd:goodbye', text: '📋 تحديث' },
+            { id: 'cmd:menu', text: '📋 القائمة' }
           ]
         });
       }

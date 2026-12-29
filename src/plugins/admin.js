@@ -156,8 +156,8 @@ export const adminCommands = [
           `${p}ترحيب نص أهلًا {name}`
         ], {
           buttons: [
-            { id: 'cmd:antilink', text: 'منع الروابط' },
-            { id: 'cmd:menu', text: 'القائمة' }
+            { id: 'cmd:antilink', text: '📋 منع الروابط' },
+            { id: 'cmd:menu', text: '📋 القائمة' }
           ]
         });
       }
@@ -194,8 +194,8 @@ export const adminCommands = [
           kv('حد التحذير', `${cur.warnsToKick} تحذيرات`)
         ], {
           buttons: [
-            { id: 'cmd:antilink', text: 'تحديث' },
-            { id: 'cmd:menu', text: 'القائمة' }
+            { id: 'cmd:antilink', text: '📋 تحديث' },
+            { id: 'cmd:menu', text: '📋 القائمة' }
           ]
         });
       }

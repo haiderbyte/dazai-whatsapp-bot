@@ -205,7 +205,7 @@ export const uploadCommands = [
           kv('النوع', info.kind === 'image' ? 'صورة' : info.kind === 'video' ? 'فيديو' : 'صوت'),
           kv('السيرفر', server)
         ], {
-          buttons: [{ id: 'cmd:menu', text: 'الأوامر' }]
+          buttons: [{ id: 'cmd:menu', text: '📋 الأوامر' }]
         });
       } catch (err) {
         ctx.logger?.warn?.({ err: err?.message }, 'فشل الرفع إلى كل السيرفرات');

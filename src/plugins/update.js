@@ -167,7 +167,7 @@ export const updateCommand = {
         'سيُعاد تشغيل البوت تلقائيًا بعد لحظات ✅',
         `النسخة الحالية: ${ctx.cfg.version || '1.0.0'}`
       ], {
-        buttons: [{ id: 'cmd:restart', text: 'إعادة تشغيل' }]
+        buttons: [{ id: 'cmd:restart', text: '📋 إعادة تشغيل' }]
       });
     } catch (err) {
       return ctx.reply(

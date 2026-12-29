@@ -62,7 +62,7 @@ export const shopCommands = [
       const left = (u.lastDaily || 0) + cooldown - now;
       if (left > 0) {
         return ctx.panel('🎁 اليومي', ['استلمت جائزتك اليوم بالفعل.', `تبقى: ${formatDuration(left)}`], {
-          buttons: [{ id: 'cmd:mine', text: 'تعدين' }]
+          buttons: [{ id: 'cmd:mine', text: '📋 تعدين' }]
         });
       }
       const r = rollDaily();
@@ -84,8 +84,8 @@ export const shopCommands = [
         `رصيدك: ${formatNumber(ctx.economy.getUser(ctx.groupId, ctx.sender).gold)} جولد و${formatNumber(ctx.economy.getUser(ctx.groupId, ctx.sender).gems)} جوهرة`
       ], {
         buttons: [
-          { id: 'cmd:mine', text: 'تعدين' },
-          { id: 'cmd:shop', text: 'المتجر' }
+          { id: 'cmd:mine', text: '📋 تعدين' },
+          { id: 'cmd:shop', text: '📋 المتجر' }
         ]
       });
     }
@@ -114,8 +114,8 @@ export const shopCommands = [
         `💎 جواهر: +${formatNumber(r.gems)}`
       ], {
         buttons: [
-          { id: 'cmd:mine', text: 'عدّن مرة ثانية' },
-          { id: 'cmd:shop', text: 'المتجر' }
+          { id: 'cmd:mine', text: '📋 عدّن مرة ثانية' },
+          { id: 'cmd:shop', text: '📋 المتجر' }
         ]
       });
     }
@@ -135,8 +135,8 @@ export const shopCommands = [
         kv('قيمة الجوهرة', `${formatNumber(value)} جولد`)
       ], {
         buttons: [
-          { id: 'cmd:sell', text: 'بيع جواهر' },
-          { id: 'cmd:shop', text: 'المتجر' }
+          { id: 'cmd:sell', text: '📋 بيع جواهر' },
+          { id: 'cmd:shop', text: '📋 المتجر' }
         ]
       });
     }
@@ -189,7 +189,7 @@ export const shopCommands = [
           `تحتاج ${formatNumber(item.price)} ${currencyLabel(item.currency)}`,
           `معك ${formatNumber(balance)} ${currencyLabel(item.currency)}`
         ], {
-          buttons: [{ id: 'cmd:shop', text: 'المتجر' }]
+          buttons: [{ id: 'cmd:shop', text: '📋 المتجر' }]
         });
       }
       if (item.currency === 'gems') ctx.economy.addGems(ctx.groupId, ctx.sender, -item.price);
@@ -204,7 +204,7 @@ export const shopCommands = [
       if (item.id === 'mystery') {
         const result = applyMystery(ctx);
         return ctx.panel('🎁 فتح الصندوق', [result], {
-          buttons: [{ id: 'cmd:shop', text: 'المتجر' }]
+          buttons: [{ id: 'cmd:shop', text: '📋 المتجر' }]
         });
       }
       ctx.economy.addItem(ctx.groupId, ctx.sender, item.id, 1);
@@ -213,8 +213,8 @@ export const shopCommands = [
         `استخدمه بالأمر: .استعمل ${item.name}`
       ], {
         buttons: [
-          { id: 'cmd:inventory', text: 'حقيبتي' },
-          { id: 'cmd:shop', text: 'المتجر' }
+          { id: 'cmd:inventory', text: '📋 حقيبتي' },
+          { id: 'cmd:shop', text: '📋 المتجر' }
         ]
       });
     }
@@ -255,7 +255,7 @@ export const shopCommands = [
       ctx.economy.removeItem(ctx.groupId, ctx.sender, item.id, qty);
       ctx.economy.addGold(ctx.groupId, ctx.sender, total);
       return ctx.panel('💰 تم البيع', [`بعت ${formatNumber(qty)} × ${item.icon} ${item.name}`, `وحصلت ${formatNumber(total)} جولد`], {
-        buttons: [{ id: 'cmd:shop', text: 'المتجر' }]
+        buttons: [{ id: 'cmd:shop', text: '📋 المتجر' }]
       });
     }
   },
@@ -278,7 +278,7 @@ export const shopCommands = [
       const gain = item.effect?.xp ? item.effect.xp : 0;
       if (gain) ctx.economy.addXp(ctx.groupId, ctx.sender, gain);
       return ctx.panel(`${item.icon} استعملت ${item.name}`, gain ? [`حصلت على +${formatNumber(gain)} نقطة خبرة`] : ['تم الاستخدام'], {
-        buttons: [{ id: 'cmd:profile', text: 'ملفي' }]
+        buttons: [{ id: 'cmd:profile', text: '📋 ملفي' }]
       });
     }
   },
@@ -293,7 +293,7 @@ export const shopCommands = [
       const items = ctx.economy.listItems(ctx.groupId, ctx.sender);
       if (!items.length) {
         return ctx.panel('🎒 الحقيبة', ['الحقيبة فارغة. اشترِ من .متجر'], {
-          buttons: [{ id: 'cmd:shop', text: 'المتجر' }]
+          buttons: [{ id: 'cmd:shop', text: '📋 المتجر' }]
         });
       }
       const lines = items.map(({ id, qty }) => {
@@ -301,7 +301,7 @@ export const shopCommands = [
         return `• ${item ? `${item.icon} ${item.name}` : id} × ${formatNumber(qty)}`;
       });
       return ctx.panel('🎒 الحقيبة', lines, {
-        buttons: [{ id: 'cmd:shop', text: 'المتجر' }]
+        buttons: [{ id: 'cmd:shop', text: '📋 المتجر' }]
       });
     }
   }

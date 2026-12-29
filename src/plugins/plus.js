@@ -183,7 +183,7 @@ export const plusCommands = [
             'المصدر: Dazai API'
           ];
           return ctx.panel(`🕌 مواقيت الصلاة — ${city}`, lines, {
-            buttons: [{ id: 'cmd:menu', text: 'القائمة' }]
+            buttons: [{ id: 'cmd:menu', text: '📋 القائمة' }]
           });
         }
         ctx.logger?.warn?.({ err: res.error?.message }, 'فشل جلب مواقيت الصلاة من Dazai API، نجرب Aladhan');
@@ -205,7 +205,7 @@ export const plusCommands = [
           DIVIDER,
           'المصدر: Aladhan (حسب تقويم المدينة)'
         ], {
-          buttons: [{ id: 'cmd:menu', text: 'القائمة' }]
+          buttons: [{ id: 'cmd:menu', text: '📋 القائمة' }]
         });
       } catch (err) {
         return ctx.reply(failText('جلب مواقيت الصلاة', err));
@@ -241,7 +241,7 @@ export const plusCommands = [
             lines.push(DIVIDER, `غدًا: ${day.minC ?? '—'}°–${day.maxC ?? '—'}°${day.description ? ` — ${day.description}` : ''}`);
           }
           return ctx.panel(`🌤️ الطقس — ${place}`, lines, {
-            buttons: [{ id: 'cmd:menu', text: 'القائمة' }]
+            buttons: [{ id: 'cmd:menu', text: '📋 القائمة' }]
           });
         }
         ctx.logger?.warn?.({ err: res.error?.message }, 'فشل جلب الطقس من Dazai API، نجرب wttr.in');
@@ -262,7 +262,7 @@ export const plusCommands = [
           kv('الرطوبة', `${w.humidity}%`),
           kv('الرياح', `${w.windKmph} كم/س`)
         ], {
-          buttons: [{ id: 'cmd:menu', text: 'القائمة' }]
+          buttons: [{ id: 'cmd:menu', text: '📋 القائمة' }]
         });
       } catch (err) {
         return ctx.reply(failText('جلب الطقس', err));
@@ -279,7 +279,7 @@ export const plusCommands = [
     async run(ctx) {
       const list = worldTimes(new Date(ctx.now ? ctx.now() : Date.now()));
       return ctx.panel('🌍 التوقيت حول العالم', list.map((w) => `${w.name}: ${w.time}`), {
-        buttons: [{ id: 'cmd:time', text: 'وقتي' }]
+        buttons: [{ id: 'cmd:time', text: '📋 وقتي' }]
       });
     }
   },
@@ -329,7 +329,7 @@ export const plusCommands = [
         const out = binaryToText(payload);
         if (out === null) return ctx.reply('الشفرة غير صالحة — لازم أصفار وآحاد كل حرف 8 خانات مفصولة بمسافات.');
         return ctx.panel('🔓 فك العد الثنائي', [`الناتج: ${truncate(out, 800)}`], {
-          buttons: [{ id: 'cmd:binary', text: 'تشفير جديد' }]
+          buttons: [{ id: 'cmd:binary', text: '📋 تشفير جديد' }]
         });
       }
       const out = textToBinary(payload);
@@ -337,7 +337,7 @@ export const plusCommands = [
         `النص: ${truncate(payload, 120)}`,
         `الشفرة: ${truncate(out, 900)}`
       ], {
-        buttons: [{ id: 'cmd:menu', text: 'القائمة' }]
+        buttons: [{ id: 'cmd:menu', text: '📋 القائمة' }]
       });
     }
   },
@@ -363,7 +363,7 @@ export const plusCommands = [
           lines.push(`  ${r.url}`);
         }
         return ctx.panel(`🐙 نتائج GitHub — ${truncate(q, 40)}`, lines, {
-          buttons: [{ id: 'cmd:githubSearch', text: 'بحث آخر' }]
+          buttons: [{ id: 'cmd:githubSearch', text: '📋 بحث آخر' }]
         });
       } catch (err) {
         return ctx.reply(failText('بحث GitHub', err));

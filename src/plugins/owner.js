@@ -97,7 +97,7 @@ export const ownerCommands = [
           'سيُعاد تشغيل البوت تلقائيًا بعد لحظات ✅',
           `النسخة الحالية: ${ctx.cfg.version || '1.0.0'}`
         ], {
-          buttons: [{ id: 'cmd:restart', text: 'إعادة تشغيل' }]
+          buttons: [{ id: 'cmd:restart', text: '📋 إعادة تشغيل' }]
         });
       } catch (err) {
         return ctx.reply(
@@ -119,7 +119,7 @@ export const ownerCommands = [
     ownerOnly: true,
     async run(ctx) {
       await ctx.panel('♻️ إعادة تشغيل', ['سأعيد التشغيل تلقائيًا الآن…', 'البوت رجع اشتغل بعد لحظات ✅'], {
-        buttons: [{ id: 'cmd:menu', text: 'القائمة' }]
+        buttons: [{ id: 'cmd:menu', text: '📋 القائمة' }]
       });
       const doRestart = () => {
         try { autoRestartBot(ctx); } catch { /* تجاهل */ }
@@ -385,11 +385,11 @@ export const ownerCommands = [
     ownerOnly: true,
     async run(ctx) {
       const list = ctx.access ? ctx.access.get().blacklist : [];
-      if (!list.length) return ctx.panel('🚫 المحظورون', ['القائمة فارغة'], { buttons: [{ id: 'cmd:settings', text: 'الإعدادات' }] });
+      if (!list.length) return ctx.panel('🚫 المحظورون', ['القائمة فارغة'], { buttons: [{ id: 'cmd:settings', text: '📋 الإعدادات' }] });
       const lines = list.slice(0, 60).map((e, i) => `${i + 1}. ${e.includes('@') ? `جهة ${jidUser(e)}` : `+${e}`}`);
       if (list.length > 60) lines.push(`… و${list.length - 60} أخرى`);
       return ctx.panel(`🚫 المحظورون (${list.length})`, lines, {
-        buttons: [{ id: 'cmd:settings', text: 'الإعدادات' }]
+        buttons: [{ id: 'cmd:settings', text: '📋 الإعدادات' }]
       });
     }
   },
@@ -403,11 +403,11 @@ export const ownerCommands = [
     ownerOnly: true,
     async run(ctx) {
       const list = ctx.access ? ctx.access.get().whitelist : [];
-      if (!list.length) return ctx.panel('✅ المسموحون', ['القائمة فارغة'], { buttons: [{ id: 'cmd:settings', text: 'الإعدادات' }] });
+      if (!list.length) return ctx.panel('✅ المسموحون', ['القائمة فارغة'], { buttons: [{ id: 'cmd:settings', text: '📋 الإعدادات' }] });
       const lines = list.slice(0, 60).map((e, i) => `${i + 1}. ${e.includes('@') ? `جهة ${jidUser(e)}` : `+${e}`}`);
       if (list.length > 60) lines.push(`… و${list.length - 60} أخرى`);
       return ctx.panel(`✅ المسموحون (${list.length})`, lines, {
-        buttons: [{ id: 'cmd:settings', text: 'الإعدادات' }]
+        buttons: [{ id: 'cmd:settings', text: '📋 الإعدادات' }]
       });
     }
   },

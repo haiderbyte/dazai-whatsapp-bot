@@ -141,10 +141,10 @@ export const aiCommands = [
         return ctx.panel('🤖 رد الذكاء', [truncate(answer, ctx.cfg.limits.maxMessageLength)], {
           footer: 'وش تبي بعد؟',
           buttons: [
-            { id: 'ai:summarize', text: 'اختصر' },
-            { id: 'ai:translate', text: 'ترجم' },
-            { id: 'ai:voice', text: 'اسمعها' },
-            { id: 'ai:again', text: 'سؤال جديد' }
+            { id: 'ai:summarize', text: '🚀 اختصار' },
+            { id: 'ai:translate', text: '🌐 ترجم' },
+            { id: 'ai:voice', text: '🔊 اسمعها' },
+            { id: 'ai:again', text: '✨ سؤال جديد' }
           ]
         });
       } catch (err) {
@@ -207,9 +207,9 @@ export const aiCommands = [
         rememberAnswer(ctx, out);
         return ctx.panel('📝 الملخص', [truncate(out, ctx.cfg.limits.maxMessageLength)], {
           buttons: [
-            { id: 'ai:translate', text: 'ترجم' },
-            { id: 'ai:voice', text: 'اسمعها' },
-            { id: 'ai:again', text: 'سؤال جديد' }
+            { id: 'ai:translate', text: '🌐 ترجم' },
+            { id: 'ai:voice', text: '🔊 اسمعها' },
+            { id: 'ai:again', text: '✨ سؤال جديد' }
           ]
         });
       } catch (err) {
@@ -239,9 +239,9 @@ export const aiCommands = [
           rememberAnswer(ctx, out);
           return ctx.panel('🌐 الترجمة', [truncate(out, ctx.cfg.limits?.maxMessageLength || 3500)], {
             buttons: [
-              { id: 'ai:voice', text: 'اسمعها' },
-              { id: 'ai:summarize', text: 'اختصر' },
-              { id: 'ai:again', text: 'سؤال جديد' }
+              { id: 'ai:voice', text: '🔊 اسمعها' },
+              { id: 'ai:summarize', text: '🚀 اختصار' },
+              { id: 'ai:again', text: '✨ سؤال جديد' }
             ]
           });
         }
@@ -262,9 +262,9 @@ export const aiCommands = [
         rememberAnswer(ctx, out);
         return ctx.panel('🌐 الترجمة', [truncate(out, ctx.cfg.limits.maxMessageLength)], {
           buttons: [
-            { id: 'ai:voice', text: 'اسمعها' },
-            { id: 'ai:summarize', text: 'اختصر' },
-            { id: 'ai:again', text: 'سؤال جديد' }
+            { id: 'ai:voice', text: '🔊 اسمعها' },
+            { id: 'ai:summarize', text: '🚀 اختصار' },
+            { id: 'ai:again', text: '✨ سؤال جديد' }
           ]
         });
       } catch (err) {
@@ -291,9 +291,9 @@ export const aiCommands = [
           rememberAnswer(ctx, r.extract || '');
           return ctx.panel('🔎 نتيجة البحث', [truncate(r.extract, 1400), `المصدر: ${r.url || r.title || ''}`], {
             buttons: [
-              { id: 'ai:summarize', text: 'اختصر' },
-              { id: 'ai:translate', text: 'ترجم' },
-              { id: 'ai:again', text: 'سؤال جديد' }
+              { id: 'ai:summarize', text: '🚀 اختصار' },
+              { id: 'ai:translate', text: '🌐 ترجم' },
+              { id: 'ai:again', text: '✨ سؤال جديد' }
             ]
           });
         }
@@ -307,9 +307,9 @@ export const aiCommands = [
         rememberAnswer(ctx, r.extract || '');
         return ctx.panel('🔎 نتيجة البحث', [truncate(r.extract, 1400), `المصدر: ${r.url}`], {
           buttons: [
-            { id: 'ai:summarize', text: 'اختصر' },
-            { id: 'ai:translate', text: 'ترجم' },
-            { id: 'ai:again', text: 'سؤال جديد' }
+            { id: 'ai:summarize', text: '🚀 اختصار' },
+            { id: 'ai:translate', text: '🌐 ترجم' },
+            { id: 'ai:again', text: '✨ سؤال جديد' }
           ]
         });
       } catch (err) {
@@ -341,8 +341,8 @@ export const aiCommands = [
         rememberAnswer(ctx, text);
         return ctx.panel('📝 النص', [truncate(text, ctx.cfg.limits.maxMessageLength)], {
           buttons: [
-            { id: 'ai:summarize', text: 'اختصر' },
-            { id: 'ai:translate', text: 'ترجم' }
+            { id: 'ai:summarize', text: '🚀 اختصار' },
+            { id: 'ai:translate', text: '🌐 ترجم' }
           ]
         });
       } catch (err) {

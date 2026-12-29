@@ -40,8 +40,8 @@ export const devCommands = [
       lines.push(`${ORN.star} القائمة الكاملة: ${prefix}قائمة مالك`);
       return ctx.panel('👑 أوامر المطوّر', lines, {
         buttons: [
-          { id: 'cmd:settings', text: 'الإعدادات' },
-          { id: 'cmd:menu', text: 'القائمة' }
+          { id: 'cmd:settings', text: '📋 الإعدادات' },
+          { id: 'cmd:menu', text: '📋 القائمة' }
         ]
       });
     }

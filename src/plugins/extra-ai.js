@@ -231,7 +231,7 @@ export const extraAiCommands = [
           page.title ? kv('العنوان', page.title) : null,
           truncate(out, Math.max(800, (ctx.cfg?.limits?.maxMessageLength || 3500) - 100))
         ].filter(Boolean), {
-          buttons: [{ id: 'cmd:menu', text: 'الأوامر' }]
+          buttons: [{ id: 'cmd:menu', text: '📋 الأوامر' }]
         });
       } catch (err) {
         return ctx.reply(errFrame(humanError(err), 'لخص رابط'));
@@ -264,7 +264,7 @@ export const extraAiCommands = [
         return ctx.panel('🖼️ قراءة الصورة', [
           truncate(out, Math.max(800, (ctx.cfg?.limits?.maxMessageLength || 3500) - 100))
         ], {
-          buttons: [{ id: 'cmd:menu', text: 'الأوامر' }]
+          buttons: [{ id: 'cmd:menu', text: '📋 الأوامر' }]
         });
       } catch (err) {
         return ctx.reply(errFrame(humanError(err), 'اقرا صورة'));
@@ -319,7 +319,7 @@ export const extraAiCommands = [
           kv('الملف', truncate(fileName || 'ملف', 60)),
           truncate(out, Math.max(800, (ctx.cfg?.limits?.maxMessageLength || 3500) - 120))
         ], {
-          buttons: [{ id: 'cmd:menu', text: 'الأوامر' }]
+          buttons: [{ id: 'cmd:menu', text: '📋 الأوامر' }]
         });
       } catch (err) {
         return ctx.reply(errFrame(humanError(err), 'لخص ملف'));
@@ -345,7 +345,7 @@ export const extraAiCommands = [
           { role: 'user', content: idea.slice(0, 1200) }
         ], {});
         return ctx.panel('💡 برومبت جاهز', [truncate(out, Math.max(800, (ctx.cfg?.limits?.maxMessageLength || 3500) - 100))], {
-          buttons: [{ id: 'cmd:menu', text: 'الأوامر' }]
+          buttons: [{ id: 'cmd:menu', text: '📋 الأوامر' }]
         });
       } catch (err) {
         return ctx.reply(errFrame(humanError(err), 'برومبت'));
@@ -400,7 +400,7 @@ export const extraAiCommands = [
           { role: 'user', content: source.slice(0, 4000) }
         ], {});
         return ctx.panel('✍️ صياغة', [truncate(out, Math.max(800, (ctx.cfg?.limits?.maxMessageLength || 3500) - 100))], {
-          buttons: [{ id: 'cmd:menu', text: 'الأوامر' }]
+          buttons: [{ id: 'cmd:menu', text: '📋 الأوامر' }]
         });
       } catch (err) {
         return ctx.reply(errFrame(humanError(err), 'صياغة'));
@@ -426,7 +426,7 @@ export const extraAiCommands = [
           { role: 'user', content: source.slice(0, 4000) }
         ], {});
         return ctx.panel('✅ تصحيح', [truncate(out, Math.max(800, (ctx.cfg?.limits?.maxMessageLength || 3500) - 100))], {
-          buttons: [{ id: 'cmd:menu', text: 'الأوامر' }]
+          buttons: [{ id: 'cmd:menu', text: '📋 الأوامر' }]
         });
       } catch (err) {
         return ctx.reply(errFrame(humanError(err), 'تصحيح'));

@@ -156,7 +156,7 @@ export const broadcastCommands = [
         DIVIDER,
         `الرسالة: ${message.slice(0, 160)}`
       ], {
-        buttons: [{ id: 'cmd:menu', text: 'الأوامر' }]
+        buttons: [{ id: 'cmd:menu', text: '📋 الأوامر' }]
       });
     }
   }

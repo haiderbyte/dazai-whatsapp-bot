@@ -95,8 +95,8 @@ export const infoCommand = {
     const lines = await buildBotInfoLines(ctx);
     return ctx.panel('ℹ️ معلومات البوت', lines, {
       buttons: [
-        { id: 'cmd:help', text: 'المساعدة' },
-        { id: 'cmd:menu', text: 'الأوامر' }
+        { id: 'cmd:help', text: '📋 المساعدة' },
+        { id: 'cmd:menu', text: '📋 الأوامر' }
       ]
     });
   }

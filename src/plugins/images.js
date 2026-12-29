@@ -442,8 +442,8 @@ export const imageCommands = [
         `لإرسالها: .صورة ${name}`
       ], {
         buttons: [
-          { id: 'cmd:images', text: 'صوري' },
-          { id: 'cmd:menu', text: 'الأوامر' }
+          { id: 'cmd:images', text: '📋 صوري' },
+          { id: 'cmd:menu', text: '📋 الأوامر' }
         ]
       });
     }
@@ -501,7 +501,7 @@ export const imageCommands = [
       lines.push(DIVIDER);
       lines.push('لإرسال أي صورة: .صورة الاسم');
       return ctx.panel('🖼️ الصور المحفوظة', lines, {
-        buttons: [{ id: 'cmd:menu', text: 'الأوامر' }]
+        buttons: [{ id: 'cmd:menu', text: '📋 الأوامر' }]
       });
     }
   },

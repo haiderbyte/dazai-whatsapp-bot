@@ -786,9 +786,9 @@ export const generalCommands = [
       }
       return ctx.panel(`📖 مساعدة ${ctx.cfg.botName}`, lines, {
         buttons: [
-          { id: 'cmd:menu', text: 'القائمة' },
-          { id: 'cmd:profile', text: 'ملفي' },
-          { id: 'cmd:quote', text: 'قول' }
+          { id: 'cmd:menu', text: '📋 القائمة' },
+          { id: 'cmd:profile', text: '📋 ملفي' },
+          { id: 'cmd:quote', text: '📋 قول' }
         ]
       });
     }
@@ -809,8 +809,8 @@ export const generalCommands = [
         `${ORN.star} الذكاء: ${ctx.cfg.ai?.enabled ? 'مفعّل ✅' : 'متوقف ❌'}`
       ], {
         buttons: [
-          { id: 'cmd:ping', text: 'السرعة' },
-          { id: 'cmd:menu', text: 'القائمة' }
+          { id: 'cmd:ping', text: '📋 السرعة' },
+          { id: 'cmd:menu', text: '📋 القائمة' }
         ]
       });
     }
@@ -869,8 +869,8 @@ export const generalCommands = [
       }
       return ctx.panel('📱 رقمي', lines, {
         buttons: [
-          { id: 'cmd:developer', text: 'المطور' },
-          { id: 'cmd:profile', text: 'ملفي' }
+          { id: 'cmd:developer', text: '📋 المطور' },
+          { id: 'cmd:profile', text: '📋 ملفي' }
         ]
       });
     }
@@ -908,8 +908,8 @@ export const generalCommands = [
       ];
       return ctx.panel('🆕 ما الجديد', lines, {
         buttons: [
-          { id: 'cmd:menu', text: 'القائمة' },
-          { id: 'cmd:developer', text: 'المطور' }
+          { id: 'cmd:menu', text: '📋 القائمة' },
+          { id: 'cmd:developer', text: '📋 المطور' }
         ]
       });
     }

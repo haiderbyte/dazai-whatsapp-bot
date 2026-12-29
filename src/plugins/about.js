@@ -206,8 +206,8 @@ export const aboutCommands = [
           `${ORN.star} للحذف: ${ctx.cfg.prefixes[0]}شخصيه مسح`
         ], {
           buttons: [
-            { id: 'cmd:settings', text: 'الإعدادات' },
-            { id: 'cmd:ask', text: 'جرّب الذكاء' }
+            { id: 'cmd:settings', text: '📋 الإعدادات' },
+            { id: 'cmd:ask', text: '📋 جرّب الذكاء' }
           ]
         });
       }
@@ -224,7 +224,7 @@ export const aboutCommands = [
         `${ORN.star} صار الوصف: ${rest}`,
         `${ORN.star} يُطبَّق على ردود الذكاء من الآن (${ctx.cfg.prefixes[0]}ذكاء)`
       ], {
-        buttons: [{ id: 'cmd:ask', text: 'جرّب الذكاء' }]
+        buttons: [{ id: 'cmd:ask', text: '📋 جرّب الذكاء' }]
       });
     }
   }

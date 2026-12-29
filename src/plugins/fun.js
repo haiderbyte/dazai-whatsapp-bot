@@ -128,8 +128,8 @@ export const funCommands = [
         result === 'win' ? '+25 جولد و+15 خبرة' : 'جرّب مرة ثانية'
       ], {
         buttons: [
-          { id: 'cmd:rps', text: 'مرة ثانية' },
-          { id: 'cmd:menu', text: 'الأوامر' }
+          { id: 'cmd:rps', text: '📋 مرة ثانية' },
+          { id: 'cmd:menu', text: '📋 الأوامر' }
         ]
       });
     }
@@ -168,8 +168,8 @@ export const funCommands = [
         body: frame('🧩 لغز', [r.q, DIVIDER, 'اكتب إجابتك بأمر: .جواب كلمتك']),
         footer: '🧩',
         buttons: [
-          { id: 'ans:__reveal__', text: 'إظهار الإجابة' },
-          { id: 'cmd:riddle', text: 'لغز آخر' }
+          { id: 'ans:__reveal__', text: '⚡ إظهار الإجابة' },
+          { id: 'cmd:riddle', text: '📋 لغز آخر' }
         ]
       });
     }
@@ -191,7 +191,7 @@ export const funCommands = [
         title: '🧮 تحدّي حسابي',
         body: frame('🧮 تحدّي حسابي', [q.text, DIVIDER, 'اكتب: .جواب ثم النتيجة']),
         footer: '🧮',
-        buttons: [{ id: 'cmd:math', text: 'سؤال جديد' }]
+        buttons: [{ id: 'cmd:math', text: '📋 سؤال جديد' }]
       });
     }
   },
@@ -212,7 +212,7 @@ export const funCommands = [
           'اكتب: .جواب 50 (وسأقول أكبر أو أصغر)'
         ]),
         footer: '🔢',
-        buttons: [{ id: 'cmd:menu', text: 'الأوامر' }]
+        buttons: [{ id: 'cmd:menu', text: '📋 الأوامر' }]
       });
     }
   },
@@ -238,7 +238,7 @@ export const funCommands = [
           `السؤال: ${st.question}`,
           answer ? 'أحسنت! +25 جولد و+15 خبرة' : 'حاول في سؤال جديد'
         ], {
-          buttons: [{ id: 'cmd:quiz', text: 'سؤال جديد' }]
+          buttons: [{ id: 'cmd:quiz', text: '📋 سؤال جديد' }]
         });
       }
 
@@ -246,7 +246,7 @@ export const funCommands = [
         if (normalizeArabic(value) === '__reveal__' || value === '__reveal__') {
           clearGame(ctx);
           return ctx.panel('🧩 إجابة اللغز', [`السؤال: ${st.question}`, `الإجابة: ${st.answer}`], {
-            buttons: [{ id: 'cmd:riddle', text: 'لغز آخر' }]
+            buttons: [{ id: 'cmd:riddle', text: '📋 لغز آخر' }]
           });
         }
         const norm = normalizeArabic(value);
@@ -259,7 +259,7 @@ export const funCommands = [
           clearGame(ctx);
           rewardWin(ctx);
           return ctx.panel('✅ صح!', [`الإجابة: ${st.answer}`, '+25 جولد و+15 خبرة'], {
-            buttons: [{ id: 'cmd:riddle', text: 'لغز آخر' }]
+            buttons: [{ id: 'cmd:riddle', text: '📋 لغز آخر' }]
           });
         }
         return ctx.reply(errFrame('ليست الإجابة الصحيحة، حاول مرة ثانية أو اطلب .جواب __reveal__'));
@@ -271,7 +271,7 @@ export const funCommands = [
         const good = Number.isFinite(num) && num === st.answer;
         if (good) rewardWin(ctx);
         return ctx.panel(good ? '✅ صح' : '❌ خطأ', [good ? 'حسبتها صح! +25 جولد و+15 خبرة' : `الإجابة الصحيحة: ${st.answer}`], {
-          buttons: [{ id: 'cmd:math', text: 'سؤال جديد' }]
+          buttons: [{ id: 'cmd:math', text: '📋 سؤال جديد' }]
         });
       }
 
@@ -283,7 +283,7 @@ export const funCommands = [
           clearGame(ctx);
           rewardWin(ctx, 20, 40);
           return ctx.panel('🎯 أصبت الرقم!', [`الرقم كان ${st.target}`, `عدد المحاولات: ${g.tries}`, '+40 جولد و+20 خبرة'], {
-            buttons: [{ id: 'cmd:guess', text: 'لعبة جديدة' }]
+            buttons: [{ id: 'cmd:guess', text: '📋 لعبة جديدة' }]
           });
         }
         setGame(ctx, { kind: 'guess', target: st.target, tries: g.tries });
@@ -294,7 +294,7 @@ export const funCommands = [
             `المحاولة رقم ${g.tries}`
           ]),
           footer: '🔢',
-          buttons: [{ id: 'cmd:menu', text: 'الأوامر' }]
+          buttons: [{ id: 'cmd:menu', text: '📋 الأوامر' }]
         });
       }
 
@@ -311,7 +311,7 @@ export const funCommands = [
           `السؤال: ${st.question}`,
           good ? 'إجابة صحيحة! +25 جولد و+15 خبرة' : `الإجابة الصحيحة: ${st.answer ? 'صح' : 'خطأ'}`
         ], {
-          buttons: [{ id: 'cmd:truefalse', text: 'سؤال جديد' }]
+          buttons: [{ id: 'cmd:truefalse', text: '📋 سؤال جديد' }]
         });
       }
 
@@ -325,7 +325,7 @@ export const funCommands = [
         recordPlay(ctx, false);
         rewardWin(ctx);
         return ctx.panel('🤔 اختيارك', [choice, DIVIDER, '+25 جولد و+15 خبرة'], {
-          buttons: [{ id: 'cmd:wyr', text: 'سؤال جديد' }]
+          buttons: [{ id: 'cmd:wyr', text: '📋 سؤال جديد' }]
         });
       }
 
@@ -353,7 +353,7 @@ export const funCommands = [
             `الإجابة الصحيحة: ${st.answer}`,
             'جرّب مرة ثانية: .دقه'
           ], {
-            buttons: [{ id: 'cmd:speed', text: 'مرة ثانية' }]
+            buttons: [{ id: 'cmd:speed', text: '📋 مرة ثانية' }]
           });
         }
         if (!inTime) {
@@ -362,7 +362,7 @@ export const funCommands = [
             `الإجابة الصحيحة: ${st.answer}`,
             'الوقت كان 15 ثانية — جرّب مرة ثانية'
           ], {
-            buttons: [{ id: 'cmd:speed', text: 'مرة ثانية' }]
+            buttons: [{ id: 'cmd:speed', text: '📋 مرة ثانية' }]
           });
         }
         return ctx.panel('⚡ دقه!', [
@@ -372,7 +372,7 @@ export const funCommands = [
           DIVIDER,
           `+${pts} نقطة تفاعل ⭐`
         ], {
-          buttons: [{ id: 'cmd:speed', text: 'مرة ثانية' }, { id: 'cmd:mypoints', text: 'نشاطي' }]
+          buttons: [{ id: 'cmd:speed', text: '📋 مرة ثانية' }, { id: 'cmd:mypoints', text: '📋 نشاطي' }]
         });
       }
 
@@ -394,8 +394,8 @@ export const funCommands = [
         body: frame('🎭 صراحة', [pickRandom(TRUTHS)]),
         footer: '🎭',
         buttons: [
-          { id: 'cmd:truth', text: 'سؤال آخر' },
-          { id: 'cmd:dare', text: 'جرأة' }
+          { id: 'cmd:truth', text: '📋 سؤال آخر' },
+          { id: 'cmd:dare', text: '📋 جرأة' }
         ]
       });
     }
@@ -413,8 +413,8 @@ export const funCommands = [
         body: frame('🔥 جرأة', [pickRandom(DARES)]),
         footer: '🔥',
         buttons: [
-          { id: 'cmd:dare', text: 'تحدي آخر' },
-          { id: 'cmd:truth', text: 'صراحة' }
+          { id: 'cmd:dare', text: '📋 تحدي آخر' },
+          { id: 'cmd:truth', text: '📋 صراحة' }
         ]
       });
     }
@@ -435,7 +435,7 @@ export const funCommands = [
             title: '😄 نكتة',
             body: frame('😄 نكتة', lines),
             footer: '😄',
-            buttons: [{ id: 'cmd:joke', text: 'نكتة ثانية' }]
+            buttons: [{ id: 'cmd:joke', text: '📋 نكتة ثانية' }]
           });
         }
         ctx.logger?.warn?.({ err: res.error?.message }, 'فشل جلب نكتة من Dazai API، نجرب المحلية');
@@ -446,7 +446,7 @@ export const funCommands = [
         title: '😄 نكتة',
         body: frame('😄 نكتة', [pickRandom(JOKES)]),
         footer: '😄',
-        buttons: [{ id: 'cmd:joke', text: 'نكتة ثانية' }]
+        buttons: [{ id: 'cmd:joke', text: '📋 نكتة ثانية' }]
       });
     }
   },
@@ -459,7 +459,7 @@ export const funCommands = [
     usage: '.حظ',
     async run(ctx) {
       return ctx.panel('🍀 حظك اليوم', [pickRandom(FORTUNES)], {
-        buttons: [{ id: 'cmd:fortune', text: 'مرة ثانية' }]
+        buttons: [{ id: 'cmd:fortune', text: '📋 مرة ثانية' }]
       });
     }
   },
@@ -474,7 +474,7 @@ export const funCommands = [
       const n = randomInt(1, 6);
       const faces = ['', '1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣'];
       return ctx.panel('🎲 نرد', [`رميت النرد: ${faces[n]} (${n})`], {
-        buttons: [{ id: 'cmd:dice', text: 'رمي مرة ثانية' }]
+        buttons: [{ id: 'cmd:dice', text: '📋 رمي مرة ثانية' }]
       });
     }
   },
@@ -488,7 +488,7 @@ export const funCommands = [
     async run(ctx) {
       const r = pickRandom(['صورة 🪙', 'كتابة ✍️']);
       return ctx.panel('🪙 عملة', [`النتيجة: ${r}`], {
-        buttons: [{ id: 'cmd:coin', text: 'مرة ثانية' }]
+        buttons: [{ id: 'cmd:coin', text: '📋 مرة ثانية' }]
       });
     }
   },
@@ -505,7 +505,7 @@ export const funCommands = [
         return ctx.reply(errFrame('اكتب خيارين على الأقل مفصولين بفواصل أو أسطر.'));
       }
       return ctx.panel('🎰 القرعة', [`الخيارات: ${choices.join(' • ')}`, `الفائز: ${pickRandom(choices)}`], {
-        buttons: [{ id: 'cmd:choose', text: 'قرعة جديدة' }]
+        buttons: [{ id: 'cmd:choose', text: '📋 قرعة جديدة' }]
       });
     }
   },
@@ -518,7 +518,7 @@ export const funCommands = [
     usage: '.اسم_عشوائي',
     async run(ctx) {
       return ctx.panel('🪪 اسم عشوائي', [`الاسم: ${pickRandom(RANDOM_NAMES)}`], {
-        buttons: [{ id: 'cmd:randomName', text: 'اسم ثاني' }]
+        buttons: [{ id: 'cmd:randomName', text: '📋 اسم ثاني' }]
       });
     }
   }

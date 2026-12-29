@@ -796,8 +796,8 @@ export class MessageHandler {
     const others = (mentions || []).filter((j) => !sameUser(j, sender));
     // أزرار سريعة افتراضية تُرفق مع أغلب الردود التفاعلية
     const defaultButtons = [
-      { id: 'cmd:menu', text: 'الأوامر' },
-      { id: 'cmd:help', text: 'المساعدة' }
+      { id: 'cmd:menu', text: '📋 الأوامر' },
+      { id: 'cmd:help', text: '📋 المساعدة' }
     ];
     const groupId = isGroup ? jid : 'private';
     const senderUser = jidUser(sender);

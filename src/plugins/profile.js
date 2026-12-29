@@ -138,8 +138,8 @@ export const profileCommands = [
         );
       }
       const buttons = [
-        { id: 'cmd:menu', text: 'الأوامر' },
-        { id: 'cmd:developer', text: 'المطور' }
+        { id: 'cmd:menu', text: '📋 الأوامر' },
+        { id: 'cmd:developer', text: '📋 المطور' }
       ];
       // صورة البروفايل كصورة بتعليق (مع الأزرار إن أمكن برسالة تفاعلية واحدة)
       if (card.pictureUrl && typeof ctx.outbound?.sendMenuInteractive === 'function') {

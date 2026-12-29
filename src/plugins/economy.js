@@ -62,10 +62,10 @@ export const economyCommands = [
       return ctx.panel('👤 ملفك', lines, {
         footer: 'وش تبي تسوي؟',
         buttons: [
-          { id: 'cmd:work', text: 'عمل' },
-          { id: 'cmd:gift', text: 'هديه' },
-          { id: 'cmd:gold', text: 'رصيد' },
-          { id: 'cmd:top', text: 'المتصدرين' }
+          { id: 'cmd:work', text: '📋 عمل' },
+          { id: 'cmd:gift', text: '📋 هديه' },
+          { id: 'cmd:gold', text: '📋 رصيد' },
+          { id: 'cmd:top', text: '📋 المتصدرين' }
         ],
         mentions: me.jids
       });
@@ -98,8 +98,8 @@ export const economyCommands = [
         `رصيدك الآن: ${formatNumber(ctx.economy.getUser(ctx.groupId, ctx.sender).gold)} جولد`
       ], {
         buttons: [
-          { id: 'cmd:work', text: 'مرة ثانية' },
-          { id: 'cmd:profile', text: 'ملفي' }
+          { id: 'cmd:work', text: '📋 مرة ثانية' },
+          { id: 'cmd:profile', text: '📋 ملفي' }
         ]
       });
     }
@@ -122,12 +122,12 @@ export const economyCommands = [
         ctx.economy.addGold(ctx.groupId, ctx.sender, r.gold);
         ctx.economy.addXp(ctx.groupId, ctx.sender, r.xp);
         return ctx.panel('💼 نجحت العملية', [`ربحت ${formatNumber(r.gold)} جولد و${formatNumber(r.xp)} نقطة خبرة.`], {
-          buttons: [{ id: 'cmd:crime', text: 'مرة ثانية' }]
+          buttons: [{ id: 'cmd:crime', text: '📋 مرة ثانية' }]
         });
       }
       ctx.economy.addGold(ctx.groupId, ctx.sender, -r.gold);
       return ctx.panel('🚓 انقبض عليك', [`غرامة ${formatNumber(r.gold)} جولد.`], {
-        buttons: [{ id: 'cmd:profile', text: 'ملفي' }]
+        buttons: [{ id: 'cmd:profile', text: '📋 ملفي' }]
       });
     }
   },
@@ -192,8 +192,8 @@ export const economyCommands = [
       ctx.economy.setUser(ctx.groupId, ctx.sender, { lastGift: now });
       return ctx.panel('🎁 هديتك', [`${formatNumber(r.gold)} جولد و${formatNumber(r.xp)} نقطة خبرة.`], {
         buttons: [
-          { id: 'cmd:daily', text: 'اليومي' },
-          { id: 'cmd:profile', text: 'ملفي' }
+          { id: 'cmd:daily', text: '📋 اليومي' },
+          { id: 'cmd:profile', text: '📋 ملفي' }
         ]
       });
     }
@@ -214,7 +214,7 @@ export const economyCommands = [
       const cost = ctx.cfg.economy.shieldCost;
       if ((u.gold || 0) < cost) {
         return ctx.panel('🛡️ الحماية', [`الحماية تكلف ${formatNumber(cost)} جولد، ومعك ${formatNumber(u.gold || 0)}.`], {
-          buttons: [{ id: 'cmd:shop', text: 'المتجر' }]
+          buttons: [{ id: 'cmd:shop', text: '📋 المتجر' }]
         });
       }
       ctx.economy.addGold(ctx.groupId, ctx.sender, -cost);
@@ -236,8 +236,8 @@ export const economyCommands = [
         kv('جواهر', `${formatNumber(u.gems || 0)} 💎`)
       ], {
         buttons: [
-          { id: 'cmd:daily', text: 'اليومي' },
-          { id: 'cmd:shop', text: 'المتجر' }
+          { id: 'cmd:daily', text: '📋 اليومي' },
+          { id: 'cmd:shop', text: '📋 المتجر' }
         ]
       });
     }
@@ -254,8 +254,8 @@ export const economyCommands = [
       const lvl = levelOf(u.xp, ctx.cfg.economy.xpPerLevel);
       return ctx.panel('⭐ نقاط الخبرة', [`الخبرة: ${formatNumber(u.xp)}`, `المستوى: ${lvl}`], {
         buttons: [
-          { id: 'cmd:profile', text: 'ملفي' },
-          { id: 'cmd:work', text: 'عمل' }
+          { id: 'cmd:profile', text: '📋 ملفي' },
+          { id: 'cmd:work', text: '📋 عمل' }
         ]
       });
     }
@@ -319,8 +319,8 @@ export const economyCommands = [
       });
       return ctx.panel('🏆 المتصدرين', lines, {
         buttons: [
-          { id: 'cmd:profile', text: 'ملفي' },
-          { id: 'cmd:work', text: 'عمل' }
+          { id: 'cmd:profile', text: '📋 ملفي' },
+          { id: 'cmd:work', text: '📋 عمل' }
         ],
         mentions: [...new Set(mentionJids)]
       });

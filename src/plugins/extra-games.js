@@ -161,7 +161,7 @@ export const extraGameCommands = [
       if (!question) return ctx.reply('اكتب سؤالك بعد الأمر، مثال: .كره_الحظ هل أنجح؟');
       const answer = pickRandom(EIGHT_BALL_ANSWERS);
       return ctx.panel('🎱 كرة الحظ', [kv('سؤالك', question.slice(0, 120)), DIVIDER, answer], {
-        buttons: [{ id: 'cmd:eightBall', text: 'سؤال آخر' }, { id: 'cmd:menu', text: 'الأوامر' }]
+        buttons: [{ id: 'cmd:eightBall', text: '📋 سؤال آخر' }, { id: 'cmd:menu', text: '📋 الأوامر' }]
       });
     }
   },
@@ -193,7 +193,7 @@ export const extraGameCommands = [
           'افتح خانة بالأمر: .مناجم <صف> <عمود>',
           'مثال: .مناجم 2 3'
         ], {
-          buttons: [{ id: 'cmd:mines', text: 'مناجم جديدة' }]
+          buttons: [{ id: 'cmd:mines', text: '📋 مناجم جديدة' }]
         });
       }
       if (!game || game.kind !== 'mines') {
@@ -211,7 +211,7 @@ export const extraGameCommands = [
       if (res.hitMine) {
         clearGame(ctx);
         return ctx.panel('💥 انفجار!', [renderMinesBoard(game), DIVIDER, 'وقعت على لغم 😅 جرّب من جديد.'], {
-          buttons: [{ id: 'cmd:mines', text: 'لعبة جديدة' }]
+          buttons: [{ id: 'cmd:mines', text: '📋 لعبة جديدة' }]
         });
       }
       if (res.win) {
@@ -223,7 +223,7 @@ export const extraGameCommands = [
           'كشفت كل الخانات الآمنة ✅',
           '+25 جولد و+15 خبرة و+4 نقاط'
         ], {
-          buttons: [{ id: 'cmd:mines', text: 'لعبة جديدة' }]
+          buttons: [{ id: 'cmd:mines', text: '📋 لعبة جديدة' }]
         });
       }
       setGame(ctx, game);
@@ -254,7 +254,7 @@ export const extraGameCommands = [
         '— تنبيه: للتسلية فقط'
       ];
       return ctx.panel('🔮 تاروت', lines, {
-        buttons: [{ id: 'cmd:tarot', text: 'بطاقة أخرى' }]
+        buttons: [{ id: 'cmd:tarot', text: '📋 بطاقة أخرى' }]
       });
     }
   }

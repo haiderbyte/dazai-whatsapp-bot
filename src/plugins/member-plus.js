@@ -47,7 +47,7 @@ export const memberPlusCommands = [
         DIVIDER,
         'اكتب إجابتك: .جواب النتيجة'
       ], {
-        buttons: [{ id: 'cmd:mypoints', text: 'نشاطي' }]
+        buttons: [{ id: 'cmd:mypoints', text: '📋 نشاطي' }]
       });
     }
   },
@@ -67,7 +67,7 @@ export const memberPlusCommands = [
       lines.push(DIVIDER, `+${formatNumber(pts)} نقطة تفاعل ⭐`);
       return ctx.panel('💬 هات', lines, {
         footer: q.source ? `المصدر: ${q.source}` : undefined,
-        buttons: [{ id: 'cmd:hat', text: 'هات غيرها' }, { id: 'cmd:menu', text: 'الأوامر' }]
+        buttons: [{ id: 'cmd:hat', text: '📋 هات غيرها' }, { id: 'cmd:menu', text: '📋 الأوامر' }]
       });
     }
   }

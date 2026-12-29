@@ -14,7 +14,7 @@ import { normalizeDigits, truncate } from '../lib/text.js';
 import { dazaiErrorText, dazaiGetFor } from '../lib/dazai-api.js';
 import { dazaiMediaFor } from '../lib/stellar-media.js';
 
-const QUICK_BUTTONS = [{ id: 'cmd:menu', text: 'القائمة' }];
+const QUICK_BUTTONS = [{ id: 'cmd:menu', text: '📋 القائمة' }];
 
 /** أقصى طول نص للبرات كما في الـAPI */
 export const BRAT_MAX_CHARS = 120;

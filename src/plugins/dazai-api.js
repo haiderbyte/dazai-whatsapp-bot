@@ -140,7 +140,7 @@ async function runImageEndpoint(ctx, path, params, caption, fallbackText) {
   return null;
 }
 
-const API_BUTTONS = [{ id: 'cmd:menu', text: 'القائمة' }];
+const API_BUTTONS = [{ id: 'cmd:menu', text: '📋 القائمة' }];
 
 /** يحلل وسائط أمر العملات: مبلغ/من/إلى */
 export function parseCurrencyArgs(raw) {

@@ -110,8 +110,8 @@ export const stickerCommands = [
         `لإرساله: .ملصق ${name}`
       ], {
         buttons: [
-          { id: 'cmd:stickers', text: 'الملصقات' },
-          { id: 'cmd:menu', text: 'الأوامر' }
+          { id: 'cmd:stickers', text: '📋 الملصقات' },
+          { id: 'cmd:menu', text: '📋 الأوامر' }
         ]
       });
     }
@@ -198,7 +198,7 @@ export const stickerCommands = [
       const lines = list.slice(0, 40).map((s, i) => `${i + 1}. ${s.name}`);
       if (list.length > 40) lines.push(`… و${list.length - 40} أخرى`);
       return ctx.panel('🖼️ الملصقات المحفوظة', lines, {
-        buttons: [{ id: 'cmd:menu', text: 'الأوامر' }]
+        buttons: [{ id: 'cmd:menu', text: '📋 الأوامر' }]
       });
     }
   },

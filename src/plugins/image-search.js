@@ -13,7 +13,7 @@ import { dazaiErrorText, dazaiGetFor } from '../lib/dazai-api.js';
 import { dazaiMediaFor } from '../lib/stellar-media.js';
 import { sendImageUrl } from './dazai-api.js';
 
-const SEARCH_BUTTONS = [{ id: 'cmd:menu', text: 'القائمة' }];
+const SEARCH_BUTTONS = [{ id: 'cmd:menu', text: '📋 القائمة' }];
 
 /** ينظّف كلمة البحث من الفراغات الزائدة ويحدّ طولها */
 export function parseImageQuery(raw) {

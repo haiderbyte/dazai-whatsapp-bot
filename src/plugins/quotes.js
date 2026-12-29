@@ -93,8 +93,8 @@ export const quoteCommands = [
     usage: '.قول',
     async run(ctx) {
       const buttons = [
-        { id: 'cmd:quote', text: 'قول آخر' },
-        { id: 'cmd:menu', text: 'القائمة' }
+        { id: 'cmd:quote', text: '📋 قول آخر' },
+        { id: 'cmd:menu', text: '📋 القائمة' }
       ];
       const q = await fetchArabicQuote(ctx);
       const lines = [q.text];

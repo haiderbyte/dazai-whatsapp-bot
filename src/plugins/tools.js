@@ -86,7 +86,7 @@ export const toolsCommands = [
         `🌍 المنطقة: ${info.timeZone}`
       ].filter(Boolean);
       return ctx.panel('⏰ الوقت والتاريخ', lines, {
-        buttons: [{ id: 'cmd:time', text: 'تحديث' }]
+        buttons: [{ id: 'cmd:time', text: '📋 تحديث' }]
       });
     }
   },
@@ -110,7 +110,7 @@ export const toolsCommands = [
         return ctx.reply(frame('🧮 حاسبة', ['⚠️ ' + res.error, 'الأرقام والعمليات فقط مسموحة']));
       }
       return ctx.panel('🧮 النتيجة', [`العملية: ${ctx.rest}`, `الناتج: ${res.value}`], {
-        buttons: [{ id: 'cmd:menu', text: 'الأوامر' }]
+        buttons: [{ id: 'cmd:menu', text: '📋 الأوامر' }]
       });
     }
   },
@@ -131,14 +131,14 @@ export const toolsCommands = [
         const res = morseEncode(payload);
         if (!res.ok) return ctx.reply(frame('⚠️ مورس', [res.error]));
         return ctx.panel('📡 مورس', [`النص: ${payload}`, DIVIDER, res.value], {
-          buttons: [{ id: 'cmd:morse', text: 'مورس آخر' }]
+          buttons: [{ id: 'cmd:morse', text: '📋 مورس آخر' }]
         });
       }
       if (mode === 'فك' || mode === 'decode') {
         const res = morseDecode(payload);
         if (!res.ok) return ctx.reply(frame('⚠️ مورس', [res.error]));
         return ctx.panel('📡 مورس', [`المفكوك: ${res.value}`], {
-          buttons: [{ id: 'cmd:morse', text: 'مورس آخر' }]
+          buttons: [{ id: 'cmd:morse', text: '📋 مورس آخر' }]
         });
       }
       return ctx.reply('اكتب: .مورس تشفير <نص> أو .مورس فك <شفرة>');
@@ -155,7 +155,7 @@ export const toolsCommands = [
       if (!ctx.rest) return ctx.reply('اكتب النص بعد الأمر: .عكس مرحبا');
       const out = reverseText(ctx.rest);
       return ctx.panel('🔁 عكس النص', [`الأصل: ${ctx.rest}`, `المعكوس: ${out}`], {
-        buttons: [{ id: 'cmd:reverse', text: 'مرة ثانية' }]
+        buttons: [{ id: 'cmd:reverse', text: '📋 مرة ثانية' }]
       });
     }
   },
@@ -174,7 +174,7 @@ export const toolsCommands = [
         `الأحرف: ${c.chars}`,
         `الأسطر: ${c.lines}`
       ], {
-        buttons: [{ id: 'cmd:menu', text: 'الأوامر' }]
+        buttons: [{ id: 'cmd:menu', text: '📋 الأوامر' }]
       });
     }
   },
@@ -203,8 +203,8 @@ export const toolsCommands = [
       ];
       return ctx.panel('ℹ️ معلومات البوت', lines, {
         buttons: [
-          { id: 'cmd:help', text: 'المساعدة' },
-          { id: 'cmd:menu', text: 'الأوامر' }
+          { id: 'cmd:help', text: '📋 المساعدة' },
+          { id: 'cmd:menu', text: '📋 الأوامر' }
         ]
       });
     }
