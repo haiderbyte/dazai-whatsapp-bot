@@ -1,0 +1,35 @@
+name: apply-1120
+
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-1120.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Apply patches
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          function patch(file, pairs) {
+            let s = fs.readFileSync(file, 'utf8');
+            for (const [a, b] of pairs) {
+              if (!s.includes(a)) throw new Error('missing in ' + file + ': ' + a.slice(0, 80));
+              s = s.replace(a, b);
+            }
+            fs.writeFileSync(file, s);
+          }
+          // ==== src/lib/ai.js ====
+          patch('src/lib/ai.js', [[
+            "  async _readImageResponse(res) {",
+            `${fs.readFileSync('/dev/stdin','utf8')}`
+          ]]);
+          NODE
