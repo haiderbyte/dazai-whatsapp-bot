@@ -15,21 +15,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: Apply patches
+        run: node scripts/apply-1120.cjs
+      - name: Commit and push
         run: |
-          node <<'NODE'
-          const fs = require('fs');
-          function patch(file, pairs) {
-            let s = fs.readFileSync(file, 'utf8');
-            for (const [a, b] of pairs) {
-              if (!s.includes(a)) throw new Error('missing in ' + file + ': ' + a.slice(0, 80));
-              s = s.replace(a, b);
-            }
-            fs.writeFileSync(file, s);
-          }
-          // ==== src/lib/ai.js ====
-          patch('src/lib/ai.js', [[
-            "  async _readImageResponse(res) {",
-            `${fs.readFileSync('/dev/stdin','utf8')}`
-          ]]);
-          NODE
+          git config user.email "actions@github.com"
+          git config user.name "github-actions[bot]"
+          git add src/lib/ai.js src/handler.js src/commands/index.js src/data/command-meta.js src/index.js package.json
+          git rm scripts/apply-1120.cjs .github/workflows/apply-1120.yml
+          git commit -m "1.12.0: ربط الأوامر الجديدة بالهاندلر والسجل وقراءة الصور"
+          git pull --rebase origin main || true
+          git push
