@@ -325,7 +325,7 @@ test('1.11.0: أوامر المهام والمتجر مسجلة وتعمل', asy
 test('1.11.0: شراء الأدوات يطبّق آثارها على بيانات العضو', async () => {
   const { dir, economy } = tmpStore();
   try {
-    const now = Date.UTC(2026, 11, 28, 9, 0, 0);
+    const now = Date.now() - 60 * 1000;
     const { ctx, sent } = makeCtx({ economy, now });
     economy.setUser(GROUP, SENDER, { points: 10000, warns: 2, warnsAt: now, lastWork: now - 1000 });
     const buyCmd = missionCommands.find((c) => c.id === 'buy');
