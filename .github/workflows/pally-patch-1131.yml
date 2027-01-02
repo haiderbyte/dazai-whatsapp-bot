@@ -1,0 +1,38 @@
+name: pally-patch-1131
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Patch, test and push
+        run: |
+          set -euo pipefail
+          node scripts/pally-patch-1131.mjs
+          git rm -q scripts/pally-patch-1131.mjs
+          git rm -q .github/workflows/pally-patch-1131.yml
+          npm install --no-audit --no-fund
+          npm run lint
+          npm test
+          git config user.name "pally-bot"
+          git config user.email "pally-bot@users.noreply.github.com"
+          git add -A
+          git commit -m "1.13.1: yt-dlp أولًا في .تحميل لكل المواقع (يوتيوب، تيك توك، إنستغرام، فيسبوك، X، سناب، بينترست) + دعم سناب في .تحميل"
+          git push origin HEAD:main
+      - name: Live yt-dlp smoke test (non-blocking)
+        continue-on-error: true
+        run: |
+          set -x
+          mkdir -p /tmp/ytbin
+          curl -fsSL -o /tmp/ytbin/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux
+          chmod +x /tmp/ytbin/yt-dlp
+          /tmp/ytbin/yt-dlp --version
+          YTDLP_PATH=/tmp/ytbin/yt-dlp node --input-type=module -e "import { fetchVideoInfo, pickFormats } from './src/lib/ytdlp.js'; const info = await fetchVideoInfo('https://www.youtube.com/watch?v=BaW_jenozKc'); console.log('TITLE:', info.title); console.log('FORMATS:', JSON.stringify(pickFormats(info, { ffmpegAvailable: true }).map((f) => ({ label: f.label, kind: f.kind, id: f.formatId, size: f.filesize }))));"
