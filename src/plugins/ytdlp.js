@@ -1,13 +1,16 @@
 /**
  * ملف: src/plugins/ytdlp.js
- * الوظيفة (1.13.2): yt-dlp صار أمرًا واحدًا فقط — «.تحميل <رابط>»:
+ * الوظيفة (1.13.4): yt-dlp صار أمرًا واحدًا فقط — «.تحميل <رابط>»:
  *   - يجلب جودات الفيديو من أي موقع يدعمه yt-dlp (يوتيوب، تيك توك، إنستغرام،
  *     فيسبوك، تويتر/X، سناب شات، بينترست...) ويرسلها كأزرار (فيديو بملف واحد
  *     mp4 حتى 720p + صوت m4a)، والاختيار ينزّل الجودة ويرسلها (≤64MB) ثم
  *     ينظّف المؤقت، وإلا يرد برابط بديل.
- *   - إن فشل yt-dlp (أو الرابط مو مدعوم عنده) يرجع لنفس أمر «.تحميل» القديم
- *     بمصادره (YukiBot-MD ثم nezuko).
- *   - أزيل أمرا «.جودات» و«.يوتيوب» (yt-dlp) في 1.13.2 وبقي «.يوتيوب» القديم من Yuki.
+ *   - 1.13.4: صار يتحقق أن أداة yt-dlp تشتغل فعلًا (--version) ويصلح نفسه
+ *     (إعادة تنزيل / نسخة musl / zipapp بايثون) ويعطي يوتيوب JS runtime node.
+ *   - 1.13.4: لو فشل yt-dlp في رابط يوتيوب يجرّب بديل youtubei.js (مكتبة npm
+ *     خفيفة بلا باينري) قبل الرجوع للمصادر القديمة.
+ *   - وللمالك: تظهر رسالة تشخيص قصيرة بخطأ yt-dlp الحقيقي.
+ *   - إن فشل كل شي يرجع لنفس أمر «.تحميل» القديم بمصادره (YukiBot-MD ثم nezuko).
  */
 import { errFrame } from '../lib/frames.js';
 import { truncate } from '../lib/text.js';
@@ -16,7 +19,6 @@ import {
   DEFAULT_VIDEO_FORMAT,
   YTDLP_MAX_SEND_BYTES,
   downloadFormat,
-  ensureYtDlp,
   fetchVideoInfo,
   formatBytes,
   formatDuration,
@@ -24,9 +26,14 @@ import {
   getFormatSelection,
   hasFfmpeg,
   pickFormats,
+  probeYtDlpCaps,
+  resolveYtDlp,
   storeFormatSelection,
-  ytdlpErrorMessage
+  ytdlpErrorMessage,
+  ytdlpExtraArgsFor,
+  ytdlpTmpEnv
 } from '../lib/ytdlp.js';
+import { getYoutubeJsMedia, isYoutubeLink } from '../lib/youtube-js.js';
 
 /** يستخرج أول رابط http(s) من النص (وينظّف علامات الترقيم في آخره) */
 export function extractUrl(text) {
@@ -50,8 +57,17 @@ function depsOf(ctx) {
     execFileImpl: d.execFileImpl,
     platform: d.platform,
     arch: d.arch,
-    tmpRoot: d.tmpRoot
+    tmpRoot: d.tmpRoot,
+    loadInnertube: d.loadInnertube
   };
+}
+
+/** 1.13.4: يحل أداة yt-dlp الشغّالة ويجهّز بيئتها ووسائطها الإضافية (node runtime ليوتيوب) */
+async function resolveRunner(deps) {
+  const runner = await resolveYtDlp(deps);
+  const env = ytdlpTmpEnv({ baseDir: deps.baseDir, env: deps.env });
+  const caps = await probeYtDlpCaps(runner, { env, execFileImpl: deps.execFileImpl });
+  return { ...runner, env, extraArgs: ytdlpExtraArgsFor(caps) };
 }
 
 /** يرسل الملف المنزّل: صوت كصوت، وفيديو كفيديو ثم مستند عند الفشل */
@@ -114,6 +130,18 @@ function replyLink(ctx, { url, title, label, size }) {
   return ctx.reply(lines.join('\n'));
 }
 
+/** إرسال مباشر برابط وسائط عبر outbound (يرجع true/false) */
+async function sendByUrl(ctx, content) {
+  try {
+    if (!ctx.outbound?.send) return false;
+    await ctx.outbound.send(ctx.jid, content, { quoted: ctx.msg });
+    return true;
+  } catch (err) {
+    ctx.logger?.warn?.({ err: err?.message }, 'فشل إرسال وسائط yt-dlp');
+    return false;
+  }
+}
+
 /** تنزيل الجودة التي اختارها المستخدم من أزرار «.تحميل» وإرسالها */
 async function sendSelectedFormat(ctx, token, index) {
   const entry = getFormatSelection(token);
@@ -132,12 +160,14 @@ async function sendSelectedFormat(ctx, token, index) {
   await ctx.outbound?.typing?.(ctx.jid);
   const deps = depsOf(ctx);
   try {
-    const { binPath } = await ensureYtDlp(deps);
+    const runner = await resolveRunner(deps);
     const file = await downloadFormat({
-      binPath,
+      binPath: runner.binPath,
+      prefixArgs: runner.prefixArgs,
+      extraArgs: runner.extraArgs,
       url: entry.url,
       formatId: format.formatId,
-      env: deps.env,
+      env: runner.env,
       execFileImpl: deps.execFileImpl,
       tmpRoot: deps.tmpRoot
     });
@@ -211,24 +241,78 @@ export async function runQualities(ctx) {
 }
 
 /**
- * «.تحميل <رابط>» جديد 1.13.2: يعرض جودات yt-dlp كأزرار لأي موقع.
- * يرجع true إذا أرسل قائمة الجودات، وfalse إذا انتهى دوره (ليكمل الأمر القديم).
+ * 1.13.4: بديل يوتيوب بمكتبة youtubei.js (npm خفيفة بلا باينري) عند فشل yt-dlp.
+ * يرسل أفضل جودة بملف واحد (أو صوت m4a) برابط مباشر عبر outbound.
+ */
+export async function tryYoutubeJsFallback(ctx, { link, audio = false } = {}) {
+  if (!isYoutubeLink(link)) return { sent: false, handled: false };
+  const deps = depsOf(ctx);
+  try {
+    const media = await getYoutubeJsMedia(link, {
+      audio,
+      loadInnertube: deps.loadInnertube,
+      fetchImpl: deps.fetchImpl
+    });
+    const caption = `🎬 ${truncate(media.title || 'يوتيوب', 90)}${media.quality ? `\n🎚️ ${media.quality}` : ''}${
+      media.duration ? ` · ${formatDuration(media.duration)}` : ''
+    }`;
+    const content = audio
+      ? { audio: { url: media.url }, mimetype: 'audio/mp4', fileName: 'audio.m4a', caption }
+      : { video: { url: media.url }, mimetype: 'video/mp4', fileName: 'video.mp4', caption };
+    const ok = await sendByUrl(ctx, content);
+    if (ok) return { sent: true, handled: true, engine: 'youtubei.js' };
+    return { sent: false, handled: false, error: { code: 'send_failed', detail: 'ما قدرنا نرسل الرابط' } };
+  } catch (err) {
+    ctx.logger?.warn?.({ err: err?.message, code: err?.code }, 'فشل بديل youtubei.js');
+    return {
+      sent: false,
+      handled: false,
+      error: { code: err?.code || 'failed', detail: String(err?.message || '').replace(/\s+/g, ' ').slice(0, 200) }
+    };
+  }
+}
+
+/**
+ * «.تحميل <رابط>» جديد 1.13.2/1.13.4: يعرض جودات yt-dlp كأزرار لأي موقع.
+ * يرجع { shown: true } إذا أرسل قائمة الجودات، أو { shown: false, error? } ليكمل الأمر القديم.
  */
 async function showDownloadFormats(ctx) {
   const rest = String(ctx.rest || '').trim();
   const sel = rest.match(/^([a-f0-9]{6,12})\s+(\d{1,2})$/i);
   if (sel) {
     await sendSelectedFormat(ctx, sel[1], Number(sel[2]));
-    return true;
+    return { shown: true };
   }
   const link = extractUrl(rest);
-  if (!link) return false;
+  if (!link) return { shown: false };
   await ctx.outbound?.typing?.(ctx.jid);
   try {
-    return await showFormats(ctx, link, { audio: wantsAudioOnly(rest) });
+    const shown = await showFormats(ctx, link, { audio: wantsAudioOnly(rest) });
+    return { shown };
   } catch (err) {
-    ctx.logger?.warn?.({ err: err?.message, code: err?.code }, 'فشل yt-dlp — نكمل بالمصادر القديمة');
-    return false;
+    ctx.logger?.warn?.({ err: err?.message, code: err?.code, detail: err?.detail }, 'فشل yt-dlp — نكمل بالبديل');
+    return {
+      shown: false,
+      error: {
+        code: err?.code || err?.name || 'failed',
+        detail: String(err?.detail || err?.message || '').replace(/\s+/g, ' ').slice(0, 240)
+      }
+    };
+  }
+}
+
+/** 1.13.4: رسالة تشخيص قصيرة للمالك توضّح سبب فشل yt-dlp (وبديل youtubei.js إن جُرّب) */
+async function replyYtdlpDiag(ctx, err, jsErr) {
+  const lines = [
+    `⚙️ yt-dlp: ${err?.code || 'failed'}${err?.detail ? ` — ${truncate(String(err.detail), 180)}` : ''}`
+  ];
+  if (jsErr) {
+    lines.push(`⚙️ youtubei.js: ${jsErr.code || 'failed'}${jsErr.detail ? ` — ${truncate(String(jsErr.detail), 180)}` : ''}`);
+  }
+  try {
+    await ctx.reply(lines.join('\n'));
+  } catch {
+    /* التشخيص تحسيني */
   }
 }
 
@@ -271,12 +355,14 @@ export async function tryYtDlpDownload(ctx, { link, audio = false } = {}) {
       });
       return { sent: false, handled: true };
     }
-    const { binPath } = await ensureYtDlp(deps);
+    const runner = await resolveRunner(deps);
     const file = await downloadFormat({
-      binPath,
+      binPath: runner.binPath,
+      prefixArgs: runner.prefixArgs,
+      extraArgs: runner.extraArgs,
       url,
       formatId: picked.formatId,
-      env: deps.env,
+      env: runner.env,
       execFileImpl: deps.execFileImpl,
       tmpRoot: deps.tmpRoot
     });
@@ -289,13 +375,18 @@ export async function tryYtDlpDownload(ctx, { link, audio = false } = {}) {
       return { sent: false, handled: true };
     }
     ctx.logger?.warn?.({ err: err?.message, code: err?.code }, 'فشل yt-dlp — نكمل بالمصادر الخاصة');
-    return { sent: false, handled: false };
+    return {
+      sent: false,
+      handled: false,
+      error: { code: err?.code || 'failed', detail: String(err?.detail || err?.message || '').slice(0, 200) }
+    };
   }
 }
 
 /**
  * يبني أمر «.تحميل» الواحد: يجرّب قائمة جودات yt-dlp أولًا، وإن فشل (أو الرابط
- * مو مدعوم) يكمّل بأمر «.تحميل» القديم نفسه (fallbackCmd) بمصادره.
+ * مو مدعوم) يجرب بديل youtubei.js لروابط يوتيوب، ثم يكمّل بأمر «.تحميل» القديم
+ * نفسه (fallbackCmd) بمصادره، وللمالك يظهر خطأ yt-dlp الحقيقي.
  */
 export function buildYtdlpCommands(fallbackCmd) {
   if (!fallbackCmd || typeof fallbackCmd.run !== 'function') return [];
@@ -304,12 +395,25 @@ export function buildYtdlpCommands(fallbackCmd) {
       ...fallbackCmd,
       id: 'download',
       name: 'تحميل',
-      description: 'تحميل من أي موقع يدعمه yt-dlp (يوتيوب، تيك توك، إنستغرام، فيسبوك، X، سناب، بينترست...) — يعرض الجودات بأزرار ثم ينزّل اختيارك، وإن فشل يرجع للمصادر القديمة',
+      description: 'تحميل من أي موقع يدعمه yt-dlp (يوتيوب، تيك توك، إنستغرام، فيسبوك، X، سناب، بينترست...) — يعرض الجودات بأزرار ثم ينزّل اختيارك، وإن فشل يرجع لبديل youtubei.js ثم المصادر القديمة',
       usage: '.تحميل <رابط>',
       async run(ctx) {
-        const shown = await showDownloadFormats(ctx);
-        if (shown) return null;
-        return fallbackCmd.run(ctx);
+        const res = await showDownloadFormats(ctx);
+        if (res.shown) return null;
+        const rest = String(ctx.rest || '');
+        const link = extractUrl(rest);
+        const audio = wantsAudioOnly(rest);
+        let jsFallback = null;
+        if (link && isYoutubeLink(link)) {
+          jsFallback = await tryYoutubeJsFallback(ctx, { link, audio });
+          if (jsFallback.sent || jsFallback.handled) {
+            if (ctx.isOwner && res.error) await replyYtdlpDiag(ctx, res.error);
+            return null;
+          }
+        }
+        const out = await fallbackCmd.run(ctx);
+        if (ctx.isOwner && res.error) await replyYtdlpDiag(ctx, res.error, jsFallback?.error);
+        return out;
       }
     }
   ];
