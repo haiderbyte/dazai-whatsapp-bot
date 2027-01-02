@@ -1,7 +1,9 @@
 /**
- * اختبارات 1.13.1: yt-dlp لكل المواقع — أمر «.تحميل» يجرّب yt-dlp أولًا
- * (يوتيوب، تيك توك، إنستغرام، فيسبوك، تويتر/X، سناب شات، بينترست...)
- * ثم يرجع للمصادر القديمة عند الفشل، و«.جودات» تعمل مع أي رابط.
+ * اختبارات 1.13.2: yt-dlp صار أمرًا واحدًا فقط — «.تحميل <رابط>»:
+ * يعرض جودات yt-dlp كأزرار لكل المواقع (يوتيوب، تيك توك، إنستغرام، فيسبوك،
+ * تويتر/X، سناب شات، بينترست...)، والاختيار ينزّل ويرسل الملف (≤64MB وإلا رابط)،
+ * وإن فشل yt-dlp يرجع لنفس أمر «.تحميل» القديم بمصادره (YukiBot-MD ثم nezuko).
+ * أُزيل أمرا «.جودات» و«.يوتيوب» من yt-dlp وبقي «.يوتيوب» القديم من Yuki.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,11 +11,13 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { clearFormatCache } from '../src/lib/ytdlp.js';
-import { runQualities, tryYtDlpDownload } from '../src/plugins/ytdlp.js';
-import { detectPlatform, yuki11026Commands } from '../src/plugins/yuki-11026.js';
+import { tryYtDlpDownload } from '../src/plugins/ytdlp.js';
+import { detectPlatform } from '../src/plugins/yuki-11026.js';
+import { buildRegistry } from '../src/commands/index.js';
 
 const MB = 1024 * 1024;
-const downloadCmd = yuki11026Commands.find((c) => c.id === 'download');
+const reg = buildRegistry();
+const downloadCmd = reg.findById('download');
 
 function sampleInfo(overrides = {}) {
   return {
@@ -123,12 +127,12 @@ test('1.13.1: detectPlatform يعرف سناب شات وتويتر/X وباقي 
   assert.equal(detectPlatform('https://www.pinterest.com/pin/1/'), 'pinterest');
 });
 
-test('1.13.1: .تحميل يستخدم yt-dlp أولًا لكل المواقع قبل المصادر القديمة', async () => {
+test('1.13.2: .تحميل <رابط> يعرض جودات yt-dlp كأزرار لكل المواقع قبل أي مصدر قديم', async () => {
   assert.ok(downloadCmd, 'أمر .تحميل موجود');
   for (const [label, link] of SITE_LINKS) {
     clearFormatCache();
-    const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'ytdlp-1131-'));
-    const { impl } = fakeExec({ info: sampleInfo({ webpage_url: link }), downloaded: 'OK_BYTES' });
+    const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'ytdlp-1132-'));
+    const { impl } = fakeExec({ info: sampleInfo({ webpage_url: link }) });
     let oldSourceCalled = false;
     const fetchImpl = async () => {
       oldSourceCalled = true;
@@ -137,38 +141,60 @@ test('1.13.1: .تحميل يستخدم yt-dlp أولًا لكل المواقع �
     try {
       const { ctx, calls } = makeCtx({ rest: link, ytdlpDeps: { execFileImpl: impl, tmpRoot, fetchImpl } });
       await downloadCmd.run(ctx);
-      assert.equal(calls.videos.length, 1, `${label}: لازم يرسل الفيديو من yt-dlp`);
-      assert.equal(calls.videos[0].buffer.toString(), 'OK_BYTES', label);
+      assert.equal(calls.buttons.length, 1, `${label}: لازم يرسل قائمة جودات`);
+      assert.equal(calls.buttons[0].buttons.length, 3, label);
+      assert.match(calls.buttons[0].buttons[0].id, /^ytfmt:[a-f0-9]{8}:0$/, label);
+      assert.equal(calls.videos.length, 0, `${label}: ما ينزّل قبل ما يختار المستخدم`);
       assert.equal(oldSourceCalled, false, `${label}: ما لازم يرجع للمصدر القديم بعد نجاح yt-dlp`);
       assert.equal(calls.replies.length, 0, label);
-      assert.deepEqual(await fs.readdir(tmpRoot), [], `${label}: المؤقت ينحذف`);
     } finally {
       await fs.rm(tmpRoot, { recursive: true, force: true });
     }
   }
 });
 
-test('1.13.1: .تحميل صوت يستخدم yt-dlp ويختار m4a لأي موقع', async () => {
+test('1.13.2: اختيار الجودة من أزرار .تحميل ينزّل ويرسل الفيديو ثم ينظّف المؤقت', async () => {
   clearFormatCache();
-  const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'ytdlp-1131-'));
-  const { impl, calls: execCalls } = fakeExec({ downloaded: 'AUDIO_OK' });
+  const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'ytdlp-1132-'));
+  const { impl } = fakeExec({ downloaded: 'OK_BYTES' });
   try {
     const link = 'https://www.tiktok.com/@user/video/1234567890';
-    const { ctx, calls } = makeCtx({
-      rest: `صوت ${link}`,
+    const { ctx, calls } = makeCtx({ rest: link, ytdlpDeps: { execFileImpl: impl, tmpRoot } });
+    await downloadCmd.run(ctx);
+    const id = calls.buttons[0].buttons[0].id;
+    const [, token, index] = id.split(':');
+    const { ctx: pickCtx, calls: pickCalls } = makeCtx({
+      rest: `${token} ${index}`,
       ytdlpDeps: { execFileImpl: impl, tmpRoot }
     });
-    await downloadCmd.run(ctx);
-    assert.equal(calls.audios.length, 1);
-    assert.equal(calls.audios[0].mimetype, 'audio/mp4');
-    const dl = execCalls.find((c) => c.args.includes('-o'));
-    assert.equal(dl.args[dl.args.indexOf('-f') + 1], '140');
+    await downloadCmd.run(pickCtx);
+    assert.equal(pickCalls.videos.length, 1);
+    assert.equal(pickCalls.videos[0].buffer.toString(), 'OK_BYTES');
+    assert.equal(pickCalls.replies.length, 0);
+    assert.deepEqual(await fs.readdir(tmpRoot), [], 'المؤقت ينحذف');
   } finally {
     await fs.rm(tmpRoot, { recursive: true, force: true });
   }
 });
 
-test('1.13.1: .تحميل يرجع للمصادر القديمة عند فشل yt-dlp', async () => {
+test('1.13.2: .تحميل صوت <رابط> يعرض جودات الصوت فقط (m4a) لأي موقع', async () => {
+  clearFormatCache();
+  const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'ytdlp-1132-'));
+  const { impl } = fakeExec();
+  try {
+    const link = 'https://www.tiktok.com/@user/video/1234567890';
+    const { ctx, calls } = makeCtx({ rest: `صوت ${link}`, ytdlpDeps: { execFileImpl: impl, tmpRoot } });
+    await downloadCmd.run(ctx);
+    assert.equal(calls.buttons.length, 1);
+    assert.equal(calls.buttons[0].buttons.length, 1, 'خيار صوت واحد فقط');
+    assert.match(calls.buttons[0].buttons[0].text, /صوت/);
+    assert.equal(calls.videos.length, 0);
+  } finally {
+    await fs.rm(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('1.13.2: .تحميل يرجع للمصادر القديمة عند فشل yt-dlp', async () => {
   clearFormatCache();
   const { impl } = fakeExec({ failInfo: 'ERROR: Unsupported URL' });
   let fetchCalls = 0;
@@ -184,6 +210,7 @@ test('1.13.1: .تحميل يرجع للمصادر القديمة عند فشل y
   });
   await downloadCmd.run(ctx);
   assert.equal(calls.videos.length, 0);
+  assert.equal(calls.buttons.length, 0);
   assert.ok(fetchCalls > 0, 'المصدر القديم جُرّب بعد فشل yt-dlp');
   assert.ok(calls.replies.length >= 1);
 });
@@ -203,20 +230,16 @@ test('1.13.1: tryYtDlpDownload يرد برابط للجودة الأكبر من 
   assert.equal(calls.videos.length, 0);
 });
 
-test('1.13.1: .جودات تعرض جودات أي موقع يدعمه yt-dlp (مو يوتيوب بس)', async () => {
-  clearFormatCache();
-  const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'ytdlp-1131-'));
-  const { impl } = fakeExec({ info: sampleInfo({ webpage_url: 'https://www.facebook.com/watch/?v=1' }) });
-  try {
-    const { ctx, calls } = makeCtx({
-      rest: 'https://www.facebook.com/watch/?v=1',
-      ytdlpDeps: { execFileImpl: impl, tmpRoot }
-    });
-    await runQualities(ctx);
-    assert.equal(calls.buttons.length, 1);
-    assert.equal(calls.buttons[0].buttons.length, 3);
-    assert.match(calls.buttons[0].buttons[0].id, /^ytfmt:/);
-  } finally {
-    await fs.rm(tmpRoot, { recursive: true, force: true });
-  }
+test('1.13.2: .جودات أُزيلت من السجل وبقي .تحميل واحد و.يوتيوب القديم', () => {
+  assert.equal(downloadCmd.id, 'download');
+  assert.equal(downloadCmd.name, 'تحميل');
+  assert.equal(reg.list.filter((c) => c.id === 'download').length, 1);
+  assert.equal(reg.findById('ytQualities'), null);
+  assert.equal(reg.findByName('جودات'), null);
+  assert.equal(reg.findByName('جوده'), null);
+  const yt = reg.findByName('يوتيوب');
+  assert.ok(yt, '.يوتيوب القديم من Yuki موجود');
+  assert.equal(yt.id === 'download', false);
+  // لا يوجد أمران بنفس اسم .يوتيوب
+  assert.equal(reg.list.filter((c) => String(c.name) === 'يوتيوب').length, 1);
 });
