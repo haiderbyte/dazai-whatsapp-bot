@@ -16,6 +16,8 @@
  */
 import { errFrame, frame, DIVIDER, ORN } from '../lib/frames.js';
 import { parseNezukoPinterest, fetchInstagram, resolveInstagramLink } from './downloads.js';
+// 1.13.1: yt-dlp أولًا في .تحميل لكل المواقع المدعومة
+import { tryYtDlpDownload } from './ytdlp.js';
 import { normalizeArabic, truncate } from '../lib/text.js';
 import { reactToCommand } from './stickers.js';
 import { promises as fsp } from 'node:fs';
@@ -808,6 +810,7 @@ export function detectPlatform(url) {
   if (/youtube\.com|youtu\.be/.test(u)) return 'youtube';
   if (/tiktok\.com|douyin\.com/.test(u)) return 'tiktok';
   if (/instagram\.com|instagr\.am/.test(u)) return 'instagram';
+  if (/snapchat\.com/.test(u)) return 'snapchat';
   if (/(?:twitter|x)\.com\//.test(u)) return 'twitter';
   if (/mediafire\.com/.test(u)) return 'mediafire';
   if (/drive\.google\.com/.test(u)) return 'drive';
@@ -1787,7 +1790,7 @@ export const yuki11026Commands = [
     name: 'تحميل',
     aliases: ['نزل', 'dl', 'download'],
     category: 'tools',
-    description: 'تحميل عام من أي رابط (فيسبوك، بينترست، يوتيوب، تيك توك، إنستغرام، تويتر، ميديا فاير، درايف) بطُرق YukiBot-MD',
+    description: 'تحميل عام من أي رابط — yt-dlp أولًا (يوتيوب، تيك توك، إنستغرام، فيسبوك، X، سناب شات، بينترست...) ثم المصادر القديمة',
     usage: '.تحميل <رابط> | .تحميل صوت <رابط يوتيوب>',
     async run(ctx) {
       const raw = String(ctx.rest || '').trim();
@@ -1801,10 +1804,15 @@ export const yuki11026Commands = [
       const first = normalizeArabic((raw.split(/\s+/).filter(Boolean)[0]) || '');
       const mode = ['صوت', 'اغنيه', 'اغنية', 'audio', 'mp3'].includes(first) ? 'audio' : 'video';
       typing(ctx);
+      // 1.13.1: yt-dlp أولًا لأي رابط (يوتيوب، تيك توك، إنستغرام، فيسبوك، X، سناب شات، بينترست...)
+      if (platform !== 'mediafire' && platform !== 'drive') {
+        const viaYtDlp = await tryYtDlpDownload(ctx, { link, audio: mode === 'audio' });
+        if (viaYtDlp.sent || viaYtDlp.handled) return null;
+      }
       // منصّة غير مدرجة → مصدر nezuko العام (all-download-media-v3 يكتشف المنصة تلقائيًا)
       if (!platform) {
         if (await downloadAllMedia(ctx, link)) return null;
-        return ctx.reply('الروابط المدعومة: فيسبوك، بينترست، يوتيوب، تيك توك، إنستغرام، تويتر، ميديا فاير، درايف.');
+        return ctx.reply('الروابط المدعومة: يوتيوب، تيك توك، إنستغرام، فيسبوك، تويتر/X، سناب شات، بينترست، ميديا فاير، درايف.');
       }
       let out;
       if (platform === 'facebook') out = await downloadFacebook(ctx, link);
@@ -1812,6 +1820,7 @@ export const yuki11026Commands = [
       else if (platform === 'youtube') out = await downloadYoutube(ctx, link, mode);
       else if (platform === 'tiktok') out = await downloadTiktok(ctx, link);
       else if (platform === 'instagram') out = await downloadInstagram(ctx, link);
+      else if (platform === 'snapchat') out = await downloadSnapchat(ctx, link);
       else if (platform === 'twitter') out = await downloadTweet(ctx, link);
       else if (platform === 'mediafire') out = await downloadMediafire(ctx, link);
       else if (platform === 'drive') out = await downloadDrive(ctx, link);

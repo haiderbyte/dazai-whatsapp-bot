@@ -175,7 +175,7 @@ export async function runQualities(ctx) {
     const ffmpegAvailable = await hasFfmpeg({ env: deps.env, execFileImpl: deps.execFileImpl });
     const formats = pickFormats(info, { ffmpegAvailable });
     if (!formats.length) {
-      return ctx.reply(errFrame('ما لقيت جودات قابلة للتحميل لهذا الرابط. جرّب .يوتيوب مباشرة.', 'جودات'));
+      return ctx.reply(errFrame('ما لقيت جودات قابلة للتحميل لهذا الرابط. جرّب .تحميل مباشرة.', 'جودات'));
     }
     const token = storeFormatSelection({
       url: link,
@@ -288,13 +288,74 @@ export async function runYoutube(ctx) {
   }
 }
 
+/**
+ * 1.13.1: محاولة تحميل رابط بأي منصة يدعمها yt-dlp (يوتيوب، تيك توك، إنستغرام،
+ * فيسبوك، تويتر/X، سناب شات، بينترست...) — يستخدمها أمر «.تحميل» قبل مصادره الخاصة.
+ * ترجع { sent: true } إذا أرسلت الوسائط، { handled: true } إذا رُد برابط (ملف أكبر من 64MB)،
+ * أو { sent: false, handled: false } ليكمل الأمر للمصادر القديمة.
+ */
+export async function tryYtDlpDownload(ctx, { link, audio = false } = {}) {
+  const url = extractUrl(link) || String(link || '').trim();
+  if (!/^https?:\/\//i.test(url)) return { sent: false, handled: false };
+  const deps = depsOf(ctx);
+  try {
+    const info = await fetchVideoInfo(url, deps);
+    const ffmpegAvailable = await hasFfmpeg({ env: deps.env, execFileImpl: deps.execFileImpl });
+    const formats = pickFormats(info, { ffmpegAvailable });
+    const picked = audio
+      ? formats.find((f) => f.kind === 'audio') || {
+          kind: 'audio',
+          label: 'صوت m4a',
+          formatId: DEFAULT_AUDIO_FORMAT,
+          ext: 'm4a',
+          filesize: null
+        }
+      : formats.find((f) => f.kind === 'video') || {
+          kind: 'video',
+          label: '720p',
+          formatId: DEFAULT_VIDEO_FORMAT,
+          ext: 'mp4',
+          filesize: null
+        };
+    const webpageUrl = info.webpageUrl || url;
+    if (picked.filesize && picked.filesize > YTDLP_MAX_SEND_BYTES) {
+      await replyLink(ctx, {
+        url: webpageUrl,
+        title: info.title,
+        label: picked.label,
+        size: formatBytes(picked.filesize)
+      });
+      return { sent: false, handled: true };
+    }
+    const { binPath } = await ensureYtDlp(deps);
+    const file = await downloadFormat({
+      binPath,
+      url,
+      formatId: picked.formatId,
+      env: deps.env,
+      execFileImpl: deps.execFileImpl,
+      tmpRoot: deps.tmpRoot
+    });
+    const ok = await sendDownloaded(ctx, file, { title: info.title, label: picked.label, kind: picked.kind });
+    if (!ok) return { sent: false, handled: false };
+    return { sent: true, handled: true };
+  } catch (err) {
+    if (err?.code === 'too_big') {
+      await replyLink(ctx, { url, title: '', label: audio ? 'صوت' : '720p', size: 'أكثر من 64 ميجا' });
+      return { sent: false, handled: true };
+    }
+    ctx.logger?.warn?.({ err: err?.message, code: err?.code }, 'فشل yt-dlp — نكمل بالمصادر الخاصة');
+    return { sent: false, handled: false };
+  }
+}
+
 export const ytdlpCommands = [
   {
     id: 'ytQualities',
     name: 'جودات',
     aliases: ['جوده', 'جودات_يوتيوب', 'qualities', 'ytformats'],
     category: 'tools',
-    description: 'جودات فيديو يوتيوب مع الحجم — اختر الجودة ويُنزَّل الفيديو أو الصوت',
+    description: 'جودات الفيديو من أي موقع يدعمه yt-dlp (يوتيوب، تيك توك، إنستغرام، فيسبوك، X، سناب، بينترست...) مع الحجم — اختر الجودة',
     usage: '.جودات <رابط>',
     async run(ctx) {
       return runQualities(ctx);
