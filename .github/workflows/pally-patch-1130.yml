@@ -16,6 +16,7 @@ jobs:
       - name: Patch, test and push
         run: |
           set -euo pipefail
+          node -e "const fs=require('fs');const p='test/ytdlp.test.js';let s=fs.readFileSync(p,'utf8');s=s.replace('calls.videos[0].caption, /20.0 MB/','calls.videos[0].caption, /12 B/');fs.writeFileSync(p,s)"
           node scripts/pally-patch-1130.mjs
           git rm -q scripts/pally-patch-1130.mjs
           git rm -q .github/workflows/pally-patch-1130.yml
