@@ -1,0 +1,29 @@
+name: pally-patch-1130
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Patch, test and push
+        run: |
+          set -euo pipefail
+          node scripts/pally-patch-1130.mjs
+          git rm -q scripts/pally-patch-1130.mjs
+          git rm -q .github/workflows/pally-patch-1130.yml
+          npm install --no-audit --no-fund
+          npm run lint
+          npm test
+          git config user.name "pally-bot"
+          git config user.email "pally-bot@users.noreply.github.com"
+          git add -A
+          git commit -m "1.13.0: دعم yt-dlp — .جودات و.يوتيوب مع أزرار الجودات وتنزيل وتحويل للمصادر القديمة"
+          git push origin HEAD:main
