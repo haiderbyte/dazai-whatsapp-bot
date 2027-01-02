@@ -14,22 +14,28 @@ jobs:
           node-version: '22'
       - name: Update docs
         run: node .github/pally-patch-1132.mjs
+      - name: Remove unref timers
+        run: |
+          node --input-type=module <<'EOF'
+          import fs from 'node:fs';
+          const p = 'src/lib/media-download.js';
+          let s = fs.readFileSync(p, 'utf8');
+          const re = /[ \t]*if \(typeof timer\?\.unref === 'function'\) timer\.unref\(\);\n/g;
+          const c = (s.match(re) || []).length;
+          if (c !== 2) throw new Error('unref count ' + c);
+          fs.writeFileSync(p, s.replace(re, ''));
+          console.log('removed unref timers:', c);
+          EOF
       - name: Install deps
         run: npm ci --no-audit --no-fund
       - name: Lint
         run: npm run lint
       - name: Test
         run: npm test
-      - name: Commit docs
+      - name: Commit patch
         run: |
           git config user.name "Dazai Bot"
           git config user.email "dzarix34@gmail.com"
-          git add README.md COMMANDS.ar.md كل-الأوامر.md CREDITS.md
-          git commit -m "1.13.2: تحديث التوثيق (yt-dlp أمر واحد .تحميل)"
-          git push origin HEAD:main
-      - name: Remove temp workflow
-        run: |
-          git pull --rebase origin main
-          git rm .github/pally-patch-1132.mjs .github/workflows/pally-patch-1132.yml
-          git commit -m "chore: حذف وورك فلو وملف التحديث المؤقتين (1.13.2)"
+          git add README.md COMMANDS.ar.md كل-الأوامر.md CREDITS.md src/lib/media-download.js
+          git commit -m "1.13.2: yt-dlp أمر واحد (.تحميل) + تحديث التوثيق + إصلاح مؤقتات المهلة (unref)"
           git push origin HEAD:main
