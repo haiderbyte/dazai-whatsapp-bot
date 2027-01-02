@@ -1,7 +1,8 @@
 /**
- * اختبارات 1.13.0: دعم yt-dlp — تنزيل الأداة أول مرة إلى bin/ مع chmod +x،
- * اختيار الجودات (ملف واحد mp4 ≤720p + صوت m4a)، أزرار .جودات وتنزيل الاختيار،
- * حد 64MB، تنظيف المؤقت، و.يوتيوب مع الرجوع للمصادر القديمة عند الفشل.
+ * اختبارات 1.13.0–1.13.2: دعم yt-dlp — تنزيل الأداة أول مرة إلى bin/ مع chmod +x،
+ * اختيار الجودات (ملف واحد mp4 ≤720p + صوت m4a)، أزرار ytfmt وتنزيل الاختيار،
+ * حد 64MB، تنظيف المؤقت. (1.13.2: yt-dlp أمر واحد فقط «.تحميل» — أُزيلت أوامر
+ * «.جودات» و«.يوتيوب» من yt-dlp.)
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -26,7 +27,7 @@ import {
   ytdlpErrorMessage,
   ytdlpPaths
 } from '../src/lib/ytdlp.js';
-import { extractUrl, runQualities, runYoutube, wantsAudioOnly, ytdlpCommands, YTDLP_NAMES } from '../src/plugins/ytdlp.js';
+import { buildYtdlpCommands, extractUrl, runQualities, wantsAudioOnly } from '../src/plugins/ytdlp.js';
 
 const MB = 1024 * 1024;
 
@@ -273,7 +274,7 @@ test('1.13.0: downloadFormat يحول خطأ تجاوز الحجم إلى too_bi
   }
 });
 
-test('1.13.0: .جودات يعرض الجودات كأزرار ytfmt:token:index', async () => {
+test('1.13.0: قائمة الجودات تعرض الجودات كأزرار ytfmt:token:index', async () => {
   clearFormatCache();
   const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'ytdlp-tmp-'));
   const { impl } = fakeExec();
@@ -295,7 +296,7 @@ test('1.13.0: .جودات يعرض الجودات كأزرار ytfmt:token:index
   }
 });
 
-test('1.13.0: اختيار جودة من أزرار .جودات ينزّل ويرسل الفيديو ويعرض الحجم', async () => {
+test('1.13.0: اختيار جودة من الأزرار ينزّل ويرسل الفيديو ويعرض الحجم', async () => {
   clearFormatCache();
   const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'ytdlp-tmp-'));
   const token = storeFormatSelection({
@@ -347,84 +348,22 @@ test('1.13.0: الجودة الأكبر من 64MB تُرد برابط بدل ا�
   assert.equal(execCalls.length, 0);
 });
 
-test('1.13.0: .يوتيوب يستخدم yt-dlp أولًا ويرسل الفيديو', async () => {
-  clearFormatCache();
-  const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'ytdlp-tmp-'));
-  const { impl } = fakeExec({ downloaded: 'YTDLP_VIDEO' });
-  try {
-    const { ctx, calls } = makeCtx({
-      rest: 'https://youtu.be/dQw4w9WgXcQ',
-      ytdlpDeps: { execFileImpl: impl, tmpRoot }
-    });
-    await runYoutube(ctx);
-    assert.equal(calls.videos.length, 1);
-    assert.equal(calls.videos[0].buffer.toString(), 'YTDLP_VIDEO');
-    assert.match(calls.videos[0].caption, /720p/);
-    assert.equal(calls.replies.length, 0);
-  } finally {
-    await fs.rm(tmpRoot, { recursive: true, force: true });
-  }
-});
-
-test('1.13.0: .يوتيوب صوت يختار m4a ويرسل صوتًا', async () => {
-  clearFormatCache();
-  const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'ytdlp-tmp-'));
-  const { impl, calls: execCalls } = fakeExec({ downloaded: 'AUDIO_M4A' });
-  try {
-    const { ctx, calls } = makeCtx({
-      rest: 'صوت https://youtu.be/dQw4w9WgXcQ',
-      ytdlpDeps: { execFileImpl: impl, tmpRoot }
-    });
-    await runYoutube(ctx);
-    assert.equal(calls.audios.length, 1);
-    assert.equal(calls.audios[0].mimetype, 'audio/mp4');
-    const dl = execCalls.find((c) => c.args.includes('-o'));
-    assert.equal(dl.args[dl.args.indexOf('-f') + 1], '140');
-  } finally {
-    await fs.rm(tmpRoot, { recursive: true, force: true });
-  }
-});
-
-test('1.13.0: .يوتيوب يرجع للمصدر القديم (oceansaver) عند فشل yt-dlp', async () => {
-  clearFormatCache();
-  const { impl } = fakeExec({ failInfo: 'ERROR: Video unavailable' });
-  const fetchUrls = [];
-  const fetchImpl = async (url) => {
-    fetchUrls.push(String(url));
-    if (String(url).includes('ajax/download.php')) {
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({ success: true, id: 'job1', title: 'من المصدر القديم' })
-      };
-    }
-    return {
-      ok: true,
-      status: 200,
-      json: async () => ({ success: true, progress: 1000, download_url: 'https://cdn.example/v.mp4' })
-    };
-  };
-  const { ctx, calls } = makeCtx({
-    rest: 'https://youtu.be/dQw4w9WgXcQ',
-    ytdlpDeps: { execFileImpl: impl, fetchImpl }
-  });
-  await runYoutube(ctx);
-  assert.ok(fetchUrls.some((u) => u.includes('p.oceansaver.in')));
-  assert.equal(calls.outbound.length, 1);
-  assert.equal(calls.outbound[0].content.video.url, 'https://cdn.example/v.mp4');
-  assert.equal(calls.replies.length, 0);
-});
-
-test('1.13.0: extractUrl و wantsAudioOnly وحالات الاستخدام', () => {
+test('1.13.2: extractUrl و wantsAudioOnly وبناء أمر .تحميل الواحد', () => {
   assert.equal(extractUrl('شوف https://youtu.be/abc123).'), 'https://youtu.be/abc123');
   assert.equal(extractUrl('بلا رابط'), '');
   assert.equal(wantsAudioOnly('صوت https://youtu.be/x'), true);
   assert.equal(wantsAudioOnly('https://youtu.be/x mp3'), true);
   assert.equal(wantsAudioOnly('https://youtu.be/x'), false);
-  const ids = ytdlpCommands.map((c) => c.id);
-  assert.deepEqual(ids, ['ytQualities', 'youtube']);
-  assert.ok(ytdlpCommands.every((c) => c.category === 'tools' && c.description && c.run));
-  assert.ok(YTDLP_NAMES.includes('جودات') && YTDLP_NAMES.includes('يوتيوب'));
+  // بلا أمر قديم احتياطي لا نبني أمرًا
+  assert.deepEqual(buildYtdlpCommands(null), []);
+  const fallback = { id: 'download', name: 'تحميل', aliases: ['نزل'], category: 'tools', async run() {} };
+  const built = buildYtdlpCommands(fallback);
+  assert.equal(built.length, 1);
+  assert.equal(built[0].id, 'download');
+  assert.equal(built[0].name, 'تحميل');
+  assert.ok(built[0].aliases.includes('نزل'));
+  assert.equal(built[0].category, 'tools');
+  assert.equal(typeof built[0].run, 'function');
 });
 
 test('1.13.0: hasFfmpeg يرجع false عند غياب ffmpeg وtrue عند وجوده', async () => {
