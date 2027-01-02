@@ -17,7 +17,6 @@ export function withTimeout(promise, ms = 45000, label = 'media_timeout') {
   let timer = null;
   const guard = new Promise((_, reject) => {
     timer = setTimeout(() => reject(new Error(label)), ms);
-    if (typeof timer?.unref === 'function') timer.unref();
   });
   return Promise.race([Promise.resolve(promise), guard]).finally(() => {
     if (timer) clearTimeout(timer);
@@ -251,7 +250,6 @@ export async function collectStreamToBuffer(stream, { maxBytes = Infinity, timeo
       }
       reject(new Error('content_stream_timeout'));
     }, timeoutMs);
-    if (typeof timer?.unref === 'function') timer.unref();
   });
   try {
     return await Promise.race([consume(), guard]);
