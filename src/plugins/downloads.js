@@ -445,8 +445,109 @@ export async function fetchYoutubeLink(link, format = '360', { fetchImpl = fetch
 // ---------------------------------------------------------------------------
 
 export function pinterestPinId(link) {
-  const m = String(link || '').match(/\/pin\/([A-Za-z0-9_-]+)/);
+  const s = String(link || '');
+  // 1.13.4: روابط بينترست الجديدة فيها اسم قبل المعرف: /pin/coffee--12345/ → نأخذ الرقم
+  const m = s.match(/\/pin\/(?:[^/?#]*--)?(\d+)/) || s.match(/\/pin\/([A-Za-z0-9_-]+)/);
   return m ? m[1] : null;
+}
+
+/**
+ * 1.13.4: يستخرج وسائط بينترست من HTML صفحة البين نفسها (بلا أي API):
+ *   - og:video / og:image
+ *   - روابط mp4 داخل JSON الصفحة (video_list)
+ *   - صور originals من i.pinimg.com
+ * يرجع [{ url, type: 'image'|'video', title }].
+ */
+export function parsePinterestHtml(html) {
+  const raw = String(html || '');
+  const items = [];
+  if (!raw) return items;
+  const seen = new Set();
+  const decode = (v) =>
+    String(v || '')
+      .replace(/&amp;/g, '&')
+      .replace(/&#x2F;/gi, '/')
+      .replace(/\\u002F/gi, '/')
+      .replace(/\\\//g, '/')
+      .replace(/&quot;/g, '"')
+      .trim();
+  const meta = (prop) => {
+    const a = new RegExp(`<meta[^>]+(?:property|name)=["']${prop}["'][^>]+content=["']([^"']+)["']`, 'i');
+    const b = new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']${prop}["']`, 'i');
+    return decode(raw.match(a)?.[1] || raw.match(b)?.[1] || '');
+  };
+  const title = decode(meta('og:title') || raw.match(/<title[^>]*>([^<]+)<\/title>/i)?.[1] || '')
+    .replace(/\s+/g, ' ')
+    .slice(0, 100);
+  const add = (url, type) => {
+    const u = decode(url);
+    if (!/^https?:\/\//i.test(u) || seen.has(u) || isSocialPageLink(u)) return;
+    if (/\.m3u8(?:[?#]|$)/i.test(u)) return;
+    const isMedia =
+      /\.(?:jpe?g|png|webp|gif|mp4|mov|webm)(?:[?#]|$)/i.test(u) || /(?:pinimg\.com|v\d*\.pinimg)/i.test(u);
+    if (!isMedia) return;
+    seen.add(u);
+    items.push({
+      url: u,
+      type: type === 'video' || /\.(?:mp4|mov|webm)(?:[?#]|$)/i.test(u) ? 'video' : 'image',
+      title
+    });
+  };
+  for (const prop of ['og:video:secure_url', 'og:video:url', 'og:video', 'twitter:player:stream']) {
+    const v = meta(prop);
+    if (v) {
+      add(v, 'video');
+      break;
+    }
+  }
+  const img = meta('og:image') || meta('og:image:url') || meta('twitter:image');
+  if (img) add(img, 'image');
+  for (const m of raw.matchAll(/"url"\s*:\s*"((?:https?:)?(?:\\\/|\/)[^"]+?\.(?:mp4|mov|webm)[^"]*)"/gi)) {
+    add(m[1], 'video');
+  }
+  for (const m of raw.matchAll(/"url"\s*:\s*"(https:(?:\\\/|\/)[^"]*pinimg[^"]*)"/gi)) {
+    const u = decode(m[1]);
+    if (/\/originals\//i.test(u)) add(u, 'image');
+  }
+  const videos = items.filter((it) => it.type === 'video');
+  const images = items.filter((it) => it.type !== 'video');
+  return [...videos, ...images].slice(0, 10);
+}
+
+/**
+ * 1.13.4: يقرأ صفحة البين مباشرة (يتابع pin.it المختصر) ويستخرج الوسائط بـparsePinterestHtml.
+ * لو ما فيه وسائط ووجد معرف بين، يعيد المحاولة على رابط البين الرسمي.
+ */
+export async function fetchPinterestHtml(link, { fetchImpl = fetch, timeoutMs = TIMEOUT_MS } = {}) {
+  const raw = String(link || '').trim();
+  if (!raw) return [];
+  const headers = {
+    'user-agent': UA,
+    accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    'accept-language': 'ar,en;q=0.8'
+  };
+  const getPage = async (url) => {
+    try {
+      const res = await fetchImpl(url, {
+        redirect: 'follow',
+        headers,
+        signal: typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(timeoutMs) : undefined
+      });
+      if (!res?.ok) return { html: '', finalUrl: String(res?.url || url) };
+      return { html: await res.text(), finalUrl: String(res?.url || url) };
+    } catch {
+      return { html: '', finalUrl: url };
+    }
+  };
+  const first = await getPage(raw);
+  let items = parsePinterestHtml(first.html);
+  if (items.length) return items;
+  const pinId = pinterestPinId(first.finalUrl) || pinterestPinId(raw);
+  if (pinId && !new RegExp(`/pin/${pinId}/?$`).test(first.finalUrl)) {
+    const second = await getPage(`https://www.pinterest.com/pin/${pinId}/`);
+    items = parsePinterestHtml(second.html);
+  }
+  return items;
 }
 
 /** يجلب وسائط بينترست: مصدر nezuko أولًا (بطلب المالك 29 ديسمبر) ثم مورد Pinterest العام (بلا مفتاح) */

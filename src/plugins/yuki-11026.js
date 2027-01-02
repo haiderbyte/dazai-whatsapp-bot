@@ -15,9 +15,10 @@
  *  - أوامر المالك: .تنفيذ_كود (owner/exec.js) و.امر_نظام (owner/exec2.js)
  */
 import { errFrame, frame, DIVIDER, ORN } from '../lib/frames.js';
-import { parseNezukoPinterest, fetchInstagram, resolveInstagramLink } from './downloads.js';
+import { parseNezukoPinterest, fetchInstagram, resolveInstagramLink, fetchPinterest as fetchPinterestResource, fetchPinterestHtml } from './downloads.js';
 // 1.13.1: yt-dlp أولًا في .تحميل لكل المواقع المدعومة
 import { tryYtDlpDownload } from './ytdlp.js';
+import { fetchVideoInfo } from '../lib/ytdlp.js';
 import { normalizeArabic, truncate } from '../lib/text.js';
 import { reactToCommand } from './stickers.js';
 import { promises as fsp } from 'node:fs';
@@ -441,7 +442,28 @@ export async function fetchPinterestMediaItems(link, fetchImpl = fetch) {
   const res = await getJson(`${NEZUKO_PIN_API}?url=${encodeURIComponent(link)}`, fetchImpl, 30000);
   const items = res.ok ? parseNezukoPinterest(res.data) : [];
   if (items.length) return items.map((it) => ({ url: it.url, type: it.type, title: it.title || '', author: '' }));
-  // 2) الاحتياطي: fare.ink (طريقة YukiBot-MD)
+  // 2) 1.13.4: صفحة البين نفسها (og:image/og:video + JSON الصفحة) — بلا أي API وتشتغل لما يسقط المزودون
+  try {
+    const fromPage = await fetchPinterestHtml(link, { fetchImpl });
+    if (fromPage.length) {
+      return fromPage.map((it) => ({ url: it.url, type: it.type, title: it.title || '', author: '' }));
+    }
+  } catch {
+    /* نكمل بالاحتياطات */
+  }
+  // 3) 1.13.4: Pinterest resource API (طريقة LoliBot-MD من downloads.js)
+  try {
+    const viaResource = await fetchPinterestResource(link, { fetchImpl });
+    const list = [];
+    if (viaResource?.video) list.push({ url: viaResource.video, type: 'video', title: viaResource.title || '', author: '' });
+    for (const img of viaResource?.images || []) {
+      if (img && !list.some((x) => x.url === img)) list.push({ url: img, type: 'image', title: viaResource.title || '', author: '' });
+    }
+    if (list.length) return list;
+  } catch {
+    /* نكمل بالاحتياط */
+  }
+  // 4) الاحتياطي الأخير: fare.ink (طريقة YukiBot-MD)
   const fallback = await fetchPinterestDownload(link, fetchImpl).catch(() => null);
   if (fallback?.url) return [{ url: fallback.url, type: fallback.type, title: fallback.title || '', author: fallback.author || '' }];
   return [];
@@ -501,7 +523,31 @@ export function pinterestSearchItems(list) {
 
 async function downloadPinterest(ctx, link) {
   const items = await fetchPinterestMediaItems(link, ctx.fetchImpl || fetch);
-  if (!items.length) return ctx.reply(errFrame('ما قدرت أطلع محتوى بينترست من هذا الرابط.', 'بين'));
+  if (!items.length) {
+    // 1.13.4: آخر حل — yt-dlp يدعم Pinterest (صورة وفيديو) ويعطي رابط الوسائط المباشر
+    try {
+      const info = await fetchVideoInfo(link, {
+        baseDir: ctx?.cfg?.ytdlp?.baseDir || process.cwd(),
+        env: ctx.env || process.env,
+        fetchImpl: ctx.fetchImpl || fetch
+      });
+      const usable = (info.formats || []).filter((f) => f && typeof f.url === 'string' && /^https?:\/\//i.test(f.url));
+      const pick =
+        usable.find((f) => Number(f.height || 0) > 0 && Number(f.height) <= 720) ||
+        usable.find((f) => String(f.vcodec || 'none') === 'none' && /image|jpg|jpeg|png|webp/i.test(`${f.ext || ''} ${f.mime_type || ''}`)) ||
+        usable[0];
+      if (pick?.url) {
+        const isVideo = /video/i.test(String(pick.vcodec || '')) && String(pick.vcodec || 'none') !== 'none';
+        const sent = await send(ctx, isVideo
+          ? { video: { url: pick.url }, caption: `📌 بينترست${info.title ? ` — ${truncate(info.title, 60)}` : ''}`, mimetype: 'video/mp4', fileName: 'pin.mp4' }
+          : { image: { url: pick.url }, caption: `📌 بينترست${info.title ? ` — ${truncate(info.title, 60)}` : ''}` });
+        if (sent) return null;
+      }
+    } catch (err) {
+      ctx.logger?.warn?.({ err: err?.message, code: err?.code }, 'فشل yt-dlp في .بين');
+    }
+    return ctx.reply(errFrame('ما قدرت أطلع محتوى بينترست من هذا الرابط.', 'بين'));
+  }
   if (items.length === 1) return sendPinterestItem(ctx, items[0]);
   setPinCache(ctx, items);
   return showPinterestPickList(ctx, items);

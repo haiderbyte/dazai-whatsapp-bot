@@ -609,12 +609,12 @@ export class MessageHandler {
           args: value ? value.split(/\s+/).filter(Boolean) : []
         };
       } else if (interactionId.startsWith('ytfmt:')) {
-        // 1.13.0: أزرار جودات يوتيوب (ytfmt:<token>:<index>) → أمر «جودات»
+        // 1.13.4: أزرار جودات yt-dlp (ytfmt:<token>:<index>) → أمر «تحميل» (أزيل أمر جودات في 1.13.2)
         const value = interactionId.slice(6).replace(/:/g, ' ').trim();
         parsed = {
           isCommand: true,
-          rawName: 'جودات',
-          name: normalizeArabic('جودات'),
+          rawName: 'تحميل',
+          name: normalizeArabic('تحميل'),
           rest: value,
           args: value ? value.split(/\s+/).filter(Boolean) : []
         };
