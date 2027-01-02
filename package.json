@@ -1,6 +1,6 @@
 {
   "name": "dazai-whatsapp-bot",
-  "version": "1.13.3",
+  "version": "1.13.4",
   "description": "بوت واتساب عربي متعدد الأوامر بأزرار وقوائم تفاعلية على Baileys: ألعاب، اقتصاد ومتجر، أدوات ذكاء اصطناعي، إدارة مجموعات، ملصقات، وأوامر مالك محمية — من تطوير محمد (haiderbyte).",
   "type": "module",
   "main": "src/index.js",
@@ -34,7 +34,8 @@
     "link-preview-js": "^4.0.4",
     "pino": "^10.4.0",
     "qrcode-terminal": "^0.12.0",
-    "wa-sticker-formatter": "^4.4.2"
+    "wa-sticker-formatter": "^4.4.2",
+    "youtubei.js": "^18.3.0"
   },
   "author": "محمد (haiderbyte)",
   "homepage": "https://github.com/haiderbyte/dazai-whatsapp-bot#readme"
