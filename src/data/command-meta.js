@@ -164,6 +164,8 @@ export const COMMAND_EMOJIS = {
   news: '📰',
   // تحميل
   youtube: '▶️',
+  // 1.13.0: جودات يوتيوب (yt-dlp)
+  ytQualities: '🎚️',
   facebook: '📘',
   // 1.12.1: أوامر nezuko الجديدة
   movie: '🎬',

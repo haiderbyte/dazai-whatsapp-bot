@@ -156,3 +156,10 @@ catbox صار يفشل عند الرفع، فنُقلت سيرفرات أمر `t
 - تحميل الكتب من أرشيف الإنترنت يُبنى من قائمة ملفات الكتاب (`archive.org/metadata/<id>/files`): EPUB / PDF / TXT، ولو الصيغة غير متوفرة يرد البوت بذلك. الأزرار كما هي: اختيار الكتاب ثم صيغة التحميل.
 - `.قطه`: الصورة تُجلب أولًا من مصدر nezuko `/api/fun/cat-image` (يرجّع الصورة نفسها لا JSON)، ومع أي فشل يرجع الأمر إلى Dazai API `/api/cat`.
 - المصادر: Open Library Search API (openlibrary.org/dev/docs/api/search) و Internet Archive Advanced Search (archive.org/developers).
+
+---
+
+## yt-dlp (1.13.0)
+- أداة **yt-dlp** الرسمية (https://github.com/yt-dlp/yt-dlp، Unlicense) — تُنزَّل نسختها المستقلة من إصدارات GitHub الرسمية (yt-dlp_linux/x64) إلى `bin/` أول استخدام، بلا أي مفتاح.
+- أوامر `.جودات` و`.يوتيوب` في `src/plugins/ytdlp.js` والوحدة `src/lib/ytdlp.js` (كتابة خاصة): قائمة الجودات كأزرار ثم تنزيل الجودة وإرسالها مع تنظيف المؤقت.
+- `.يوتيوب` يحتفظ بمصدر oceansaver القديم (في `downloads.js`) كبديل عند فشل yt-dlp.

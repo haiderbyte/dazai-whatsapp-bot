@@ -56,6 +56,8 @@ import { extraGameCommands } from '../plugins/extra-games.js';
 import { extraToolCommands } from '../plugins/extra-tools.js';
 import { extraAdminCommands } from '../plugins/extra-admin.js';
 import { extraAiCommands } from '../plugins/extra-ai.js';
+// 1.13.0: أوامر yt-dlp (.جودات و.يوتيوب مع بديل للمصادر القديمة)
+import { ytdlpCommands, YTDLP_NAMES } from '../plugins/ytdlp.js';
 import { emojiForCommand } from '../data/command-meta.js';
 import { reactionsEnabled } from '../data/reactions.js';
 
@@ -185,6 +187,13 @@ export function buildRegistry(extraCommands = []) {
   const stellarListCommands = stellarMediaCommands.map((c) =>
     c.id === 'stellarQr' ? { ...c, name: 'كود', aliases: ['باركود', 'كيو'] } : c
   );
+  // 1.13.0: أوامر yt-dlp (.جودات .يوتيوب) تحل محل أمر يوتيوب القديم من YukiBot-MD
+  const ytdlpNames = new Set(YTDLP_NAMES.map((n) => normalizeArabic(n)));
+  const yukiListCommands = yuki11026Commands.filter(
+    (c) =>
+      !ytdlpNames.has(normalizeArabic(c.name)) &&
+      !(c.aliases || []).some((a) => ytdlpNames.has(normalizeArabic(a)))
+  );
   const registeredCommands = [
     ...generalListCommands,
     ...funCommands,
@@ -219,7 +228,8 @@ export function buildRegistry(extraCommands = []) {
     ...memberListCommands,
     ...memberPlusCommands,
     cleanupCommand,
-    ...yuki11026Commands,
+    ...yukiListCommands,
+    ...ytdlpCommands,
     reactionToggleCommand,
     whatsnewCommand,
     ...levelupCommands,

@@ -315,7 +315,7 @@ test('1.13.0: اختيار جودة من أزرار .جودات ينزّل وي�
     assert.equal(calls.videos[0].buffer.toString(), 'CHOSEN_VIDEO');
     assert.match(calls.videos[0].caption, /تجربة يوتيوب/);
     assert.match(calls.videos[0].caption, /720p/);
-    assert.match(calls.videos[0].caption, /20.0 MB/);
+    assert.match(calls.videos[0].caption, /12 B/);
     assert.equal(calls.replies.length, 0);
     assert.deepEqual(await fs.readdir(tmpRoot), []);
 

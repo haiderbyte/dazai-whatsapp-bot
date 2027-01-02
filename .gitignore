@@ -26,3 +26,6 @@ node_modules/
 # نظام
 .DS_Store
 Thumbs.db
+
+# أداة yt-dlp التي ينزّلها البوت أول استخدام
+bin/
