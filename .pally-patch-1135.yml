@@ -1,0 +1,44 @@
+name: pally-patch-1135
+on:
+  push:
+    paths:
+      - '.pally-patch-1135.yml'
+      - 'scripts/pally-patch-1135.mjs'
+      - 'scripts/pally-1135-test.txt'
+permissions:
+  contents: write
+  actions: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: apply patch
+        run: node scripts/pally-patch-1135.mjs
+      - name: install deps
+        run: npm install --no-audit --no-fund
+      - name: lint
+        run: npm run lint
+      - name: test
+        run: npm test
+      - name: commit
+        run: |
+          git config user.name "pally-bot"
+          git config user.email "pally@users.noreply.github.com"
+          git add -A
+          git commit -m "1.13.5: إصلاح أزرار جودات .تحميل — اختيار بالنص/الترتيب/الرقم + رد فوري ومهل"
+          git push origin HEAD:main
+      - name: remove temp files
+        run: |
+          git rm -q .pally-patch-1135.yml scripts/pally-patch-1135.mjs scripts/pally-1135-test.txt || true
+          git commit -m "chore: remove temp patch files 1.13.5" || true
+          git push origin HEAD:main || true
+      - name: dispatch CI
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run ci.yml --ref main

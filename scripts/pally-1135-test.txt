@@ -1,0 +1,226 @@
+/**
+ * اختبارات 1.13.5: إصلاح أزرار جودات .تحميل (ytfmt) —
+ * الاختيار يوصل حتى لو ما وصل معرّف الزر (نص الزر/الترتيب/الرقم/اسم الجودة)،
+ * رد فوري «جاري تنزيل» + مهل تمنع سكوت البوت، ورد خطأ واضح عند الفشل.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  clearFormatCache,
+  clearPendingSelections,
+  formatEntryLabel,
+  getPendingSelection,
+  matchFormatChoice,
+  rememberPendingSelection,
+  storeFormatSelection
+} from '../src/lib/ytdlp.js';
+import { buildYtdlpCommands } from '../src/plugins/ytdlp.js';
+
+function sampleInfo() {
+  return {
+    id: 'abc123',
+    title: 'فيديو تيك توك',
+    duration: 9,
+    uploader: 'zhyqr',
+    webpage_url: 'https://www.tiktok.com/@zhyqr/video/1',
+    formats: [
+      { format_id: 'h264_720p', ext: 'mp4', vcodec: 'avc1', acodec: 'mp4a', height: 720, filesize: 608100 },
+      { format_id: 'h264_576p', ext: 'mp4', vcodec: 'avc1', acodec: 'mp4a', height: 576, filesize: 755200 },
+      { format_id: '140', ext: 'm4a', vcodec: 'none', acodec: 'mp4a', abr: 128, filesize: 120000 }
+    ]
+  };
+}
+
+function fakeExec({ info = sampleInfo(), failDownload = null, downloaded = 'VIDEO_BYTES' } = {}) {
+  const impl = (bin, args, opts, cb) => {
+    if (args[0] === '-version') {
+      cb(Object.assign(new Error('spawn ffmpeg ENOENT'), { code: 'ENOENT' }));
+      return;
+    }
+    if (args.includes('-J')) {
+      cb(null, JSON.stringify(info), '');
+      return;
+    }
+    if (args.includes('-o')) {
+      if (failDownload) {
+        cb(Object.assign(new Error('download failed'), { code: 1 }), '', failDownload);
+        return;
+      }
+      const template = args[args.indexOf('-o') + 1];
+      const fIdx = args.indexOf('-f');
+      const formatId = fIdx >= 0 ? String(args[fIdx + 1]) : '';
+      const ext = /m4a|140/.test(formatId) ? 'm4a' : 'mp4';
+      fs.writeFile(template.replace('%(ext)s', ext), Buffer.from(downloaded)).then(
+        () => cb(null, '', ''),
+        (e) => cb(e)
+      );
+      return;
+    }
+    cb(null, '', '');
+  };
+  return impl;
+}
+
+function makeCtx({ rest = '', jid = '123@s.whatsapp.net', ytdlpDeps = {} } = {}) {
+  const calls = { replies: [], buttons: [], videos: [], audios: [] };
+  const ctx = {
+    cfg: { botName: 'دزاري' },
+    jid,
+    sender: '967771111111@s.whatsapp.net',
+    msg: { key: { id: 'm1' } },
+    rest,
+    args: rest ? rest.split(/\s+/).filter(Boolean) : [],
+    env: { YTDLP_PATH: process.execPath },
+    ytdlpDeps,
+    logger: { warn() {}, debug() {}, error() {} },
+    outbound: {
+      typing: async () => {},
+      send: async (target, content) => {
+        if (content.video) calls.videos.push(content);
+        if (content.audio) calls.audios.push(content);
+        return { key: { id: 'sent' } };
+      }
+    },
+    reply: async (text) => {
+      calls.replies.push(String(text));
+      return { key: { id: 'r' } };
+    },
+    replyButtons: async (spec) => {
+      calls.buttons.push(spec);
+      return { key: { id: 'b' } };
+    },
+    sendVideo: async (buffer, caption, mimetype) => {
+      calls.videos.push({ buffer, caption, mimetype });
+    },
+    sendAudio: async (buffer, mimetype) => {
+      calls.audios.push({ buffer, mimetype });
+    }
+  };
+  return { ctx, calls };
+}
+
+test('1.13.5: matchFormatChoice يطابق معرّف الزر ونصه واسم الجودة ورقمها وترتيبه', () => {
+  const formats = [
+    { kind: 'video', label: '720p', filesize: 608100, approxSize: false },
+    { kind: 'video', label: '576p', filesize: 755200, approxSize: false },
+    { kind: 'audio', label: 'صوت m4a', filesize: 120000, approxSize: false }
+  ];
+  const pending = { token: 'a1b2c3d4', formats };
+  assert.equal(matchFormatChoice(pending, { id: 'ytfmt:a1b2c3d4:1' }), 1);
+  assert.equal(matchFormatChoice(pending, { text: `🎬 ${formatEntryLabel(formats[1])}` }), 1);
+  assert.equal(matchFormatChoice(pending, { text: formatEntryLabel(formats[1]) }), 1);
+  assert.equal(matchFormatChoice(pending, { text: '576p' }), 1);
+  assert.equal(matchFormatChoice(pending, { text: '2' }), 1);
+  assert.equal(matchFormatChoice(pending, { text: '٢' }), 1);
+  assert.equal(matchFormatChoice(pending, { text: 'm4a' }), 2);
+  assert.equal(matchFormatChoice(pending, { text: 'صوت m4a' }), 2);
+  assert.equal(matchFormatChoice(pending, { index: 0 }), 0);
+  assert.equal(matchFormatChoice(pending, { id: 'ytfmt:ffffffff:1', text: 'غير معروف' }), -1);
+  assert.equal(matchFormatChoice({ token: 'a1b2c3d4', formats: [] }, { text: '1' }), -1);
+});
+
+test('1.13.5: rememberPendingSelection يحفظ آخر قائمة لكل محادثة وتنتهي بعد 15 دقيقة', () => {
+  clearPendingSelections();
+  const t0 = 1_000_000;
+  rememberPendingSelection('1@s.whatsapp.net', 'a1b2c3d4', [{ label: '720p' }], t0);
+  assert.equal(getPendingSelection('1@s.whatsapp.net', t0 + 1000).token, 'a1b2c3d4');
+  assert.equal(getPendingSelection('1@s.whatsapp.net', t0 + 16 * 60 * 1000), null);
+  assert.equal(getPendingSelection('other@s.whatsapp.net', t0), null);
+});
+
+test('1.13.5: بعد قائمة .تحميل يُختار برقمه أو نصه أو ترتيبه وينزّل ويرسل مع رد فوري', async () => {
+  clearFormatCache();
+  clearPendingSelections();
+  const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'ytdlp-1135-'));
+  const impl = fakeExec();
+  const [cmd] = buildYtdlpCommands({
+    id: 'download",
+    name: 'تحميل',
+    async run() {
+      throw new Error('ما لازم يرجع للمصادر القديمة');
+    }
+  });
+  try {
+    const link = 'https://vm.tiktok.com/YSJgTQLGwo/';
+    const { ctx, calls } = makeCtx({ rest: link, ytdlpDeps: { execFileImpl: impl, tmpRoot } });
+    await cmd.run(ctx);
+    assert.equal(calls.buttons.length, 1);
+    const ids = calls.buttons[0].buttons.map((b) => b.id);
+    assert.match(ids[0], /^ytfmt:[a-f0-9]{8}:0$/);
+    assert.match(ids[1], /^ytfmt:[a-f0-9]{8}:1$/);
+    const pending = getPendingSelection(ctx.jid);
+    assert.ok(pending, 'آخر قائمة محفوظة للمحادثة');
+    assert.equal(pending.formats.length, 3);
+
+    // 1) اختيار بنص الزر كاملًا مع الإيموجي (كما يرسله واتساب في selectedDisplayText)
+    const labelText = calls.buttons[0].buttons[1].text;
+    const { ctx: c1, calls: r1 } = makeCtx({
+      rest: `🎬 ${labelText}`,
+      ytdlpDeps: { execFileImpl: impl, tmpRoot }
+    });
+    await cmd.run(c1);
+    assert.equal(r1.videos.length, 1);
+    assert.match(r1.videos[0].caption, /576p/);
+    assert.ok(r1.replies.some((t) => t.includes('جاري تنزيل')), 'رد فوري قبل التنزيل');
+
+    // 2) اختيار بالرقم
+    const { ctx: c2, calls: r2 } = makeCtx({ rest: '2', ytdlpDeps: { execFileImpl: impl, tmpRoot } });
+    await cmd.run(c2);
+    assert.equal(r2.videos.length, 1);
+    assert.match(r2.videos[0].caption, /576p/);
+
+    // 3) اختيار بمعرّف الزر الكامل (بالشكل الذي يحوّله المعالج: <token> <index>)
+    const { ctx: c3, calls: r3 } = makeCtx({
+      rest: ids[2].slice(6).replace(':', ' '),
+      ytdlpDeps: { execFileImpl: impl, tmpRoot }
+    });
+    await cmd.run(c3);
+    assert.equal(r3.audios.length, 1);
+    assert.equal(r3.videos.length, 0);
+  } finally {
+    await fs.rm(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('1.13.5: فشل تنزيل الجودة يرد برسالة عربية واضحة بدل السكوت', async () => {
+  clearFormatCache();
+  clearPendingSelections();
+  const token = storeFormatSelection({
+    url: 'https://vm.tiktok.com/x/',
+    title: 'تجربة',
+    webpageUrl: 'https://vm.tiktok.com/x/',
+    formats: [{ kind: 'video', label: '576p', formatId: 'h264_576p', ext: 'mp4', filesize: 755200 }]
+  });
+  const [cmd] = buildYtdlpCommands({ id: 'download', name: 'تحميل', async run() { return null; } });
+  const { ctx, calls } = makeCtx({
+    rest: `${token} 0`,
+    ytdlpDeps: { execFileImpl: fakeExec({ failDownload: 'ERROR: Video unavailable' }), tmpRoot: os.tmpdir() }
+  });
+  await cmd.run(ctx);
+  assert.equal(calls.videos.length, 0);
+  assert.ok(calls.replies.some((t) => t.includes('جاري تنزيل')), 'رد التقدم');
+  assert.ok(calls.replies.some((t) => /غير متاح|تعذّر|خطأ/.test(t)), 'رد خطأ واضح');
+});
+
+test('1.13.5: أمر قديم بقائمة جودات منتهية يرد بركالة انتهاء الصلاحية (مو سكوت)', async () => {
+  clearFormatCache();
+  clearPendingSelections();
+  const [cmd] = buildYtdlpCommands({ id: 'download', name: 'تحميل', async run() { return null; } });
+  const { ctx, calls } = makeCtx({ rest: 'deadbeef 1' });
+  await cmd.run(ctx);
+  assert.equal(calls.replies.length, 1);
+  assert.match(calls.replies[0], /انتهت صلاحية/);
+});
+
+test('1.13.5: handler يقرأ رد الأزرار مبكرًا ويفكّ الأغلفة ويطابق آخر قائمة جودات', async () => {
+  const src = await fs.readFile(new URL('../src/handler.js', import.meta.url), 'utf8');
+  assert.ok(src.includes("import { getPendingSelection, matchFormatChoice } from './lib/ytdlp.js'"));
+  assert.ok(src.includes('normalizeMessageContent(rawMessage)'));
+  assert.ok(src.includes('hasInteractiveReply'));
+  assert.ok(src.includes('matchFormatChoice(pending'));
+  assert.ok(src.includes("interactionId.startsWith('ytfmt:')"));
+  assert.ok(src.indexOf('const interactive = readInteractiveResponse(msg)') < src.indexOf("if (!text && !viewOnceMedia"));
+});
