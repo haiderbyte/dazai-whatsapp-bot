@@ -63,7 +63,7 @@ function fakeExec({ info = sampleInfo(), failInfo = null, downloaded = 'VIDEO_FR
   return { impl, calls };
 }
 
-function makeCtx({ rest = '', ytdlpDeps = {} } = {}) {
+function makeCtx({ rest = '', ytdlpDeps = {}, fetchImpl } = {}) {
   const calls = { replies: [], videos: [], audios: [], buttons: [], outbound: [] };
   const ctx = {
     cfg: { botName: 'دزاري' },
@@ -73,6 +73,7 @@ function makeCtx({ rest = '', ytdlpDeps = {} } = {}) {
     rest,
     args: rest ? rest.split(/\s+/).filter(Boolean) : [],
     env: { YTDLP_PATH: process.execPath },
+    fetchImpl,
     ytdlpDeps,
     logger: { warn() {}, debug() {}, error() {} },
     outbound: {
@@ -178,6 +179,7 @@ test('1.13.1: .تحميل يرجع للمصادر القديمة عند فشل y
   const link = 'https://www.tiktok.com/@user/video/1234567890';
   const { ctx, calls } = makeCtx({
     rest: link,
+    fetchImpl,
     ytdlpDeps: { execFileImpl: impl, fetchImpl }
   });
   await downloadCmd.run(ctx);
